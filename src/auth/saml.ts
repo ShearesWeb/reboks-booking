@@ -12,15 +12,17 @@ export async function authenticate(
   try {
     await page.goto(
       "https://reboks.nus.edu.sg/nus_public_web/public/index.php",
-      { waitUntil: "domcontentloaded" }
-    );
+      { waitUntil: "domcontentloaded", timeout: 30000 }
+    ).catch(() => {});
 
-    await page.click('a:has-text("Sign in as NUS Student/ Alumni")');
+    await page.waitForSelector('a:has-text("Sign in as NUS Student")', { timeout: 15000 });
+    await page.click('a:has-text("Sign in as NUS Student")');
 
     await page.waitForURL("**/vafs.u.nus.edu/**", { timeout: 15000 });
+    await page.waitForSelector('input[name="UserName"]', { timeout: 10000 });
     await page.fill('input[name="UserName"]', username);
     await page.fill('input[name="Password"]', password);
-    await page.click('button:has-text("Sign in")');
+    await page.click('#submitButton');
 
     await page.waitForURL("**/reboks.nus.edu.sg/**/home**", {
       timeout: 30000,

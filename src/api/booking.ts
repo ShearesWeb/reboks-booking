@@ -1,6 +1,7 @@
 import type { ReboksClient } from "./client.js";
 
 const GROUP_BOOKING_PATH = "/facilities/group_booking";
+const GROUP_EXCLUSIVE_PATH = "/facilities/group_exclusive_booking";
 
 export interface SearchParams {
   csrf: string;
@@ -20,9 +21,12 @@ export interface AddToCartParams {
 }
 
 export interface SlotInfo {
-  result: string;
-  params: string;
-  hour: string;
+  rowNum: string;
+  venue: string;
+  subVenue: string;
+  date: string;
+  timeFrom: string;
+  timeTo: string;
 }
 
 export function formatDate(date: Date): string {
@@ -59,54 +63,56 @@ export function buildSearchUrl(p: SearchParams): string {
 export function buildAddToCartUrl(p: AddToCartParams): string {
   const params = new URLSearchParams({
     csrf_test_name: p.csrf,
-    table_exclusive_length: "10",
-    add_cart: "Add to shopping cart",
     result: p.result,
     params: p.params,
+    add_cart: "Add to shopping cart",
   });
   return `${GROUP_BOOKING_PATH}?${params.toString()}`;
 }
 
-export function parseSearchResults(html: string): SlotInfo[] {
+export function parseSearchResults(html: string): {
+  slots: SlotInfo[];
+  params: string;
+} {
   const slots: SlotInfo[] = [];
 
-  // Look for table rows with booking data
   const rowPattern =
-    /<tr[^>]*>[\s\S]*?<input[^>]*name="result"[^>]*value="([^"]*)"[^>]*>[\s\S]*?<input[^>]*name="params"[^>]*value="([^"]*)"[^>]*>[\s\S]*?(\d{1,2}:\d{2}\s*(?:AM|PM|am|pm)?)/g;
+    /<tr>\s*<td>(\d+)<\/td>\s*<td>([^<]+)<\/td>\s*<td>([^<]+)<\/td>\s*<td>([^<]+)<\/td>\s*<td>([^<]+)<\/td>\s*<td>([^<]+)<\/td>\s*<\/tr>/g;
 
   let match;
   while ((match = rowPattern.exec(html)) !== null) {
     slots.push({
-      result: match[1],
-      params: match[2],
-      hour: match[3].trim(),
+      rowNum: match[1].trim(),
+      venue: match[2].trim(),
+      subVenue: match[3].trim(),
+      date: match[4].trim(),
+      timeFrom: match[5].trim(),
+      timeTo: match[6].trim(),
     });
   }
 
-  // Fallback: look for any checkbox-like patterns with pipe-delimited values
-  if (slots.length === 0) {
-    const checkboxPattern =
-      /value="(\d+(?:\|\d+)*)"[^>]*data-params="([^"]*)"[^>]*data-time="([^"]*)"/g;
-    while ((match = checkboxPattern.exec(html)) !== null) {
-      slots.push({
-        result: match[1],
-        params: match[2],
-        hour: match[3].trim(),
-      });
-    }
-  }
+  const paramsMatch = html.match(
+    /id="params"[^>]*value="([^"]*)"/
+  );
+  const params = paramsMatch?.[1] ?? "";
 
-  return slots;
+  return { slots, params };
+}
+
+export async function initExclusiveSession(
+  client: ReboksClient
+): Promise<string> {
+  return client.getHtml(GROUP_EXCLUSIVE_PATH);
 }
 
 export async function search(
   client: ReboksClient,
   params: SearchParams
-): Promise<{ html: string; slots: SlotInfo[] }> {
+): Promise<{ html: string; slots: SlotInfo[]; params: string }> {
   const searchPath = buildSearchUrl(params);
   const html = await client.getHtml(searchPath);
-  const slots = parseSearchResults(html);
-  return { html, slots };
+  const { slots, params: serverParams } = parseSearchResults(html);
+  return { html, slots, params: serverParams };
 }
 
 export async function addToCart(
@@ -122,7 +128,8 @@ export async function checkout(
   client: ReboksClient,
   remark: string
 ): Promise<{ success: boolean; url: string }> {
-  const res = await client.post("/cart", {
+  await client.getHtml("/cart");
+  const res = await client.postFollowRedirect("/cart", {
     csrf_test_name: client.csrf,
     remark,
     pay: "SUBMIT NOW",
