@@ -22,6 +22,7 @@ import {
   startKeepalive,
 } from "./scheduler/timer.js";
 import { createTelegram, type Telegram } from "./notify/telegram.js";
+import { createSupabaseWriter, aggregateContiguous } from "./db/supabase.js";
 import type { Config } from "./config/schema.js";
 
 function log(msg: string): void {
@@ -133,6 +134,9 @@ export async function runBot(options: {
 
   const tg = createTelegram();
   if (tg) log("Telegram notifications enabled");
+
+  const db = createSupabaseWriter();
+  if (db) log("Supabase DB writer enabled");
 
   const username = process.env.NUS_USERNAME;
   const password = process.env.NUS_PASSWORD;
@@ -250,6 +254,17 @@ export async function runBot(options: {
     log(`Checkout: ${success ? "SUCCESS" : "FAILED"} (${url})`);
   } else {
     log("Cart is empty — nothing to checkout.");
+  }
+
+  // --- WRITE TO DB ---
+  if (db && checkoutSuccess && cartItems.length > 0) {
+    const aggregated = aggregateContiguous(cartItems, allBookings);
+    log(`Writing ${aggregated.length} bookings to DB (aggregated from ${cartItems.length} slots):`);
+    for (const a of aggregated) {
+      log(`  ${a.sub_venue} | ${a.booked_date} | ${a.time_from}–${a.time_to}`);
+    }
+    const ok = await db.writeBookings(aggregated);
+    log(`DB write: ${ok ? "OK" : "FAILED"}`);
   }
 
   // --- FINAL REPORT ---
