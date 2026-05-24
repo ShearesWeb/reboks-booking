@@ -13,6 +13,7 @@ import {
   initExclusiveSession,
   type SearchParams,
   type SlotInfo,
+  type CartItem,
 } from "./api/booking.js";
 import {
   calcTargetDate,
@@ -20,6 +21,7 @@ import {
   waitUntil,
   startKeepalive,
 } from "./scheduler/timer.js";
+import { createTelegram, type Telegram } from "./notify/telegram.js";
 import type { Config } from "./config/schema.js";
 
 function log(msg: string): void {
@@ -36,6 +38,14 @@ function normalizeHour(timeStr: string): string {
   if (ampm === "pm" && hour !== 12) hour += 12;
   if (ampm === "am" && hour === 12) hour = 0;
   return `${hour}:${min}`;
+}
+
+function formatTime(t: string): string {
+  const [h, m] = t.split(":");
+  const hour = parseInt(h, 10);
+  const suffix = hour >= 12 ? "PM" : "AM";
+  const h12 = hour === 0 ? 12 : hour > 12 ? hour - 12 : hour;
+  return `${h12}:${m} ${suffix}`;
 }
 
 async function searchAndBook(
@@ -78,6 +88,40 @@ async function searchAndBook(
   return { name, slotsFound: matched.length, addedOk: ok };
 }
 
+function buildReport(
+  dateStr: string,
+  cartItems: CartItem[],
+  checkoutSuccess: boolean | null,
+): string {
+  const lines: string[] = [];
+
+  if (checkoutSuccess === null) {
+    lines.push("🏟 <b>REBOKS Daily Report</b>");
+    lines.push(`📅 ${dateStr}`);
+    lines.push("");
+    lines.push("❌ Cart is empty — nothing booked.");
+    return lines.join("\n");
+  }
+
+  lines.push(checkoutSuccess
+    ? "🏟 <b>REBOKS Booking Success!</b>"
+    : "🏟 <b>REBOKS Booking Failed</b>");
+  lines.push(`📅 ${dateStr}`);
+  lines.push("");
+
+  if (cartItems.length > 0) {
+    lines.push(`<b>${cartItems.length} slot${cartItems.length > 1 ? "s" : ""} booked:</b>`);
+    for (const item of cartItems) {
+      lines.push(`• ${item.subVenue} — ${formatTime(item.timeFrom)}–${formatTime(item.timeTo)}`);
+    }
+  }
+
+  lines.push("");
+  lines.push(checkoutSuccess ? "✅ Checkout confirmed" : "⚠️ Checkout failed");
+
+  return lines.join("\n");
+}
+
 export async function runBot(options: {
   now?: boolean;
   dryRun?: boolean;
@@ -86,6 +130,9 @@ export async function runBot(options: {
 }): Promise<void> {
   const config = loadConfig(options.configPath);
   log("Config loaded");
+
+  const tg = createTelegram();
+  if (tg) log("Telegram notifications enabled");
 
   const username = process.env.NUS_USERNAME;
   const password = process.env.NUS_PASSWORD;
@@ -184,13 +231,22 @@ export async function runBot(options: {
   }
 
   // --- CHECKOUT ---
+  let checkoutSuccess: boolean | null = null;
   if (cartItems.length > 0) {
     const remark = allBookings[0]?.remark ?? "booking";
     log(`Checking out with remark: "${remark}"...`);
     const { success, url } = await checkout(client, remark);
+    checkoutSuccess = success;
     log(`Checkout: ${success ? "SUCCESS" : "FAILED"} (${url})`);
   } else {
     log("Cart is empty — nothing to checkout.");
+  }
+
+  // --- NOTIFY ---
+  if (tg) {
+    const report = buildReport(dateStr, cartItems, checkoutSuccess);
+    await tg.send(report);
+    log("Telegram notification sent.");
   }
 
   if (keepaliveTimer) clearInterval(keepaliveTimer);
