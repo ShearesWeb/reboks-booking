@@ -10,6 +10,7 @@
     "test": "tsx --test src/**/*.test.ts"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.106.1",
     "dotenv": "^16.5.0",
     "js-yaml": "^4.1.0",
     "playwright": "^1.60.0",

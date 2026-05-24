@@ -1,3 +1,4 @@
+import { createClient } from "@supabase/supabase-js";
 import type { CartItem } from "../api/booking.js";
 import type { Booking } from "../config/schema.js";
 
@@ -87,34 +88,25 @@ export function aggregateContiguous(
 }
 
 export class SupabaseWriter {
-  private url: string;
-  private serviceKey: string;
+  private client: ReturnType<typeof createClient>;
 
   constructor(url: string, serviceKey: string) {
-    this.url = url.replace(/\/$/, "");
-    this.serviceKey = serviceKey;
+    this.client = createClient(url, serviceKey);
   }
 
   async writeBookings(bookings: AggregatedBooking[]): Promise<boolean> {
     if (bookings.length === 0) return true;
 
-    const res = await fetch(`${this.url}/rest/v1/facility_bookings`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        apikey: this.serviceKey,
-        Authorization: `Bearer ${this.serviceKey}`,
-        Prefer: "resolution=merge-duplicates",
-      },
-      body: JSON.stringify(bookings),
-    });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { error } = await (this.client.from("facility_bookings") as any)
+      .upsert(bookings, { onConflict: "booked_date,sub_venue,time_from" });
 
-    if (!res.ok) {
-      const body = await res.text();
-      console.error(`Supabase write failed: ${res.status} ${body}`);
+    if (error) {
+      console.error(`Supabase write failed: ${error.message}`);
+      return false;
     }
 
-    return res.ok;
+    return true;
   }
 }
 
