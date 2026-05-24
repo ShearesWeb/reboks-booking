@@ -8,6 +8,7 @@ import {
   addToCart,
   checkout,
   getCart,
+  clearCart,
   formatDate,
   initExclusiveSession,
   type SearchParams,
@@ -135,6 +136,10 @@ export async function runBot(options: {
     const fireAt = buildFireTimestamp(config.settings.fire_time);
     await waitUntil(fireAt, log);
   }
+
+  // --- CLEAR STALE CART ---
+  const cleared = await clearCart(client);
+  if (cleared > 0) log(`Cleared ${cleared} stale items from cart.`);
 
   // --- FIRE: search + book per wave ---
   log("=== FIRING ===");

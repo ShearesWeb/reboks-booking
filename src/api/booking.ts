@@ -162,6 +162,23 @@ export async function getCart(
   return parseCart(html);
 }
 
+export async function clearCart(client: ReboksClient): Promise<number> {
+  const html = await client.getHtml("/cart");
+  const pattern = /class="deleteFacility" data-id="(\d+)" data-booking-id="(\d+)"/g;
+  let match;
+  let deleted = 0;
+  while ((match = pattern.exec(html)) !== null) {
+    const shoppingCartItemId = match[1];
+    const bookingId = match[2];
+    await client.post("/cart/ajax/deleteFacility", {
+      booking_id: bookingId,
+      shopping_cart_item_id: shoppingCartItemId,
+    });
+    deleted++;
+  }
+  return deleted;
+}
+
 export async function checkout(
   client: ReboksClient,
   remark: string
