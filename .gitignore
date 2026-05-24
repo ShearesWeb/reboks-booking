@@ -1,6 +1,26 @@
 node_modules/
 dist/
 .env
+.env.*
+
+# Playwright artifacts
 session-actions.log
 session-har.har
 .playwright-cli/
+
+# Debug files
+debug-*
+
+# IDE / agent tooling
+.agent/
+.agents/
+.claude/
+.coco/
+.trae/
+log/
+skills/
+skills-lock.json
+record-session.mjs
+
+# OS
+.DS_Store

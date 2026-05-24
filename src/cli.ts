@@ -20,7 +20,8 @@ async function main(): Promise<void> {
     case "book": {
       const now = flags.includes("--now");
       const dryRun = flags.includes("--dry-run");
-      await runBot({ now, dryRun });
+      const headful = flags.includes("--headful");
+      await runBot({ now, dryRun, headful });
       break;
     }
 

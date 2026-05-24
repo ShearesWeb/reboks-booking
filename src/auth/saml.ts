@@ -3,9 +3,10 @@ import type { Cookies } from "../api/client.js";
 
 export async function authenticate(
   username: string,
-  password: string
+  password: string,
+  options?: { headless?: boolean }
 ): Promise<Cookies> {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch({ headless: options?.headless ?? true });
   const context = await browser.newContext();
   const page = await context.newPage();
 

@@ -55,6 +55,7 @@ export async function runBot(options: {
   now?: boolean;
   dryRun?: boolean;
   configPath?: string;
+  headful?: boolean;
 }): Promise<BookingResult[]> {
   const config = loadConfig(options.configPath);
   log("Config loaded");
@@ -66,7 +67,9 @@ export async function runBot(options: {
   }
 
   log("Authenticating via SAML...");
-  const cookies = await authenticate(username, password);
+  const cookies = await authenticate(username, password, {
+    headless: !options.headful,
+  });
   log(`Authenticated — got ${Object.keys(cookies).length} cookies`);
 
   const client = new ReboksClient(cookies);
@@ -221,22 +224,19 @@ export async function runBot(options: {
       }
     }
 
-    const successes = results.filter(
-      (r) => r.waveName === wave.name && r.success
-    );
-    if (successes.length > 0) {
-      const totalSlots = successes.reduce(
-        (sum, r) => sum + r.slotsAdded,
-        0
-      );
-      log(`  Checking out ${totalSlots} slots...`);
-      const remark =
-        prepared[0]?.booking.remark ?? "booking";
-      const { success, url } = await checkout(client, remark);
-      log(
-        `  Checkout: ${success ? "SUCCESS" : "FAILED"} (${url})`
-      );
-    }
+  }
+
+  const totalAdded = results.filter((r) => r.success).reduce(
+    (sum, r) => sum + r.slotsAdded,
+    0
+  );
+  if (totalAdded > 0) {
+    log(`Checking out ${totalAdded} slots...`);
+    const remark = config.waves
+      .flatMap((w) => waveBookings.get(w.name) ?? [])
+      .find((p) => p.slots.length > 0)?.booking.remark ?? "booking";
+    const { success, url } = await checkout(client, remark);
+    log(`Checkout: ${success ? "SUCCESS" : "FAILED"} (${url})`);
   }
 
   if (keepaliveTimer) clearInterval(keepaliveTimer);

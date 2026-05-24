@@ -1,0 +1,54 @@
+name: Daily Booking
+
+on:
+  schedule:
+    # 8:45 AM SGT (UTC+8) = 0:45 UTC
+    # Starts early to buffer GitHub Actions cron jitter (~5-15 min)
+    # Bot's internal precision timer waits until exactly 9:00:00 SGT
+    - cron: "45 0 * * *"
+  workflow_dispatch:
+    inputs:
+      now:
+        description: "Fire immediately (skip timer)"
+        type: boolean
+        default: false
+      dry_run:
+        description: "Dry run (search only, no checkout)"
+        type: boolean
+        default: false
+
+jobs:
+  book:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright browsers
+        run: npx playwright install chromium --with-deps
+
+      - name: Run booking bot
+        env:
+          NUS_USERNAME: ${{ secrets.NUS_USERNAME }}
+          NUS_PASSWORD: ${{ secrets.NUS_PASSWORD }}
+        run: |
+          ARGS=""
+          if [ "${{ inputs.now }}" = "true" ] || [ "${{ github.event_name }}" = "schedule" ]; then
+            # Scheduled runs use the built-in timer (don't pass --now)
+            # Manual runs with "now" checked skip the timer
+            if [ "${{ inputs.now }}" = "true" ]; then
+              ARGS="$ARGS --now"
+            fi
+          fi
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            ARGS="$ARGS --dry-run"
+          fi
+          npx tsx src/cli.ts book $ARGS
