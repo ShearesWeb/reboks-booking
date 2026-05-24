@@ -18,7 +18,7 @@ import {
   waitUntil,
   startKeepalive,
 } from "./scheduler/timer.js";
-import type { Config, Wave } from "./config/schema.js";
+import type { Config } from "./config/schema.js";
 
 interface PreparedBooking {
   booking: ResolvedBooking;
@@ -49,6 +49,60 @@ function normalizeHour(timeStr: string): string {
   if (ampm === "pm" && hour !== 12) hour += 12;
   if (ampm === "am" && hour === 12) hour = 0;
   return `${hour}:${min}`;
+}
+
+async function searchAllWaves(
+  client: ReboksClient,
+  config: Config,
+  resolved: { groupOneId: string; groupTwoId: string; bookings: ResolvedBooking[] },
+  dateStr: string,
+  log: (msg: string) => void
+): Promise<Map<string, PreparedBooking[]>> {
+  const waveBookings = new Map<string, PreparedBooking[]>();
+  let bookingIdx = 0;
+
+  for (const wave of config.waves) {
+    const prepared: PreparedBooking[] = [];
+
+    for (const _booking of wave.bookings) {
+      const rb = resolved.bookings[bookingIdx++];
+
+      const searchParams: SearchParams = {
+        csrf: client.csrf,
+        groupOneId: resolved.groupOneId,
+        groupTwoId: resolved.groupTwoId,
+        activityId: rb.activityId,
+        venueId: rb.venueId,
+        subVenueId: rb.subVenueId,
+        dateFrom: dateStr,
+        dateTo: dateStr,
+      };
+
+      const { slots, params: serverParams } = await search(
+        client,
+        searchParams
+      );
+
+      const desiredHours = new Set(rb.hours);
+      const matched = slots.filter((s) =>
+        desiredHours.has(normalizeHour(s.timeFrom))
+      );
+      log(
+        `  ${rb.originalName}: ${slots.length} total, ${matched.length} matching hours [${rb.hours.join(", ")}]`
+      );
+
+      prepared.push({
+        booking: rb,
+        slots: matched,
+        serverParams,
+        waveName: wave.name,
+      });
+    }
+
+    waveBookings.set(wave.name, prepared);
+  }
+
+  return waveBookings;
 }
 
 export async function runBot(options: {
@@ -100,54 +154,10 @@ export async function runBot(options: {
   const dateStr = formatDate(targetDate);
   log(`Target date: ${dateStr}`);
 
-  log("Searching for available slots...");
-  const waveBookings = new Map<string, PreparedBooking[]>();
-
-  let bookingIdx = 0;
-  for (const wave of config.waves) {
-    const prepared: PreparedBooking[] = [];
-
-    for (const _booking of wave.bookings) {
-      const rb = resolved.bookings[bookingIdx++];
-
-      const searchParams: SearchParams = {
-        csrf: client.csrf,
-        groupOneId: resolved.groupOneId,
-        groupTwoId: resolved.groupTwoId,
-        activityId: rb.activityId,
-        venueId: rb.venueId,
-        subVenueId: rb.subVenueId,
-        dateFrom: dateStr,
-        dateTo: dateStr,
-      };
-
-      const { slots, params: serverParams } = await search(
-        client,
-        searchParams
-      );
-
-      const desiredHours = new Set(rb.hours);
-      const matched = slots.filter((s) =>
-        desiredHours.has(normalizeHour(s.timeFrom))
-      );
-      log(
-        `  ${rb.originalName}: ${slots.length} total, ${matched.length} matching hours [${rb.hours.join(", ")}]`
-      );
-
-      prepared.push({
-        booking: rb,
-        slots: matched,
-        serverParams,
-        waveName: wave.name,
-      });
-    }
-
-    waveBookings.set(wave.name, prepared);
-  }
-
   if (options.dryRun) {
-    log("DRY RUN — skipping fire phase");
-    for (const [name, bookings] of waveBookings) {
+    log("DRY RUN — searching now to preview available slots...");
+    const dryResults = await searchAllWaves(client, config, resolved, dateStr, log);
+    for (const [name, bookings] of dryResults) {
       for (const b of bookings) {
         log(
           `  ${name}/${b.booking.originalName}: ${b.slots.length} slots`
@@ -169,6 +179,10 @@ export async function runBot(options: {
   }
 
   log("=== FIRING ===");
+
+  log("Searching for available slots...");
+  const waveBookings = await searchAllWaves(client, config, resolved, dateStr, log);
+
   const results: BookingResult[] = [];
 
   for (const wave of config.waves) {

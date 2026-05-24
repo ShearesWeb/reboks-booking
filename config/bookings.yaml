@@ -15,98 +15,98 @@ waves:
         venue: "Kent Ridge - Stadium"
         sub_venue: "Stadium Field 1"
         hours: ["18:00", "19:00", "20:00", "21:00", "22:00"]
-        remark: "training"
+        remark: "Sheares IHG Training"
 
       # Stadium Field 1 — after hours
       - activity: "Field No 1 (Halls/RCs) - After Hours (Start 9.30pm"
         venue: "Kent Ridge - Stadium"
         sub_venue: "Stadium Field 1"
         hours: ["21:30", "22:30"]
-        remark: "training"
+        remark: "Sheares IHG Training"
 
       # USC — Basketball Court 1
       - activity: "Other Sports Activity"
         venue: "University Sports Centre - Sports Hall"
         sub_venue: "USC - Basketball Court 1"
         hours: ["18:00", "19:00", "20:00", "21:00", "22:00"]
-        remark: "training"
+        remark: "Sheares IHG Training"
 
       # USC — Basketball Court 2
       - activity: "Other Sports Activity"
         venue: "University Sports Centre - Sports Hall"
         sub_venue: "USC - Basketball Court 2"
         hours: ["18:00", "19:00", "20:00", "21:00", "22:00"]
-        remark: "training"
+        remark: "Sheares IHG Training"
 
       # USC — Floorball Court
       - activity: "Other Sports Activity"
         venue: "University Sports Centre - Sports Hall"
         sub_venue: "USC - Floorball Court"
         hours: ["18:00", "19:00", "20:00", "21:00", "22:00"]
-        remark: "training"
+        remark: "Sheares IHG Training"
 
       # USC — Handball Court
       - activity: "Other Sports Activity"
         venue: "University Sports Centre - Sports Hall"
         sub_venue: "USC - Handball Court"
         hours: ["18:00", "19:00", "20:00", "21:00", "22:00"]
-        remark: "training"
+        remark: "Sheares IHG Training"
 
       # USC — Netball Court 1
       - activity: "Other Sports Activity"
         venue: "University Sports Centre - Sports Hall"
         sub_venue: "USC - Netball Court 1"
         hours: ["18:00", "19:00", "20:00", "21:00", "22:00"]
-        remark: "training"
+        remark: "Sheares IHG Training"
 
       # USC — Netball Court 2
       - activity: "Other Sports Activity"
         venue: "University Sports Centre - Sports Hall"
         sub_venue: "USC - Netball Court 2"
         hours: ["18:00", "19:00", "20:00", "21:00", "22:00"]
-        remark: "training"
+        remark: "Sheares IHG Training"
 
       # USC — Mezzanine Floor
       - activity: "Other Sports Activity"
         venue: "University Sports Centre - Sports Hall"
         sub_venue: "USC - Mezzanine Floor"
         hours: ["18:00", "19:00", "20:00", "21:00", "22:00"]
-        remark: "training"
+        remark: "Sheares IHG Training"
 
       # USC — Whole Hall after hours
       - activity: "USC Hall (Halls/RCs) - After Hours (Start 9.30pm)"
         venue: "University Sports Centre - Sports Hall"
         sub_venue: "Whole USC Sport Halls"
         hours: ["21:30", "22:30"]
-        remark: "training"
+        remark: "Sheares IHG Training"
 
       # MPSH6 — Floorball (daytime)
       - activity: "MPSH6 Floorball (Halls/RCs)"
         venue: "Kent Ridge - Multi-purpose Sports Hall 6"
         sub_venue: "Whole Multi-purpose Sports Hall 6"
         hours: ["18:00", "19:00", "20:00", "21:00", "22:00"]
-        remark: "training"
+        remark: "Sheares IHG Training"
 
       # MPSH6 — Floorball after hours
       - activity: "Floorball (Halls/RCs) - After Hours (Start 9.30pm)"
         venue: "Kent Ridge - Multi-purpose Sports Hall 6"
         sub_venue: "Whole Multi-purpose Sports Hall 6"
         hours: ["21:30", "22:30"]
-        remark: "training"
+        remark: "Sheares IHG Training"
 
       # MPSH6 — Dodgeball after hours
       - activity: "MPSH6 Dodgeball (Halls/RCs) - Aft Hrs"
         venue: "Kent Ridge - Multi-purpose Sports Hall 6"
         sub_venue: "Whole Multi-purpose Sports Hall 6"
         hours: ["21:30", "22:30"]
-        remark: "training"
+        remark: "Sheares IHG Training"
 
       # MPSH6 — Tchoukball after hours
       - activity: "MPSH6 Tchoukball (Halls/RCs) - Aft Hrs"
         venue: "Kent Ridge - Multi-purpose Sports Hall 6"
         sub_venue: "Whole Multi-purpose Sports Hall 6"
         hours: ["21:30", "22:30"]
-        remark: "training"
+        remark: "Sheares IHG Training"
 
   - name: "Wave 2 - Fields, UTown, Squash"
     bookings:
@@ -115,35 +115,35 @@ waves:
         venue: "Kent Ridge - Multi-purpose Fields"
         sub_venue: "Multipurpose Field 2"
         hours: ["18:00", "19:00", "20:00", "21:00", "22:00"]
-        remark: "training"
+        remark: "Sheares IHG Training"
 
       # Multipurpose Field 3
       - activity: "Multipurpose Field 2-3 (Halls/RCs)"
         venue: "Kent Ridge - Multi-purpose Fields"
         sub_venue: "Multipurpose Field 3"
         hours: ["18:00", "19:00", "20:00", "21:00", "22:00"]
-        remark: "training"
+        remark: "Sheares IHG Training"
 
       # UTown Sports Hall 2 — Basketball
       - activity: "Basketball (Halls/RCs)"
         venue: "University Town - Sports Hall 2"
         sub_venue: "Whole Sports Hall 2"
         hours: ["18:00", "19:00", "20:00", "21:00", "22:00"]
-        remark: "training"
+        remark: "Sheares IHG Training"
 
       # Squash Court 1
       - activity: "Squash Court 1-4 (Halls/RCs)"
         venue: "Kent Ridge - Squash Courts"
         sub_venue: "Squash Court 1"
         hours: ["16:00", "17:00"]
-        remark: "training"
+        remark: "Sheares IHG Training"
 
       # Squash Court 2
       - activity: "Squash Court 1-4 (Halls/RCs)"
         venue: "Kent Ridge - Squash Courts"
         sub_venue: "Squash Court 2"
         hours: ["16:00", "17:00"]
-        remark: "training"
+        remark: "Sheares IHG Training"
 
   - name: "Wave 3 - Swimming"
     bookings:
@@ -151,16 +151,16 @@ waves:
         venue: "Kent Ridge - Indoor Olympic-size Swimming Pool"
         sub_venue: "Swimming Lane 4"
         hours: ["16:00", "17:00"]
-        remark: "training"
+        remark: "Sheares IHG Training"
 
       - activity: "Swimming (Halls/RCs)"
         venue: "Kent Ridge - Indoor Olympic-size Swimming Pool"
         sub_venue: "Swimming Lane 5"
         hours: ["16:00", "17:00"]
-        remark: "training"
+        remark: "Sheares IHG Training"
 
       - activity: "Swimming (Halls/RCs)"
         venue: "Kent Ridge - Indoor Olympic-size Swimming Pool"
         sub_venue: "Swimming Lane 6"
         hours: ["16:00", "17:00"]
-        remark: "training"
+        remark: "Sheares IHG Training"
