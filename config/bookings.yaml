@@ -1,0 +1,25 @@
+settings:
+  booking_window_days: 62
+  fire_time: "09:00:00"
+  pre_warm_minutes: 5
+  keepalive_interval_seconds: 30
+  group_sid: "5456-104358"
+  group_one: "NUS Halls & Residential Colleges"
+  group_two: "Other Sports Activity"
+
+waves:
+  - name: "Wave 1 - Primary"
+    bookings:
+      - activity: "Swimming (Halls/RCs)"
+        venue: "Kent Ridge - Indoor Olympic-size Swimming Pool"
+        sub_venue: "Swimming Lane 5"
+        hours: ["7:00", "8:00", "9:00", "10:00"]
+        remark: "training"
+
+  - name: "Wave 2 - Fallback"
+    bookings:
+      - activity: "Swimming (Halls/RCs)"
+        venue: "Kent Ridge - Indoor Olympic-size Swimming Pool"
+        sub_venue: "Swimming Lane 4"
+        hours: ["7:00", "8:00", "9:00"]
+        remark: "training"
