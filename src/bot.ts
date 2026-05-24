@@ -7,6 +7,7 @@ import {
   search,
   addToCart,
   checkout,
+  getCart,
   formatDate,
   initExclusiveSession,
   type SearchParams,
@@ -19,21 +20,6 @@ import {
   startKeepalive,
 } from "./scheduler/timer.js";
 import type { Config } from "./config/schema.js";
-
-interface PreparedBooking {
-  booking: ResolvedBooking;
-  slots: SlotInfo[];
-  serverParams: string;
-  waveName: string;
-}
-
-interface BookingResult {
-  waveName: string;
-  booking: string;
-  slotsAdded: number;
-  success: boolean;
-  error?: string;
-}
 
 function log(msg: string): void {
   const ts = new Date().toISOString();
@@ -51,58 +37,44 @@ function normalizeHour(timeStr: string): string {
   return `${hour}:${min}`;
 }
 
-async function searchAllWaves(
+async function searchAndBook(
   client: ReboksClient,
-  config: Config,
-  resolved: { groupOneId: string; groupTwoId: string; bookings: ResolvedBooking[] },
+  rb: ResolvedBooking,
+  groupOneId: string,
+  groupTwoId: string,
   dateStr: string,
-  log: (msg: string) => void
-): Promise<Map<string, PreparedBooking[]>> {
-  const waveBookings = new Map<string, PreparedBooking[]>();
-  let bookingIdx = 0;
+): Promise<{ name: string; slotsFound: number; addedOk: boolean }> {
+  const { slots, params } = await search(client, {
+    csrf: client.csrf,
+    groupOneId,
+    groupTwoId,
+    activityId: rb.activityId,
+    venueId: rb.venueId,
+    subVenueId: rb.subVenueId,
+    dateFrom: dateStr,
+    dateTo: dateStr,
+  });
 
-  for (const wave of config.waves) {
-    const prepared: PreparedBooking[] = [];
+  const desiredHours = new Set(rb.hours);
+  const matched = slots.filter((s) =>
+    desiredHours.has(normalizeHour(s.timeFrom))
+  );
 
-    for (const _booking of wave.bookings) {
-      const rb = resolved.bookings[bookingIdx++];
+  const name = rb.originalName;
+  log(`  ${name}: ${slots.length} total, ${matched.length} matching [${rb.hours.join(", ")}]`);
 
-      const searchParams: SearchParams = {
-        csrf: client.csrf,
-        groupOneId: resolved.groupOneId,
-        groupTwoId: resolved.groupTwoId,
-        activityId: rb.activityId,
-        venueId: rb.venueId,
-        subVenueId: rb.subVenueId,
-        dateFrom: dateStr,
-        dateTo: dateStr,
-      };
-
-      const { slots, params: serverParams } = await search(
-        client,
-        searchParams
-      );
-
-      const desiredHours = new Set(rb.hours);
-      const matched = slots.filter((s) =>
-        desiredHours.has(normalizeHour(s.timeFrom))
-      );
-      log(
-        `  ${rb.originalName}: ${slots.length} total, ${matched.length} matching hours [${rb.hours.join(", ")}]`
-      );
-
-      prepared.push({
-        booking: rb,
-        slots: matched,
-        serverParams,
-        waveName: wave.name,
-      });
-    }
-
-    waveBookings.set(wave.name, prepared);
+  if (matched.length === 0) {
+    return { name, slotsFound: 0, addedOk: false };
   }
 
-  return waveBookings;
+  const rowNums = matched.map((s) => s.rowNum).join("|");
+  const ok = await addToCart(client, {
+    csrf: client.csrf,
+    result: rowNums,
+    params,
+  });
+
+  return { name, slotsFound: matched.length, addedOk: ok };
 }
 
 export async function runBot(options: {
@@ -110,7 +82,7 @@ export async function runBot(options: {
   dryRun?: boolean;
   configPath?: string;
   headful?: boolean;
-}): Promise<BookingResult[]> {
+}): Promise<void> {
   const config = loadConfig(options.configPath);
   log("Config loaded");
 
@@ -120,6 +92,7 @@ export async function runBot(options: {
     throw new Error("Set NUS_USERNAME and NUS_PASSWORD in .env");
   }
 
+  // --- PRE-WARM: auth, CSRF, filter IDs only ---
   log("Authenticating via SAML...");
   const cookies = await authenticate(username, password, {
     headless: !options.headful,
@@ -143,30 +116,15 @@ export async function runBot(options: {
 
   const allBookings = config.waves.flatMap((w) => w.bookings);
   log(`Resolving filters for ${allBookings.length} bookings...`);
-  const resolved = await resolveFilters(
-    client,
-    config.settings,
-    allBookings
-  );
+  const resolved = await resolveFilters(client, config.settings, allBookings);
   log(`Filters resolved. Max date: ${resolved.maxDate}`);
 
   const targetDate = calcTargetDate(config.settings.booking_window_days);
   const dateStr = formatDate(targetDate);
   log(`Target date: ${dateStr}`);
+  log("Pre-warm complete.");
 
-  if (options.dryRun) {
-    log("DRY RUN — searching now to preview available slots...");
-    const dryResults = await searchAllWaves(client, config, resolved, dateStr, log);
-    for (const [name, bookings] of dryResults) {
-      for (const b of bookings) {
-        log(
-          `  ${name}/${b.booking.originalName}: ${b.slots.length} slots`
-        );
-      }
-    }
-    return [];
-  }
-
+  // --- WAIT FOR FIRE TIME ---
   let keepaliveTimer: NodeJS.Timeout | undefined;
   if (!options.now) {
     keepaliveTimer = startKeepalive(
@@ -178,93 +136,58 @@ export async function runBot(options: {
     await waitUntil(fireAt, log);
   }
 
+  // --- FIRE: search + book per wave ---
   log("=== FIRING ===");
 
-  log("Searching for available slots...");
-  const waveBookings = await searchAllWaves(client, config, resolved, dateStr, log);
-
-  const results: BookingResult[] = [];
-
+  let bookingIdx = 0;
   for (const wave of config.waves) {
-    const prepared = waveBookings.get(wave.name) ?? [];
-    log(`--- ${wave.name}: ${prepared.length} bookings ---`);
+    log(`--- ${wave.name} ---`);
 
-    const nonEmpty = prepared.filter((p) => p.slots.length > 0);
-    const waveResults = await Promise.allSettled(
-      nonEmpty.map(async (p) => {
-        const rowNums = p.slots.map((s) => s.rowNum).join("|");
-        const ok = await addToCart(client, {
-          csrf: client.csrf,
-          result: rowNums,
-          params: p.serverParams,
-        });
-        return { prepared: p, ok };
-      })
+    const waveBookings = wave.bookings.map(() => resolved.bookings[bookingIdx++]);
+
+    const results = await Promise.allSettled(
+      waveBookings.map((rb) =>
+        searchAndBook(client, rb, resolved.groupOneId, resolved.groupTwoId, dateStr)
+      )
     );
 
-    for (const p of prepared.filter((p) => p.slots.length === 0)) {
-      results.push({
-        waveName: wave.name,
-        booking: p.booking.originalName,
-        slotsAdded: 0,
-        success: false,
-        error: "no matching slots available",
-      });
-    }
-
-    for (const wr of waveResults) {
-      if (wr.status === "fulfilled" && wr.value.ok) {
-        results.push({
-          waveName: wave.name,
-          booking: wr.value.prepared.booking.originalName,
-          slotsAdded: wr.value.prepared.slots.length,
-          success: true,
-        });
+    for (const r of results) {
+      if (r.status === "rejected") {
+        log(`  ERROR: ${r.reason}`);
+      } else if (r.value.slotsFound === 0) {
+        log(`  SKIP: ${r.value.name} — no matching slots`);
       } else {
-        const reason =
-          wr.status === "rejected"
-            ? String(wr.reason)
-            : "add-to-cart failed";
-        results.push({
-          waveName: wave.name,
-          booking:
-            wr.status === "fulfilled"
-              ? wr.value.prepared.booking.originalName
-              : "unknown",
-          slotsAdded: 0,
-          success: false,
-          error: reason,
-        });
+        log(`  ${r.value.addedOk ? "ADDED" : "FAILED"}: ${r.value.name} (${r.value.slotsFound} slots)`);
       }
     }
 
+    if (options.dryRun) continue;
   }
 
-  const totalAdded = results.filter((r) => r.success).reduce(
-    (sum, r) => sum + r.slotsAdded,
-    0
-  );
-  if (totalAdded > 0) {
-    log(`Checking out ${totalAdded} slots...`);
-    const remark = config.waves
-      .flatMap((w) => waveBookings.get(w.name) ?? [])
-      .find((p) => p.slots.length > 0)?.booking.remark ?? "booking";
+  if (options.dryRun) {
+    log("DRY RUN — skipping cart check and checkout");
+    if (keepaliveTimer) clearInterval(keepaliveTimer);
+    return;
+  }
+
+  // --- VERIFY CART ---
+  log("Checking cart...");
+  const cartItems = await getCart(client);
+  log(`Cart contains ${cartItems.length} items:`);
+  for (const item of cartItems) {
+    log(`  ${item.subVenue} | ${item.date} | ${item.timeFrom}-${item.timeTo}`);
+  }
+
+  // --- CHECKOUT ---
+  if (cartItems.length > 0) {
+    const remark = allBookings[0]?.remark ?? "booking";
+    log(`Checking out with remark: "${remark}"...`);
     const { success, url } = await checkout(client, remark);
     log(`Checkout: ${success ? "SUCCESS" : "FAILED"} (${url})`);
+  } else {
+    log("Cart is empty — nothing to checkout.");
   }
 
   if (keepaliveTimer) clearInterval(keepaliveTimer);
-
-  log("=== RESULTS ===");
-  for (const r of results) {
-    const status = r.success
-      ? `OK (${r.slotsAdded} slots)`
-      : `FAIL: ${r.error}`;
-    log(`  [${r.waveName}] ${r.booking}: ${status}`);
-  }
-
-  const successCount = results.filter((r) => r.success).length;
-  log(`Done: ${successCount}/${results.length} bookings`);
-
-  return results;
+  log("Done.");
 }

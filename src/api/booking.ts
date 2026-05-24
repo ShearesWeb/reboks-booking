@@ -124,6 +124,44 @@ export async function addToCart(
   return res.ok;
 }
 
+export interface CartItem {
+  activity: string;
+  subVenue: string;
+  date: string;
+  timeFrom: string;
+  timeTo: string;
+}
+
+export function parseCart(html: string): CartItem[] {
+  const items: CartItem[] = [];
+  const pattern = /data-options='(\{[^']+\})'/g;
+  let match;
+  const seen = new Set<string>();
+  while ((match = pattern.exec(html)) !== null) {
+    try {
+      const opts = JSON.parse(match[1]);
+      const key = `${opts.subvenueName}|${opts.bookingAt}|${opts.timeFrom}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      items.push({
+        activity: opts.activityId,
+        subVenue: opts.subvenueName,
+        date: opts.bookingAt,
+        timeFrom: opts.timeFrom,
+        timeTo: opts.timeTo,
+      });
+    } catch {}
+  }
+  return items;
+}
+
+export async function getCart(
+  client: ReboksClient
+): Promise<CartItem[]> {
+  const html = await client.getHtml("/cart");
+  return parseCart(html);
+}
+
 export async function checkout(
   client: ReboksClient,
   remark: string
