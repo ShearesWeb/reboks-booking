@@ -141,6 +141,8 @@ export async function runBot(options: {
   }
 
   // --- PRE-WARM: auth, CSRF, filter IDs only ---
+  if (tg) await tg.send("🚀 <b>REBOKS bot starting</b>\nPre-warming: auth, CSRF, filters...");
+
   log("Authenticating via SAML...");
   const cookies = await authenticate(username, password, {
     headless: !options.headful,
@@ -190,6 +192,7 @@ export async function runBot(options: {
 
   // --- FIRE: search + book per wave ---
   log("=== FIRING ===");
+  if (tg) await tg.send(`🔥 <b>FIRING</b>\n📅 ${dateStr}\nSearching & booking ${allBookings.length} venues across ${config.waves.length} waves...`);
 
   let bookingIdx = 0;
   for (const wave of config.waves) {
@@ -230,6 +233,13 @@ export async function runBot(options: {
     log(`  ${item.subVenue} | ${item.date} | ${item.timeFrom}-${item.timeTo}`);
   }
 
+  if (tg && cartItems.length > 0) {
+    const cartLines = cartItems.map(
+      (item) => `• ${item.subVenue} — ${formatTime(item.timeFrom)}–${formatTime(item.timeTo)}`
+    );
+    await tg.send(`🛒 <b>Cart (${cartItems.length} items)</b>\n${cartLines.join("\n")}\n\nChecking out...`);
+  }
+
   // --- CHECKOUT ---
   let checkoutSuccess: boolean | null = null;
   if (cartItems.length > 0) {
@@ -242,7 +252,7 @@ export async function runBot(options: {
     log("Cart is empty — nothing to checkout.");
   }
 
-  // --- NOTIFY ---
+  // --- FINAL REPORT ---
   if (tg) {
     const report = buildReport(dateStr, cartItems, checkoutSuccess);
     await tg.send(report);
