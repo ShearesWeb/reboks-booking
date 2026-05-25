@@ -49,6 +49,9 @@ function formatTime(t: string): string {
   return `${h12}:${m} ${suffix}`;
 }
 
+const MAX_RETRIES = 3;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 async function searchAndBook(
   client: ReboksClient,
   rb: ResolvedBooking,
@@ -56,37 +59,58 @@ async function searchAndBook(
   groupTwoId: string,
   dateStr: string,
 ): Promise<{ name: string; slotsFound: number; addedOk: boolean }> {
-  const { slots, params } = await search(client, {
-    csrf: client.csrf,
-    groupOneId,
-    groupTwoId,
-    activityId: rb.activityId,
-    venueId: rb.venueId,
-    subVenueId: rb.subVenueId,
-    dateFrom: dateStr,
-    dateTo: dateStr,
-  });
-
-  const desiredHours = new Set(rb.hours);
-  const matched = slots.filter((s) =>
-    desiredHours.has(normalizeHour(s.timeFrom))
-  );
-
   const name = rb.originalName;
-  log(`  ${name}: ${slots.length} total, ${matched.length} matching [${rb.hours.join(", ")}]`);
 
-  if (matched.length === 0) {
-    return { name, slotsFound: 0, addedOk: false };
+  for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+    try {
+      const { slots, params } = await search(client, {
+        csrf: client.csrf,
+        groupOneId,
+        groupTwoId,
+        activityId: rb.activityId,
+        venueId: rb.venueId,
+        subVenueId: rb.subVenueId,
+        dateFrom: dateStr,
+        dateTo: dateStr,
+      });
+
+      const desiredHours = new Set(rb.hours);
+      const matched = slots.filter((s) =>
+        desiredHours.has(normalizeHour(s.timeFrom))
+      );
+
+      log(`  ${name}: ${slots.length} total, ${matched.length} matching [${rb.hours.join(", ")}]`);
+
+      if (matched.length === 0) {
+        return { name, slotsFound: 0, addedOk: false };
+      }
+
+      const rowNums = matched.map((s) => s.rowNum).join("|");
+      const ok = await addToCart(client, {
+        csrf: client.csrf,
+        result: rowNums,
+        params,
+      });
+
+      if (!ok && attempt < MAX_RETRIES) {
+        log(`  ${name}: add-to-cart failed, retrying (${attempt}/${MAX_RETRIES})...`);
+        await sleep(1000 * 2 ** (attempt - 1));
+        continue;
+      }
+
+      return { name, slotsFound: matched.length, addedOk: ok };
+    } catch (err) {
+      if (attempt < MAX_RETRIES) {
+        log(`  ${name}: error on attempt ${attempt}/${MAX_RETRIES}, retrying...`);
+        await sleep(1000 * 2 ** (attempt - 1));
+        continue;
+      }
+      log(`  ${name}: failed after ${MAX_RETRIES} attempts: ${err}`);
+      return { name, slotsFound: 0, addedOk: false };
+    }
   }
 
-  const rowNums = matched.map((s) => s.rowNum).join("|");
-  const ok = await addToCart(client, {
-    csrf: client.csrf,
-    result: rowNums,
-    params,
-  });
-
-  return { name, slotsFound: matched.length, addedOk: ok };
+  return { name, slotsFound: 0, addedOk: false };
 }
 
 function buildReport(
