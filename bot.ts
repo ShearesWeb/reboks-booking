@@ -1,8 +1,8 @@
 import "dotenv/config";
-import { loadConfig } from "./config/loader.js";
-import { authenticate } from "./auth/saml.js";
-import { ReboksClient } from "./api/client.js";
-import { resolveFilters, type ResolvedBooking } from "./api/filters.js";
+import { loadConfig } from "./src/config/loader.js";
+import { authenticate } from "./src/auth/saml.js";
+import { ReboksClient } from "./src/api/client.js";
+import { resolveFilters, type ResolvedBooking } from "./src/api/filters.js";
 import {
   search,
   addToCart,
@@ -14,16 +14,16 @@ import {
   type SearchParams,
   type SlotInfo,
   type CartItem,
-} from "./api/booking.js";
+} from "./src/api/booking.js";
 import {
   calcTargetDate,
   buildFireTimestamp,
   waitUntil,
   startKeepalive,
-} from "./scheduler/timer.js";
-import { createTelegram, type Telegram } from "./notify/telegram.js";
-import { createSupabaseWriter, aggregateContiguous } from "./db/supabase.js";
-import type { Config } from "./config/schema.js";
+} from "./src/scheduler/timer.js";
+import { createTelegram, type Telegram } from "./src/notify/telegram.js";
+import { createSupabaseWriter, aggregateContiguous } from "./src/db/supabase.js";
+import type { Config } from "./src/config/schema.js";
 
 function log(msg: string): void {
   const ts = new Date().toISOString();
@@ -261,41 +261,45 @@ export async function runBot(options: {
     log(`  ${item.subVenue} | ${item.date} | ${item.timeFrom}-${item.timeTo}`);
   }
 
-  if (tg && cartItems.length > 0) {
-    const cartLines = cartItems.map(
-      (item) => `• ${item.subVenue} — ${formatTime(item.timeFrom)}–${formatTime(item.timeTo)}`
-    );
-    await tg.send(`🛒 <b>Cart (${cartItems.length} items)</b>\n${cartLines.join("\n")}\n\nChecking out...`);
-  }
-
   // --- CHECKOUT ---
   let checkoutSuccess: boolean | null = null;
-  if (cartItems.length > 0) {
-    const remark = allBookings[0]?.remark ?? "booking";
-    log(`Checking out with remark: "${remark}"...`);
-    const { success, url } = await checkout(client, remark);
-    checkoutSuccess = success;
-    log(`Checkout: ${success ? "SUCCESS" : "FAILED"} (${url})`);
-  } else {
-    log("Cart is empty — nothing to checkout.");
-  }
-
-  // --- WRITE TO DB ---
-  if (db && checkoutSuccess && cartItems.length > 0) {
-    const aggregated = aggregateContiguous(cartItems, allBookings);
-    log(`Writing ${aggregated.length} bookings to DB (aggregated from ${cartItems.length} slots):`);
-    for (const a of aggregated) {
-      log(`  ${a.sub_venue} | ${a.booked_date} | ${a.time_from}–${a.time_to}`);
+  try {
+    if (cartItems.length > 0) {
+      const remark = allBookings[0]?.remark ?? "booking";
+      log(`Checking out with remark: "${remark}"...`);
+      const { success, url } = await checkout(client, remark);
+      checkoutSuccess = success;
+      log(`Checkout: ${success ? "SUCCESS" : "FAILED"} (${url})`);
+    } else {
+      log("Cart is empty — nothing to checkout.");
     }
-    const ok = await db.writeBookings(aggregated);
-    log(`DB write: ${ok ? "OK" : "FAILED"}`);
-  }
 
-  // --- FINAL REPORT ---
-  if (tg) {
-    const report = buildReport(dateStr, cartItems, checkoutSuccess);
-    await tg.send(report);
-    log("Telegram notification sent.");
+    // --- WRITE TO DB ---
+    if (db && checkoutSuccess && cartItems.length > 0) {
+      const aggregated = aggregateContiguous(cartItems, allBookings);
+      log(`Writing ${aggregated.length} bookings to DB (aggregated from ${cartItems.length} slots):`);
+      for (const a of aggregated) {
+        log(`  ${a.sub_venue} | ${a.booked_date} | ${a.time_from}–${a.time_to}`);
+      }
+      const ok = await db.writeBookings(aggregated);
+      log(`DB write: ${ok ? "OK" : "FAILED"}`);
+      if (!ok && tg) {
+        await tg.send(`❌ <b>DB write failed</b>\n📅 ${dateStr}\nCheckout succeeded but failed to save to database.`);
+      }
+    }
+
+    // --- FINAL REPORT ---
+    if (tg) {
+      const report = buildReport(dateStr, cartItems, checkoutSuccess);
+      await tg.send(report);
+      log("Telegram notification sent.");
+    }
+  } catch (err) {
+    log(`Error during checkout/DB: ${err}`);
+    if (tg) {
+      await tg.send(`💥 <b>REBOKS Error</b>\n📅 ${dateStr}\n<pre>${String(err)}</pre>`);
+    }
+    throw err;
   }
 
   if (keepaliveTimer) clearInterval(keepaliveTimer);

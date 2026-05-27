@@ -2,9 +2,6 @@ name: Daily Booking
 
 on:
   schedule:
-    # 8:45 AM SGT (UTC+8) = 0:45 UTC
-    # Starts early to buffer GitHub Actions cron jitter (~5-15 min)
-    # Bot's internal precision timer waits until exactly 9:00:00 SGT
     - cron: "45 0 * * *"
   workflow_dispatch:
     inputs:
@@ -42,8 +39,8 @@ jobs:
           NUS_USERNAME: ${{ secrets.NUS_USERNAME }}
           NUS_PASSWORD: ${{ secrets.NUS_PASSWORD }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          TELEGRAM_CHAT_ID: ${{ vars.TELEGRAM_CHAT_ID }}
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
         run: |
           ARGS=""
@@ -53,7 +50,7 @@ jobs:
           if [ "${{ inputs.dry_run }}" = "true" ]; then
             ARGS="$ARGS --dry-run"
           fi
-          npx tsx src/cli.ts book $ARGS
+          npx tsx cli.ts book $ARGS
 
       - name: Upload failure screenshots
         if: failure()

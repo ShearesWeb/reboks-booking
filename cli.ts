@@ -1,12 +1,12 @@
 import "dotenv/config";
 import { runBot } from "./bot.js";
-import { syncCatalog } from "./sync/catalog.js";
-import { authenticate } from "./auth/saml.js";
-import { ReboksClient } from "./api/client.js";
-import { resolveFilters } from "./api/filters.js";
-import { initExclusiveSession, search, formatDate, type SearchParams } from "./api/booking.js";
-import { calcTargetDate } from "./scheduler/timer.js";
-import { loadConfig } from "./config/loader.js";
+import { syncCatalog } from "./src/sync/catalog.js";
+import { authenticate } from "./src/auth/saml.js";
+import { ReboksClient } from "./src/api/client.js";
+import { resolveFilters } from "./src/api/filters.js";
+import { initExclusiveSession, search, formatDate, type SearchParams } from "./src/api/booking.js";
+import { calcTargetDate } from "./src/scheduler/timer.js";
+import { loadConfig } from "./src/config/loader.js";
 
 const command = process.argv[2];
 const flags = process.argv.slice(3);

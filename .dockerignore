@@ -1,0 +1,12 @@
+node_modules
+dist
+.git
+.github
+infra
+docs
+*.md
+.env*
+auth-failure-*.png
+.playwright-cli
+session-actions.log
+record-session.mjs

@@ -1,0 +1,25 @@
+FROM node:22-slim
+
+WORKDIR /app
+
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers
+ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
+
+COPY package*.json ./
+RUN npm ci
+
+RUN npx playwright install --with-deps chromium && \
+    chmod -R 755 /opt/pw-browsers
+
+COPY tsconfig.json ./
+COPY cli.ts bot.ts check-slots.ts seed.ts ./
+COPY src/ src/
+
+ENV NODE_ENV=production
+
+RUN chown node:node /app
+
+USER node
+
+ENTRYPOINT ["timeout", "600", "npx", "tsx", "cli.ts"]
+CMD ["book", "--now"]

@@ -9,6 +9,7 @@ export interface AggregatedBooking {
   activity: string;
   time_from: string;
   time_to: string;
+  type: string;
   remark: string | null;
 }
 
@@ -66,6 +67,7 @@ export function aggregateContiguous(
           activity: config?.activity ?? "",
           time_from: minutesToTime(startMins),
           time_to: minutesToTime(endMins),
+          type: "reboks",
           remark: config?.remark ?? null,
         });
         startMins = curStart;
@@ -80,6 +82,7 @@ export function aggregateContiguous(
       activity: config?.activity ?? "",
       time_from: minutesToTime(startMins),
       time_to: minutesToTime(endMins),
+      type: "reboks",
       remark: config?.remark ?? null,
     });
   }
@@ -98,7 +101,7 @@ export class SupabaseWriter {
     if (bookings.length === 0) return true;
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { error } = await (this.client.from("facility_bookings") as any)
+    const { error } = await (this.client.from("facilities") as any)
       .upsert(bookings, { onConflict: "booked_date,sub_venue,time_from" });
 
     if (error) {

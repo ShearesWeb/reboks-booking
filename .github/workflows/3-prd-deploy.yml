@@ -1,0 +1,174 @@
+name: Deploy to Production
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Git tag to deploy (e.g. v1.2.3)"
+        required: true
+        type: string
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: ap-southeast-1
+  ECR_REPOSITORY: prd-app-ecr-reboks-booking-bot
+  ECS_TASK_FAMILY: prd-app-ecstask-reboks-booking-bot
+  SSM_PREFIX: /prd/app/reboks-booking-bot
+
+jobs:
+  detect-changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      infra: ${{ steps.filter.outputs.infra }}
+      app: ${{ steps.filter.outputs.app }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+          fetch-depth: 0
+
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          base: HEAD~1
+          filters: |
+            infra:
+              - 'infra/**'
+            app:
+              - 'src/**'
+
+  infra:
+    needs: detect-changes
+    if: needs.detect-changes.outputs.infra == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: infra
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "~1.9"
+
+      - name: Terraform init
+        run: terraform init -backend-config=config/prd.tfbackend
+
+      - name: Terraform plan
+        run: terraform plan -var-file=config/prd.tfvars -out=tfplan
+
+      - name: Terraform apply
+        run: terraform apply tfplan
+
+  secrets:
+    needs: [detect-changes, infra]
+    if: always() && (needs.infra.result == 'success' || needs.infra.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Sync secrets to SSM
+        run: |
+          put() {
+            aws ssm put-parameter \
+              --name "$SSM_PREFIX/$1" \
+              --value "$2" \
+              --type "$3" \
+              --overwrite
+          }
+          put NUS_USERNAME       "$NUS_USERNAME"       SecureString
+          put NUS_PASSWORD       "$NUS_PASSWORD"       SecureString
+          put TELEGRAM_BOT_TOKEN "$TELEGRAM_BOT_TOKEN" SecureString
+          put TELEGRAM_CHAT_ID   "$TELEGRAM_CHAT_ID"   String
+          put SUPABASE_URL       "$SUPABASE_URL"       String
+          put SUPABASE_SERVICE_KEY "$SUPABASE_SERVICE_KEY" SecureString
+        env:
+          NUS_USERNAME: ${{ secrets.NUS_USERNAME }}
+          NUS_PASSWORD: ${{ secrets.NUS_PASSWORD }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ vars.TELEGRAM_CHAT_ID }}
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+
+  app:
+    needs: [detect-changes, infra, secrets]
+    if: |
+      always() &&
+      needs.detect-changes.outputs.app == 'true' &&
+      (needs.infra.result == 'success' || needs.infra.result == 'skipped') &&
+      needs.secrets.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push image
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+          IMAGE_TAG: ${{ inputs.tag }}
+        run: |
+          docker build \
+            -t $REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG \
+            -t $REGISTRY/$ECR_REPOSITORY:latest \
+            .
+          docker push $REGISTRY/$ECR_REPOSITORY --all-tags
+
+      - name: Register new ECS task definition revision
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+          IMAGE_TAG: ${{ inputs.tag }}
+        run: |
+          TASK_DEF=$(aws ecs describe-task-definition \
+            --task-definition $ECS_TASK_FAMILY \
+            --query taskDefinition)
+
+          NEW_IMAGE="$REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG"
+
+          UPDATED=$(echo "$TASK_DEF" | jq --arg IMG "$NEW_IMAGE" \
+            '.containerDefinitions[0].image = $IMG
+             | del(.taskDefinitionArn, .revision, .status,
+                   .requiresAttributes, .compatibilities,
+                   .registeredAt, .registeredBy)')
+
+          aws ecs register-task-definition --cli-input-json "$UPDATED"
+
+      - name: Summary
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+        run: |
+          echo "### Deployed \`${{ inputs.tag }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "**Image:** \`$REGISTRY/$ECR_REPOSITORY:${{ inputs.tag }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "**Task:** \`$ECS_TASK_FAMILY\` (new revision registered)" >> $GITHUB_STEP_SUMMARY

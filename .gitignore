@@ -1,15 +1,29 @@
+# Application
 node_modules/
 dist/
 .env
 .env.*
+auth-failure-*.png
 
-# Playwright artifacts
+# Playwright
 session-actions.log
 session-har.har
 .playwright-cli/
 
-# Debug files
-debug-*
+# Terraform
+infra/.terraform/
+infra/.terraform.lock.hcl
+infra/*.tfstate
+infra/*.tfstate.backup
+infra/*.tfplan
+infra/crash.log
+infra/override.tf
+infra/override.tf.json
+infra/*_override.tf
+infra/*_override.tf.json
+
+# Generated
+docs/
 
 # IDE / agent tooling
 .agent/

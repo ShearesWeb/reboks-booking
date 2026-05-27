@@ -4,10 +4,10 @@
   "description": "Automated REBOKS venue booking bot",
   "type": "module",
   "scripts": {
-    "book": "tsx src/cli.ts book",
-    "sync": "tsx src/cli.ts sync",
-    "verify": "tsx src/cli.ts verify",
-    "test": "tsx --test src/**/*.test.ts"
+    "book": "tsx cli.ts book",
+    "sync": "tsx cli.ts sync",
+    "verify": "tsx cli.ts verify",
+    "test": "tsx --test **/*.test.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.106.1",
