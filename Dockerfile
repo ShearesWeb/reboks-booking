@@ -22,4 +22,4 @@ RUN chown node:node /app
 USER node
 
 ENTRYPOINT ["timeout", "600", "npx", "tsx", "cli.ts"]
-CMD ["book", "--now"]
+CMD ["book"]

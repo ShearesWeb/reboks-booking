@@ -193,7 +193,7 @@ resource "aws_scheduler_schedule" "booking" {
     mode = "OFF"
   }
 
-  schedule_expression          = each.value
+  schedule_expression          = each.value.cron
   schedule_expression_timezone = var.schedule_timezone
 
   target {
@@ -212,6 +212,16 @@ resource "aws_scheduler_schedule" "booking" {
         assign_public_ip = true
       }
     }
+
+    input = jsonencode({
+      containerOverrides = [{
+        name = "bot"
+        environment = [{
+          name  = "FIRE_TIME"
+          value = each.value.fire_time
+        }]
+      }]
+    })
 
     retry_policy {
       maximum_retry_attempts = 0

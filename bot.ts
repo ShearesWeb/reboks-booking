@@ -210,7 +210,8 @@ export async function runBot(options: {
       config.settings.keepalive_interval_seconds,
       log
     );
-    const fireAt = buildFireTimestamp(config.settings.fire_time);
+    const fireTime = process.env.FIRE_TIME ?? config.settings.fire_time;
+    const fireAt = buildFireTimestamp(fireTime);
     await waitUntil(fireAt, log);
   }
 

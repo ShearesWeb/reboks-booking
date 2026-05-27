@@ -12,8 +12,14 @@ task_memory = 1024
 # Schedule in Asia/Singapore timezone
 schedule_timezone = "Asia/Singapore"
 schedules = {
-  morning   = "cron(55 8 * * ? *)"
-  afternoon = "cron(55 11 * * ? *)"
+  morning = {
+    cron      = "cron(55 8 * * ? *)"
+    fire_time = "09:00:00"
+  }
+  afternoon = {
+    cron      = "cron(55 11 * * ? *)"
+    fire_time = "12:00:00"
+  }
 }
 
 log_retention_days  = 14

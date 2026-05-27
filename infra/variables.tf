@@ -46,11 +46,20 @@ variable "schedule_timezone" {
 }
 
 variable "schedules" {
-  description = "Map of schedule name to cron expression (EventBridge format)"
-  type        = map(string)
+  description = "Map of schedule name to config (cron + fire_time)"
+  type = map(object({
+    cron      = string
+    fire_time = string
+  }))
   default = {
-    morning   = "cron(55 8 * * ? *)"
-    afternoon = "cron(55 11 * * ? *)"
+    morning = {
+      cron      = "cron(55 8 * * ? *)"
+      fire_time = "09:00:00"
+    }
+    afternoon = {
+      cron      = "cron(55 11 * * ? *)"
+      fire_time = "12:00:00"
+    }
   }
 }
 

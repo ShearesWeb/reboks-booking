@@ -1,12 +1,9 @@
 name: Deploy to Production
 
 on:
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: "Git tag to deploy (e.g. v1.2.3)"
-        required: true
-        type: string
+  push:
+    tags:
+      - "v*"
 
 permissions:
   id-token: write
@@ -19,31 +16,7 @@ env:
   SSM_PREFIX: /prd/app/reboks-booking-bot
 
 jobs:
-  detect-changes:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      infra: ${{ steps.filter.outputs.infra }}
-      app: ${{ steps.filter.outputs.app }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.tag }}
-          fetch-depth: 0
-
-      - uses: dorny/paths-filter@v3
-        id: filter
-        with:
-          base: HEAD~1
-          filters: |
-            infra:
-              - 'infra/**'
-            app:
-              - 'src/**'
-
   infra:
-    needs: detect-changes
-    if: needs.detect-changes.outputs.infra == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -52,8 +25,6 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.tag }}
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
@@ -75,8 +46,7 @@ jobs:
         run: terraform apply tfplan
 
   secrets:
-    needs: [detect-changes, infra]
-    if: always() && (needs.infra.result == 'success' || needs.infra.result == 'skipped')
+    needs: infra
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
@@ -111,19 +81,12 @@ jobs:
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
 
   app:
-    needs: [detect-changes, infra, secrets]
-    if: |
-      always() &&
-      needs.detect-changes.outputs.app == 'true' &&
-      (needs.infra.result == 'success' || needs.infra.result == 'skipped') &&
-      needs.secrets.result == 'success'
+    needs: [infra, secrets]
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.tag }}
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
@@ -138,7 +101,7 @@ jobs:
       - name: Build and push image
         env:
           REGISTRY: ${{ steps.ecr.outputs.registry }}
-          IMAGE_TAG: ${{ inputs.tag }}
+          IMAGE_TAG: ${{ github.ref_name }}
         run: |
           docker build \
             -t $REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG \
@@ -149,7 +112,7 @@ jobs:
       - name: Register new ECS task definition revision
         env:
           REGISTRY: ${{ steps.ecr.outputs.registry }}
-          IMAGE_TAG: ${{ inputs.tag }}
+          IMAGE_TAG: ${{ github.ref_name }}
         run: |
           TASK_DEF=$(aws ecs describe-task-definition \
             --task-definition $ECS_TASK_FAMILY \
@@ -165,10 +128,28 @@ jobs:
 
           aws ecs register-task-definition --cli-input-json "$UPDATED"
 
+      - name: Run task
+        run: |
+          SUBNETS=$(aws ec2 describe-subnets \
+            --filters "Name=tag:Zone,Values=web" \
+            --query "Subnets[].SubnetId" --output text | tr '\t' ',')
+
+          SG=$(aws ec2 describe-security-groups \
+            --filters "Name=group-name,Values=prd-app-sg-reboks-booking-bot-*" \
+            --query "SecurityGroups[0].GroupId" --output text)
+
+          aws ecs run-task \
+            --cluster prd-app-ecscluster-reboks-booking-bot \
+            --task-definition $ECS_TASK_FAMILY \
+            --launch-type FARGATE \
+            --network-configuration "awsvpcConfiguration={subnets=[$SUBNETS],securityGroups=[$SG],assignPublicIp=ENABLED}" \
+            --overrides '{"containerOverrides":[{"name":"bot","command":["book","--now"]}]}'
+
       - name: Summary
         env:
           REGISTRY: ${{ steps.ecr.outputs.registry }}
         run: |
-          echo "### Deployed \`${{ inputs.tag }}\`" >> $GITHUB_STEP_SUMMARY
-          echo "**Image:** \`$REGISTRY/$ECR_REPOSITORY:${{ inputs.tag }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "### Deployed \`${{ github.ref_name }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "**Image:** \`$REGISTRY/$ECR_REPOSITORY:${{ github.ref_name }}\`" >> $GITHUB_STEP_SUMMARY
           echo "**Task:** \`$ECS_TASK_FAMILY\` (new revision registered)" >> $GITHUB_STEP_SUMMARY
+          echo "**Run:** triggered with \`--now\`" >> $GITHUB_STEP_SUMMARY
