@@ -212,18 +212,17 @@ resource "aws_scheduler_schedule" "booking" {
         security_groups  = [aws_security_group.task.id]
         assign_public_ip = true
       }
-
-      overrides {
-        container_override {
-          name = "bot"
-
-          environment {
-            key   = "FIRE_TIME"
-            value = each.value.fire_time
-          }
-        }
-      }
     }
+
+    input = jsonencode({
+      containerOverrides = [{
+        name = "bot"
+        environment = [{
+          name  = "FIRE_TIME"
+          value = each.value.fire_time
+        }]
+      }]
+    })
 
     retry_policy {
       maximum_retry_attempts = 0
