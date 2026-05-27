@@ -1,0 +1,61 @@
+resource "aws_ecs_cluster" "main" {
+  name = "${local.env}-app-ecscluster-${var.project_name}"
+
+  setting {
+    name  = "containerInsights"
+    value = "disabled"
+  }
+}
+
+resource "aws_ecs_task_definition" "bot" {
+  family                   = "${local.env}-app-ecstask-${var.project_name}"
+  requires_compatibilities = ["FARGATE"]
+  network_mode             = "awsvpc"
+  cpu                      = var.task_cpu
+  memory                   = var.task_memory
+  execution_role_arn       = aws_iam_role.task_execution.arn
+  task_role_arn            = aws_iam_role.task.arn
+
+  container_definitions = jsonencode([
+    {
+      name        = "bot"
+      image       = local.container_image
+      essential   = true
+      stopTimeout = 30
+
+      environment = [
+        { name = "NODE_ENV", value = "production" },
+      ]
+
+      secrets = concat(
+        [for key in local.ssm_secrets : {
+          name      = key
+          valueFrom = aws_ssm_parameter.secret[key].arn
+        }],
+        [for key in local.ssm_params : {
+          name      = key
+          valueFrom = aws_ssm_parameter.param[key].arn
+        }],
+      )
+
+      logConfiguration = {
+        logDriver = "awslogs"
+        options = {
+          "awslogs-group"         = aws_cloudwatch_log_group.bot.name
+          "awslogs-region"        = var.aws_region
+          "awslogs-stream-prefix" = "bot"
+        }
+      }
+    }
+  ])
+
+  runtime_platform {
+    operating_system_family = "LINUX"
+    cpu_architecture        = "X86_64"
+  }
+}
+
+resource "aws_cloudwatch_log_group" "bot" {
+  name              = "/ecs/${local.env}-app-loggroup-${var.project_name}"
+  retention_in_days = var.log_retention_days
+}
