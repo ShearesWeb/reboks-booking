@@ -1,9 +1,7 @@
 name: Deploy to Production
 
 on:
-  push:
-    tags:
-      - "v*"
+  workflow_dispatch:
 
 permissions:
   id-token: write
@@ -16,7 +14,25 @@ env:
   SSM_PREFIX: /prd/app/reboks-booking-bot
 
 jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      tag: ${{ steps.check.outputs.tag }}
+    steps:
+      - name: Validate semver tag
+        id: check
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Not a semver tag: $TAG. Run this workflow from a v*.*.* tag."
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Deploying tag: $TAG"
+
   infra:
+    needs: validate
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -81,7 +97,7 @@ jobs:
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
 
   app:
-    needs: [infra, secrets]
+    needs: [validate, infra, secrets]
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -101,7 +117,7 @@ jobs:
       - name: Build and push image
         env:
           REGISTRY: ${{ steps.ecr.outputs.registry }}
-          IMAGE_TAG: ${{ github.ref_name }}
+          IMAGE_TAG: ${{ needs.validate.outputs.tag }}
         run: |
           docker build \
             -t $REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG \
@@ -112,7 +128,7 @@ jobs:
       - name: Register new ECS task definition revision
         env:
           REGISTRY: ${{ steps.ecr.outputs.registry }}
-          IMAGE_TAG: ${{ github.ref_name }}
+          IMAGE_TAG: ${{ needs.validate.outputs.tag }}
         run: |
           TASK_DEF=$(aws ecs describe-task-definition \
             --task-definition $ECS_TASK_FAMILY \
@@ -166,7 +182,7 @@ jobs:
         env:
           REGISTRY: ${{ steps.ecr.outputs.registry }}
         run: |
-          echo "### Deployed \`${{ github.ref_name }}\`" >> $GITHUB_STEP_SUMMARY
-          echo "**Image:** \`$REGISTRY/$ECR_REPOSITORY:${{ github.ref_name }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "### Deployed \`${{ needs.validate.outputs.tag }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "**Image:** \`$REGISTRY/$ECR_REPOSITORY:${{ needs.validate.outputs.tag }}\`" >> $GITHUB_STEP_SUMMARY
           echo "**Task:** \`$ECS_TASK_FAMILY\` (new revision registered)" >> $GITHUB_STEP_SUMMARY
           echo "**Run:** triggered with \`--now\`" >> $GITHUB_STEP_SUMMARY
