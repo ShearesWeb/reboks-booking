@@ -1,4 +1,4 @@
-name: MR Tag
+name: Merge Request CI
 
 on:
   push:

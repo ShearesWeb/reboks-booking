@@ -106,9 +106,10 @@ resource "aws_ecs_task_definition" "bot" {
 
   container_definitions = jsonencode([
     {
-      name      = "bot"
-      image     = local.container_image
-      essential = true
+      name        = "bot"
+      image       = local.container_image
+      essential   = true
+      stopTimeout = 30
 
       environment = [
         { name = "NODE_ENV", value = "production" },
@@ -211,17 +212,18 @@ resource "aws_scheduler_schedule" "booking" {
         security_groups  = [aws_security_group.task.id]
         assign_public_ip = true
       }
-    }
 
-    input = jsonencode({
-      containerOverrides = [{
-        name = "bot"
-        environment = [{
-          name  = "FIRE_TIME"
-          value = each.value.fire_time
-        }]
-      }]
-    })
+      overrides {
+        container_override {
+          name = "bot"
+
+          environment {
+            key   = "FIRE_TIME"
+            value = each.value.fire_time
+          }
+        }
+      }
+    }
 
     retry_policy {
       maximum_retry_attempts = 0
