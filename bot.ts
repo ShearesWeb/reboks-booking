@@ -4,7 +4,6 @@ import { authenticate } from "./src/auth/saml.js";
 import { ReboksClient } from "./src/api/client.js";
 import {
   addToCart,
-  buildResult,
   swapParamsDate,
   checkout,
   getCart,
@@ -45,19 +44,23 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function bookFromCache(
   client: ReboksClient,
   cb: CachedBooking,
-  hours: string[],
   isoDate: string,
   dryRun: boolean,
 ): Promise<{ name: string; requested: number; addedOk: boolean; missing: string[] }> {
   const name = cb.key;
-  const { result, missing } = buildResult(cb.hourRows, hours);
-  if (!result) {
-    return { name, requested: 0, addedOk: false, missing };
+  // Hours don't matter: book every row captured for this venue. Rows are
+  // positional per date; on the freshly-opened target date they map to that
+  // day's slots in time order.
+  const rows = Object.values(cb.hourRows).sort((a, b) => a - b);
+  if (rows.length === 0) {
+    log(`  ${name} ${isoDate}: no cached rows — skipping (re-harvest when slots are open)`);
+    return { name, requested: 0, addedOk: false, missing: [] };
   }
+  const result = rows.join("|");
   const params = swapParamsDate(cb.params, isoDate, isoDate);
   if (dryRun) {
     log(`  [dry-run] would add ${name} ${isoDate}: result=${result} params=${params}`);
-    return { name, requested: result.split("|").length, addedOk: false, missing };
+    return { name, requested: rows.length, addedOk: false, missing: [] };
   }
 
   for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
@@ -67,17 +70,17 @@ async function bookFromCache(
         await sleep(1000 * 2 ** (attempt - 1));
         continue;
       }
-      return { name, requested: result.split("|").length, addedOk: ok, missing };
+      return { name, requested: rows.length, addedOk: ok, missing: [] };
     } catch (err) {
       if (attempt < MAX_RETRIES) {
         await sleep(1000 * 2 ** (attempt - 1));
         continue;
       }
       log(`  ${name}: failed after ${MAX_RETRIES} attempts: ${err}`);
-      return { name, requested: 0, addedOk: false, missing };
+      return { name, requested: 0, addedOk: false, missing: [] };
     }
   }
-  return { name, requested: 0, addedOk: false, missing };
+  return { name, requested: 0, addedOk: false, missing: [] };
 }
 
 function buildReport(
@@ -204,7 +207,7 @@ export async function runBot(options: {
     const results = await Promise.allSettled(
       plan
         .filter((p) => p.cached)
-        .map((p) => bookFromCache(client, p.cached!, p.booking.hours, isoDate, options.dryRun ?? false)),
+        .map((p) => bookFromCache(client, p.cached!, isoDate, options.dryRun ?? false)),
     );
     let added = 0;
     for (const r of results) {

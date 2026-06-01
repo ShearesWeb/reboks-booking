@@ -9,7 +9,7 @@ import {
   extractHourRows,
   formatDate,
 } from "../api/booking.js";
-import { calcTargetDate } from "../scheduler/timer.js";
+import { calcTargetDate, toIsoDate } from "../scheduler/timer.js";
 import type { Telegram } from "../notify/telegram.js";
 import {
   bookingKey,
@@ -65,31 +65,46 @@ export async function harvest(
   const resolved = await resolveFilters(client, settings, bookings);
   log(`Filters resolved for ${bookings.length} bookings`);
 
-  // Harvest from the just-opened edge date (fully free -> canonical row order).
+  // Probe the just-opened edge date to capture any visible rows. The date in
+  // params is a placeholder — swapParamsDate overwrites it at fire time.
   const harvestDate = calcTargetDate(settings.booking_window_days);
   const dateStr = formatDate(harvestDate);
+  const isoPlaceholder = toIsoDate(harvestDate);
 
   const cached: CachedBooking[] = [];
   for (let i = 0; i < bookings.length; i++) {
     const b = bookings[i];
     const rb = resolved.bookings[i];
-    const searchPath = buildSearchUrl({
-      csrf: client.csrf,
-      groupOneId: resolved.groupOneId,
-      groupTwoId: resolved.groupTwoId,
-      activityId: rb.activityId,
-      venueId: rb.venueId,
-      subVenueId: rb.subVenueId,
-      dateFrom: dateStr,
-      dateTo: dateStr,
-    });
-    const html = await searchWithCaptcha(client, searchPath, tg, log);
-    const { slots, params } = parseSearchResults(html);
-    const hourRows = extractHourRows(slots);
-    if (!params || Object.keys(hourRows).length === 0) {
-      log(`  WARN: ${bookingKey(b)} produced no params/rows on ${dateStr} — skipping`);
-      continue;
+
+    // The params token is reconstructable purely from the IDs: 732 and 5 are
+    // universal constants (confirmed across all venues), so we don't need any
+    // slots to build it — that's the whole point of the cache.
+    const params = [
+      "732", rb.activityId, rb.venueId,
+      isoPlaceholder, isoPlaceholder, "",
+      "5", rb.subVenueId, "", "",
+    ].join("|");
+
+    // Best-effort: also capture the available row numbers if the venue has any
+    // slots on the probe date (bonus; harvest does not depend on this).
+    let hourRows: Record<string, number> = {};
+    try {
+      const searchPath = buildSearchUrl({
+        csrf: client.csrf,
+        groupOneId: resolved.groupOneId,
+        groupTwoId: resolved.groupTwoId,
+        activityId: rb.activityId,
+        venueId: rb.venueId,
+        subVenueId: rb.subVenueId,
+        dateFrom: dateStr,
+        dateTo: dateStr,
+      });
+      const html = await searchWithCaptcha(client, searchPath, tg, log);
+      hourRows = extractHourRows(parseSearchResults(html).slots);
+    } catch (err) {
+      log(`  WARN: probe search failed for ${bookingKey(b)}: ${err}`);
     }
+
     cached.push({
       key: bookingKey(b),
       activityId: rb.activityId,
@@ -98,7 +113,7 @@ export async function harvest(
       params,
       hourRows,
     });
-    log(`  harvested ${bookingKey(b)} (${Object.keys(hourRows).length} hours)`);
+    log(`  cached ${bookingKey(b)} (ids ok, ${Object.keys(hourRows).length} rows seen)`);
   }
 
   log(`Harvested ${cached.length}/${bookings.length} bookings successfully`);
