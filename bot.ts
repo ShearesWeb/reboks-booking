@@ -83,6 +83,13 @@ async function bookFromCache(
   return { name, requested: 0, addedOk: false, missing: [] };
 }
 
+function formatDateHeader(iso: string): string {
+  const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const [y, m, d] = iso.split("-").map(Number);
+  const dow = days[new Date(y, m - 1, d).getDay()];
+  return `${dow}, ${iso}`;
+}
+
 function buildReport(
   dateStr: string,
   cartItems: CartItem[],
@@ -105,14 +112,22 @@ function buildReport(
   lines.push("");
 
   if (cartItems.length > 0) {
-    lines.push(`<b>${cartItems.length} slot${cartItems.length > 1 ? "s" : ""} booked:</b>`);
-    // Telegram caps messages at 4096 chars; cap the listing so big runs don't 400.
-    const MAX_LISTED = 40;
-    for (const item of cartItems.slice(0, MAX_LISTED)) {
-      lines.push(`• ${item.subVenue} — ${formatTime(item.timeFrom)}–${formatTime(item.timeTo)}`);
+    // Merge contiguous slots per (date, sub-venue), then group by date so the
+    // report stays compact (well under Telegram's 4096-char limit).
+    const agg = aggregateContiguous(cartItems, []);
+    const byDate = new Map<string, typeof agg>();
+    for (const a of agg) {
+      const list = byDate.get(a.booked_date) ?? [];
+      list.push(a);
+      byDate.set(a.booked_date, list);
     }
-    if (cartItems.length > MAX_LISTED) {
-      lines.push(`…and ${cartItems.length - MAX_LISTED} more`);
+    lines.push(`<b>${cartItems.length} slot${cartItems.length > 1 ? "s" : ""} booked (${agg.length} bookings):</b>`);
+    for (const date of [...byDate.keys()].sort()) {
+      lines.push("");
+      lines.push(`<b>${formatDateHeader(date)}</b>`);
+      for (const a of byDate.get(date)!) {
+        lines.push(`• ${a.sub_venue} — ${formatTime(a.time_from)}–${formatTime(a.time_to)}`);
+      }
     }
   }
 
