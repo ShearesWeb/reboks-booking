@@ -1,7 +1,12 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { calcTargetDate, parseFireTime, msUntil } from "./timer.js";
-import { toIsoDate, enumerateDateWindow } from "./timer.js";
+import {
+  calcTargetDate,
+  parseFireTime,
+  msUntil,
+  toIsoDate,
+  enumerateDateWindow,
+} from "./timer.js";
 
 describe("calcTargetDate", () => {
   it("adds booking_window_days to today", () => {
@@ -41,6 +46,10 @@ describe("toIsoDate", () => {
   it("formats a date as YYYY-MM-DD in local time", () => {
     const d = new Date(2026, 6, 5); // 5 Jul 2026, local
     assert.equal(toIsoDate(d), "2026-07-05");
+  });
+
+  it("zero-pads single-digit month and day", () => {
+    assert.equal(toIsoDate(new Date(2026, 0, 5)), "2026-01-05");
   });
 });
 
