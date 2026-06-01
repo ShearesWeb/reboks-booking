@@ -1,5 +1,7 @@
 const BASE = "https://api.telegram.org";
 
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 export function extractReplyText(updates: any, chatId: string): string | null {
   const results = updates?.result ?? [];
   for (let i = results.length - 1; i >= 0; i--) {
@@ -70,7 +72,9 @@ export class Telegram {
       const seed = await (await fetch(`${BASE}/bot${this.botToken}/getUpdates`)).json();
       const seen = seed?.result ?? [];
       if (seen.length) offset = seen[seen.length - 1].update_id + 1;
-    } catch {}
+    } catch (err) {
+      console.error(`Telegram awaitReply seed error: ${err}`);
+    }
     while (Date.now() < deadline) {
       try {
         const res = await fetch(
@@ -83,6 +87,7 @@ export class Telegram {
         if (results.length) offset = results[results.length - 1].update_id + 1;
       } catch (err) {
         console.error(`Telegram awaitReply error: ${err}`);
+        await sleep(1000);
       }
     }
     return null;

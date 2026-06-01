@@ -20,4 +20,8 @@ describe("extractReplyText", () => {
   it("returns null when there are no updates", () => {
     assert.equal(extractReplyText({ result: [] }, chatId), null);
   });
+  it("trims whitespace from the reply text", () => {
+    const updates = { result: [{ update_id: 1, message: { chat: { id: 555 }, text: "  AB12  " } }] };
+    assert.equal(extractReplyText(updates, chatId), "AB12");
+  });
 });
