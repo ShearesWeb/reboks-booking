@@ -1,5 +1,6 @@
 settings:
   booking_window_days: 62
+  booking_range_days: 7
   fire_time: "09:00:00"
   pre_warm_minutes: 5
   keepalive_interval_seconds: 30
@@ -21,7 +22,7 @@ waves:
       - activity: "Field No 1 (Halls/RCs) - After Hours (Start 9.30pm"
         venue: "Kent Ridge - Stadium"
         sub_venue: "Stadium Field 1"
-        hours: ["21:30", "22:30"]
+        hours: ["21:00", "22:00"]
         remark: "Sheares IHG Training"
 
       # USC — Basketball Court 1
@@ -77,7 +78,7 @@ waves:
       - activity: "USC Hall (Halls/RCs) - After Hours (Start 9.30pm)"
         venue: "University Sports Centre - Sports Hall"
         sub_venue: "Whole USC Sport Halls"
-        hours: ["21:30", "22:30"]
+        hours: ["21:00", "22:00"]
         remark: "Sheares IHG Training"
 
       # MPSH6 — Floorball (daytime)
@@ -91,21 +92,21 @@ waves:
       - activity: "Floorball (Halls/RCs) - After Hours (Start 9.30pm)"
         venue: "Kent Ridge - Multi-purpose Sports Hall 6"
         sub_venue: "Whole Multi-purpose Sports Hall 6"
-        hours: ["21:30", "22:30"]
+        hours: ["21:00", "22:00"]
         remark: "Sheares IHG Training"
 
       # MPSH6 — Dodgeball after hours
       - activity: "MPSH6 Dodgeball (Halls/RCs) - Aft Hrs"
         venue: "Kent Ridge - Multi-purpose Sports Hall 6"
         sub_venue: "Whole Multi-purpose Sports Hall 6"
-        hours: ["21:30", "22:30"]
+        hours: ["21:00", "22:00"]
         remark: "Sheares IHG Training"
 
       # MPSH6 — Tchoukball after hours
       - activity: "MPSH6 Tchoukball (Halls/RCs) - Aft Hrs"
         venue: "Kent Ridge - Multi-purpose Sports Hall 6"
         sub_venue: "Whole Multi-purpose Sports Hall 6"
-        hours: ["21:30", "22:30"]
+        hours: ["21:00", "22:00"]
         remark: "Sheares IHG Training"
 
   - name: "Wave 2 - Fields, UTown, Squash"

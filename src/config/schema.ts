@@ -15,6 +15,7 @@ const WaveSchema = z.object({
 
 const SettingsSchema = z.object({
   booking_window_days: z.number().int().positive(),
+  booking_range_days: z.number().int().positive(),
   fire_time: z.string().regex(/^\d{2}:\d{2}:\d{2}$/),
   pre_warm_minutes: z.number().int().positive(),
   keepalive_interval_seconds: z.number().int().positive(),
