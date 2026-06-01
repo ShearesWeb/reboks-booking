@@ -7,6 +7,7 @@
     "book": "tsx cli.ts book",
     "sync": "tsx cli.ts sync",
     "verify": "tsx cli.ts verify",
+    "harvest": "tsx cli.ts harvest",
     "test": "tsx --test **/*.test.ts"
   },
   "dependencies": {
