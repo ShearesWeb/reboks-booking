@@ -101,6 +101,7 @@ export async function harvest(
     log(`  harvested ${bookingKey(b)} (${Object.keys(hourRows).length} hours)`);
   }
 
+  log(`Harvested ${cached.length}/${bookings.length} bookings successfully`);
   const cache: BookingCache = {
     harvestedAt: new Date().toISOString(),
     bookings: cached,

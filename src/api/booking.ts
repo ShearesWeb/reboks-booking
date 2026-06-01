@@ -235,7 +235,7 @@ export async function clearCart(client: ReboksClient): Promise<number> {
   let deleted = 0;
   // CodeIgniter regenerates CSRF after each POST, so re-fetch /cart
   // (which refreshes client.csrf) before every delete.
-  for (let guard = 0; guard < 50; guard++) {
+  for (let guard = 0; guard < 500; guard++) {
     const html = await client.getHtml("/cart");
     const dels = parseCartDeletions(html);
     if (dels.length === 0) break;

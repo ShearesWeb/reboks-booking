@@ -47,6 +47,7 @@ async function bookFromCache(
   cb: CachedBooking,
   hours: string[],
   isoDate: string,
+  dryRun: boolean,
 ): Promise<{ name: string; requested: number; addedOk: boolean; missing: string[] }> {
   const name = cb.key;
   const { result, missing } = buildResult(cb.hourRows, hours);
@@ -54,6 +55,10 @@ async function bookFromCache(
     return { name, requested: 0, addedOk: false, missing };
   }
   const params = swapParamsDate(cb.params, isoDate, isoDate);
+  if (dryRun) {
+    log(`  [dry-run] would add ${name} ${isoDate}: result=${result} params=${params}`);
+    return { name, requested: result.split("|").length, addedOk: false, missing };
+  }
 
   for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
     try {
@@ -154,6 +159,8 @@ export async function runBot(options: {
   log("Initializing exclusive booking session...");
   await initExclusiveSession(client);
 
+  // Waves are flattened and fired concurrently per date: in the 9am race we want
+  // every add-to-cart request to go out as fast as possible, not serialized by wave.
   const allBookings = config.waves.flatMap((w) => w.bookings);
   log(`Loading booking cache...`);
   const cache = loadCache();
@@ -197,7 +204,7 @@ export async function runBot(options: {
     const results = await Promise.allSettled(
       plan
         .filter((p) => p.cached)
-        .map((p) => bookFromCache(client, p.cached!, p.booking.hours, isoDate)),
+        .map((p) => bookFromCache(client, p.cached!, p.booking.hours, isoDate, options.dryRun ?? false)),
     );
     let added = 0;
     for (const r of results) {

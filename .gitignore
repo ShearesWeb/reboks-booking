@@ -24,6 +24,7 @@ infra/*_override.tf.json
 
 # Generated
 docs/
+src/config/booking-cache.json
 
 # IDE / agent tooling
 .agent/

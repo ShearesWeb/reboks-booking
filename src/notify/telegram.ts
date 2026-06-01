@@ -85,6 +85,7 @@ export class Telegram {
         if (text) return text;
         const results = updates?.result ?? [];
         if (results.length) offset = results[results.length - 1].update_id + 1;
+        if (!results.length) await sleep(500);
       } catch (err) {
         console.error(`Telegram awaitReply error: ${err}`);
         await sleep(1000);
