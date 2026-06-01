@@ -106,8 +106,13 @@ function buildReport(
 
   if (cartItems.length > 0) {
     lines.push(`<b>${cartItems.length} slot${cartItems.length > 1 ? "s" : ""} booked:</b>`);
-    for (const item of cartItems) {
+    // Telegram caps messages at 4096 chars; cap the listing so big runs don't 400.
+    const MAX_LISTED = 40;
+    for (const item of cartItems.slice(0, MAX_LISTED)) {
       lines.push(`• ${item.subVenue} — ${formatTime(item.timeFrom)}–${formatTime(item.timeTo)}`);
+    }
+    if (cartItems.length > MAX_LISTED) {
+      lines.push(`…and ${cartItems.length - MAX_LISTED} more`);
     }
   }
 
@@ -265,8 +270,8 @@ export async function runBot(options: {
     // --- FINAL REPORT ---
     if (tg) {
       const report = buildReport(dateStr, cartItems, checkoutSuccess);
-      await tg.send(report);
-      log("Telegram notification sent.");
+      const sent = await tg.send(report);
+      log(sent ? "Telegram notification sent." : "Telegram notification FAILED.");
     }
   } catch (err) {
     log(`Error during checkout/DB: ${err}`);
