@@ -1,5 +1,5 @@
 # REBOKS Venue Catalog
-_Auto-generated on 2026-05-24_
+_Auto-generated on 2026-06-01_
 
 > Use these exact names in your `config/bookings.yaml`.
 
@@ -8,7 +8,7 @@ _Auto-generated on 2026-05-24_
 ### Inter Faculty Games (ID: 105)
 
 #### Badminton (IFG) (ID: 201)
-- _Max booking date: 2026-06-07T13:07:26+0800_
+- _Max booking date: 2026-06-15T09:13:20+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 5** (ID: 15)
   - Badminton Court 1 (ID: 127)
   - Badminton Court 2 (ID: 128)
@@ -24,7 +24,7 @@ _Auto-generated on 2026-05-24_
   - Whole Sports Hall 1 (ID: 151)
 
 #### Basketball (IFG) (ID: 202)
-- _Max booking date: 2026-06-07T13:07:26+0800_
+- _Max booking date: 2026-06-15T09:13:20+0800_
 - **Kent Ridge - Outdoor Basketball Courts** (ID: 2)
   - Basketball Court 22 (ID: 34)
   - Basketball Court 23 (ID: 35)
@@ -39,12 +39,12 @@ _Auto-generated on 2026-05-24_
   - Whole Sports Hall 2 (ID: 152)
 
 #### Bridge (IFG) (ID: 203)
-- _Max booking date: 2026-06-07T13:07:27+0800_
+- _Max booking date: 2026-06-15T09:13:21+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 4** (ID: 14)
   - Whole Multi-purpose Sports Hall 4 (ID: 126)
 
 #### Canoe Polo (IFG) (ID: 204)
-- _Max booking date: 2026-06-07T13:07:27+0800_
+- _Max booking date: 2026-06-15T09:13:22+0800_
 - **Kent Ridge - Indoor Olympic-size Swimming Pool** (ID: 9)
   - Swimming Lane 0 (ID: 78)
   - Swimming Lane 1 (ID: 69)
@@ -71,12 +71,12 @@ _Auto-generated on 2026-05-24_
   - Whole Outdoor Olympic-size Swimming Pool (ID: 94)
 
 #### Computer Games (IFG) (ID: 205)
-- _Max booking date: 2026-06-07T13:07:27+0800_
+- _Max booking date: 2026-06-15T09:13:22+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 4** (ID: 14)
   - Whole Multi-purpose Sports Hall 4 (ID: 126)
 
 #### Dodgeball (IFG) (ID: 206)
-- _Max booking date: 2026-06-07T13:07:28+0800_
+- _Max booking date: 2026-06-15T09:13:22+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 6** (ID: 16)
   - Whole Multi-purpose Sports Hall 6 (ID: 140)
 - **Kent Ridge - Outdoor Handball/Netball Courts** (ID: 3)
@@ -93,14 +93,14 @@ _Auto-generated on 2026-05-24_
   - Whole Sports Hall 2 (ID: 152)
 
 #### Floorball (IFG) (ID: 207)
-- _Max booking date: 2026-06-07T13:07:28+0800_
+- _Max booking date: 2026-06-15T09:13:23+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 6** (ID: 16)
   - Whole Multi-purpose Sports Hall 6 (ID: 140)
 - **University Sports Centre - Sports Hall** (ID: 40)
   - USC - Floorball Court (ID: 160)
 
 #### Handball (IFG) (ID: 208)
-- _Max booking date: 2026-06-07T13:07:29+0800_
+- _Max booking date: 2026-06-15T09:13:23+0800_
 - **Kent Ridge - Outdoor Handball/Netball Courts** (ID: 3)
   - Outdoor Handball Court 1 (ID: 42)
   - Outdoor Handball Court 2 (ID: 43)
@@ -108,12 +108,12 @@ _Auto-generated on 2026-05-24_
   - USC - Handball Court (ID: 162)
 
 #### International Chess (IFG) (ID: 209)
-- _Max booking date: 2026-06-07T13:07:29+0800_
+- _Max booking date: 2026-06-15T09:13:24+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 4** (ID: 14)
   - Whole Multi-purpose Sports Hall 4 (ID: 126)
 
 #### Netball (IFG) (ID: 210)
-- _Max booking date: 2026-06-07T13:07:29+0800_
+- _Max booking date: 2026-06-15T09:13:24+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 5** (ID: 15)
   - Whole Multi-purpose Sports Hall 5 (ID: 133)
 - **Kent Ridge - Outdoor Handball/Netball Courts** (ID: 3)
@@ -126,17 +126,17 @@ _Auto-generated on 2026-05-24_
   - USC - Netball Court 2 (ID: 167)
 
 #### Reversi (IFG) (ID: 211)
-- _Max booking date: 2026-06-07T13:07:30+0800_
+- _Max booking date: 2026-06-15T09:13:25+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 4** (ID: 14)
   - Whole Multi-purpose Sports Hall 4 (ID: 126)
 
 #### Road Relay (IFG) (ID: 212)
-- _Max booking date: 2026-06-07T13:07:30+0800_
+- _Max booking date: 2026-06-15T09:13:25+0800_
 - **Kent Ridge - Stadium** (ID: 7)
   - Running Track (ID: 63)
 
 #### Soccer (IFG) (ID: 213)
-- _Max booking date: 2026-06-07T13:07:31+0800_
+- _Max booking date: 2026-06-15T09:13:25+0800_
 - **Kent Ridge - Multi-purpose Fields** (ID: 8)
   - Multipurpose Field 2 (ID: 66)
   - Multipurpose Field 3 (ID: 67)
@@ -144,7 +144,7 @@ _Auto-generated on 2026-05-24_
   - Stadium Field 1 (ID: 62)
 
 #### Squash (IFG) (ID: 214)
-- _Max booking date: 2026-06-07T13:07:31+0800_
+- _Max booking date: 2026-06-15T09:13:26+0800_
 - **Kent Ridge - Squash Courts** (ID: 17)
   - Squash Court 1 (ID: 141)
   - Squash Court 2 (ID: 142)
@@ -152,7 +152,7 @@ _Auto-generated on 2026-05-24_
   - Squash Court 4 (ID: 144)
 
 #### Swimming (IFG) (ID: 215)
-- _Max booking date: 2026-06-07T13:07:31+0800_
+- _Max booking date: 2026-06-15T09:13:26+0800_
 - **Kent Ridge - Indoor Olympic-size Swimming Pool** (ID: 9)
   - Swimming Lane 0 (ID: 78)
   - Swimming Lane 1 (ID: 69)
@@ -179,7 +179,7 @@ _Auto-generated on 2026-05-24_
   - Whole Outdoor Olympic-size Swimming Pool (ID: 94)
 
 #### Table Tennis (IFG) (ID: 216)
-- _Max booking date: 2026-06-07T13:07:32+0800_
+- _Max booking date: 2026-06-15T09:13:27+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 1** (ID: 12)
   - Table-tennis table 1 (ID: 115)
   - Table-tennis table 10 (ID: 124)
@@ -193,7 +193,7 @@ _Auto-generated on 2026-05-24_
   - Table-tennis table 9 (ID: 123)
 
 #### Tchoukball (IFG) (ID: 217)
-- _Max booking date: 2026-06-07T13:07:32+0800_
+- _Max booking date: 2026-06-15T09:13:27+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 5** (ID: 15)
   - Whole Multi-purpose Sports Hall 5 (ID: 133)
 - **Kent Ridge - Outdoor Basketball Courts** (ID: 2)
@@ -208,7 +208,7 @@ _Auto-generated on 2026-05-24_
   - Netball Court 21 (ID: 41)
 
 #### Tennis (IFG) (ID: 218)
-- _Max booking date: 2026-06-07T13:07:33+0800_
+- _Max booking date: 2026-06-15T09:13:28+0800_
 - **Kent Ridge - Outdoor Tennis Courts** (ID: 6)
   - Tennis Court 1 (ID: 49)
   - Tennis Court 10 (ID: 58)
@@ -225,7 +225,7 @@ _Auto-generated on 2026-05-24_
   - Tennis Court 9 (ID: 57)
 
 #### Touch Football (IFG) (ID: 219)
-- _Max booking date: 2026-06-07T13:07:33+0800_
+- _Max booking date: 2026-06-15T09:13:28+0800_
 - **Kent Ridge - Multi-purpose Fields** (ID: 8)
   - Multipurpose Field 2 (ID: 66)
   - Multipurpose Field 3 (ID: 67)
@@ -233,7 +233,7 @@ _Auto-generated on 2026-05-24_
   - Stadium Field 1 (ID: 62)
 
 #### Ultimate Frisbee (IFG) (ID: 220)
-- _Max booking date: 2026-06-07T13:07:33+0800_
+- _Max booking date: 2026-06-15T09:13:28+0800_
 - **Kent Ridge - Multi-purpose Fields** (ID: 8)
   - Multipurpose Field 2 (ID: 66)
   - Multipurpose Field 3 (ID: 67)
@@ -242,7 +242,7 @@ _Auto-generated on 2026-05-24_
   - Stadium Field 1 (ID: 62)
 
 #### Volleyball (IFG) (ID: 221)
-- _Max booking date: 2026-06-07T13:07:34+0800_
+- _Max booking date: 2026-06-15T09:13:29+0800_
 - **Kent Ridge - Outdoor Archery/Volleyball Courts** (ID: 1)
   - Volleyball Court 26 (ID: 31)
   - Volleyball Court 27 (ID: 32)
@@ -253,14 +253,14 @@ _Auto-generated on 2026-05-24_
   - Whole Sports Hall 2 (ID: 152)
 
 #### Weiqi (IFG) (ID: 222)
-- _Max booking date: 2026-06-07T13:07:34+0800_
+- _Max booking date: 2026-06-15T09:13:29+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 4** (ID: 14)
   - Whole Multi-purpose Sports Hall 4 (ID: 126)
 
 ### Inter Residence Games (ID: 106)
 
 #### Badminton (IRG) (ID: 223)
-- _Max booking date: 2026-06-07T13:07:35+0800_
+- _Max booking date: 2026-06-15T09:13:30+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 5** (ID: 15)
   - Badminton Court 1 (ID: 127)
   - Badminton Court 2 (ID: 128)
@@ -278,7 +278,7 @@ _Auto-generated on 2026-05-24_
   - Whole Sports Hall 1 (ID: 151)
 
 #### Basketball (IRG) (ID: 224)
-- _Max booking date: 2026-06-07T13:07:35+0800_
+- _Max booking date: 2026-06-15T09:13:30+0800_
 - **Kent Ridge - Outdoor Basketball Courts** (ID: 2)
   - Basketball Court 22 (ID: 34)
   - Basketball Court 23 (ID: 35)
@@ -293,14 +293,14 @@ _Auto-generated on 2026-05-24_
   - Whole Sports Hall 2 (ID: 152)
 
 #### Floorball (IRG) (ID: 225)
-- _Max booking date: 2026-06-07T13:07:36+0800_
+- _Max booking date: 2026-06-15T09:13:31+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 6** (ID: 16)
   - Whole Multi-purpose Sports Hall 6 (ID: 140)
 - **University Sports Centre - Sports Hall** (ID: 40)
   - USC - Floorball Court (ID: 160)
 
 #### Handball (IRG) (ID: 226)
-- _Max booking date: 2026-06-07T13:07:36+0800_
+- _Max booking date: 2026-06-15T09:13:31+0800_
 - **Kent Ridge - Outdoor Handball/Netball Courts** (ID: 3)
   - Outdoor Handball Court 1 (ID: 42)
   - Outdoor Handball Court 2 (ID: 43)
@@ -308,7 +308,7 @@ _Auto-generated on 2026-05-24_
   - USC - Handball Court (ID: 162)
 
 #### Netball (IRG) (ID: 227)
-- _Max booking date: 2026-06-07T13:07:36+0800_
+- _Max booking date: 2026-06-15T09:13:32+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 5** (ID: 15)
   - Whole Multi-purpose Sports Hall 5 (ID: 133)
 - **Kent Ridge - Outdoor Handball/Netball Courts** (ID: 3)
@@ -321,12 +321,12 @@ _Auto-generated on 2026-05-24_
   - USC - Netball Court 2 (ID: 167)
 
 #### Road Relay (IRG) (ID: 228)
-- _Max booking date: 2026-06-07T13:07:37+0800_
+- _Max booking date: 2026-06-15T09:13:32+0800_
 - **Kent Ridge - Stadium** (ID: 7)
   - Running Track (ID: 63)
 
 #### Sepak Takraw (IRG) (ID: 229)
-- _Max booking date: 2026-06-07T13:07:37+0800_
+- _Max booking date: 2026-06-15T09:13:32+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 6** (ID: 16)
   - Sepak Takraw/ Pickleball court 1 (ID: 135)
   - Sepak Takraw/ Pickleball court 2 (ID: 136)
@@ -336,7 +336,7 @@ _Auto-generated on 2026-05-24_
   - Sepak Takraw Court 12 (ID: 44)
 
 #### Soccer (IRG) (ID: 230)
-- _Max booking date: 2026-06-07T13:07:37+0800_
+- _Max booking date: 2026-06-15T09:13:33+0800_
 - **Kent Ridge - Multi-purpose Fields** (ID: 8)
   - Multipurpose Field 2 (ID: 66)
   - Multipurpose Field 3 (ID: 67)
@@ -344,7 +344,7 @@ _Auto-generated on 2026-05-24_
   - Stadium Field 1 (ID: 62)
 
 #### Softball (IRG) (ID: 231)
-- _Max booking date: 2026-06-07T13:07:38+0800_
+- _Max booking date: 2026-06-15T09:13:33+0800_
 - **Kent Ridge - Multi-purpose Fields** (ID: 8)
   - Multipurpose Field 2 (ID: 66)
   - Multipurpose Field 3 (ID: 67)
@@ -353,7 +353,7 @@ _Auto-generated on 2026-05-24_
   - Stadium Field 1 (ID: 62)
 
 #### Squash (IRG) (ID: 232)
-- _Max booking date: 2026-06-07T13:07:38+0800_
+- _Max booking date: 2026-06-15T09:13:34+0800_
 - **Kent Ridge - Squash Courts** (ID: 17)
   - Squash Court 1 (ID: 141)
   - Squash Court 2 (ID: 142)
@@ -361,7 +361,7 @@ _Auto-generated on 2026-05-24_
   - Squash Court 4 (ID: 144)
 
 #### Swimming (IRG) (ID: 233)
-- _Max booking date: 2026-06-07T13:07:39+0800_
+- _Max booking date: 2026-06-15T09:13:34+0800_
 - **Kent Ridge - Indoor Olympic-size Swimming Pool** (ID: 9)
   - Swimming Lane 0 (ID: 78)
   - Swimming Lane 1 (ID: 69)
@@ -388,7 +388,7 @@ _Auto-generated on 2026-05-24_
   - Whole Outdoor Olympic-size Swimming Pool (ID: 94)
 
 #### Table Tennis (IRG) (ID: 234)
-- _Max booking date: 2026-06-07T13:07:39+0800_
+- _Max booking date: 2026-06-15T09:13:35+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 1** (ID: 12)
   - Table-tennis table 1 (ID: 115)
   - Table-tennis table 10 (ID: 124)
@@ -402,7 +402,7 @@ _Auto-generated on 2026-05-24_
   - Table-tennis table 9 (ID: 123)
 
 #### Tennis (IRG) (ID: 235)
-- _Max booking date: 2026-06-07T13:07:39+0800_
+- _Max booking date: 2026-06-15T09:13:35+0800_
 - **Kent Ridge - Outdoor Tennis Courts** (ID: 6)
   - Tennis Court 1 (ID: 49)
   - Tennis Court 10 (ID: 58)
@@ -419,7 +419,7 @@ _Auto-generated on 2026-05-24_
   - Tennis Court 9 (ID: 57)
 
 #### Touch Football (IRG) (ID: 236)
-- _Max booking date: 2026-06-07T13:07:40+0800_
+- _Max booking date: 2026-06-15T09:13:35+0800_
 - **Kent Ridge - Multi-purpose Fields** (ID: 8)
   - Multipurpose Field 2 (ID: 66)
   - Multipurpose Field 3 (ID: 67)
@@ -427,12 +427,12 @@ _Auto-generated on 2026-05-24_
   - Stadium Field 1 (ID: 62)
 
 #### Track and Field (IRG) (ID: 237)
-- _Max booking date: 2026-06-07T13:07:40+0800_
+- _Max booking date: 2026-06-15T09:13:36+0800_
 - **Kent Ridge - Stadium** (ID: 7)
   - Whole Stadium (ID: 65)
 
 #### Ultimate Frisbee (IRG) (ID: 238)
-- _Max booking date: 2026-06-07T13:07:40+0800_
+- _Max booking date: 2026-06-15T09:13:36+0800_
 - **Kent Ridge - Multi-purpose Fields** (ID: 8)
   - Multipurpose Field 2 (ID: 66)
   - Multipurpose Field 3 (ID: 67)
@@ -441,7 +441,7 @@ _Auto-generated on 2026-05-24_
   - Stadium Field 1 (ID: 62)
 
 #### Volleyball (IRG) (ID: 239)
-- _Max booking date: 2026-06-07T13:07:41+0800_
+- _Max booking date: 2026-06-15T09:13:37+0800_
 - **Kent Ridge - Outdoor Archery/Volleyball Courts** (ID: 1)
   - Volleyball Court 26 (ID: 31)
   - Volleyball Court 27 (ID: 32)
@@ -454,19 +454,19 @@ _Auto-generated on 2026-05-24_
 ### Open or Inter-Tertiary Competition (ID: 102)
 
 #### Aquathlon (Competition) (ID: 106)
-- _Max booking date: 2026-06-07T13:07:41+0800_
+- _Max booking date: 2026-06-15T09:13:37+0800_
 - **Kent Ridge - Indoor Olympic-size Swimming Pool** (ID: 9)
   - Whole Indoor Olympic-size Swimming Pool (ID: 81)
 - **Kent Ridge - Outdoor Olympic-size Swimming Pool** (ID: 10)
   - Whole Outdoor Olympic-size Swimming Pool (ID: 94)
 
 #### Archery (Competition) (ID: 107)
-- _Max booking date: 2026-06-07T13:07:42+0800_
+- _Max booking date: 2026-06-15T09:13:38+0800_
 - **Kent Ridge - Outdoor Archery/Volleyball Courts** (ID: 1)
   - Whole Archery Range (ID: 33)
 
 #### Badminton (Competition) (ID: 108)
-- _Max booking date: 2026-06-07T13:07:42+0800_
+- _Max booking date: 2026-06-15T09:13:38+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 5** (ID: 15)
   - Whole Multi-purpose Sports Hall 5 (ID: 133)
 - **University Town - Sports Hall 1** (ID: 21)
@@ -476,7 +476,7 @@ _Auto-generated on 2026-05-24_
   - Whole Sports Hall 1 (ID: 151)
 
 #### Basketball (Competition) (ID: 109)
-- _Max booking date: 2026-06-07T13:07:43+0800_
+- _Max booking date: 2026-06-15T09:13:38+0800_
 - **Kent Ridge - Outdoor Basketball Courts** (ID: 2)
   - Basketball Court 22 (ID: 34)
   - Basketball Court 23 (ID: 35)
@@ -491,36 +491,36 @@ _Auto-generated on 2026-05-24_
   - Whole Sports Hall 2 (ID: 152)
 
 #### Bridge (Competition) (ID: 111)
-- _Max booking date: 2026-06-07T13:07:43+0800_
+- _Max booking date: 2026-06-15T09:13:39+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 4** (ID: 14)
   - Whole Multi-purpose Sports Hall 4 (ID: 126)
 
 #### Canoe Polo (Competition) (ID: 112)
-- _Max booking date: 2026-06-07T13:07:43+0800_
+- _Max booking date: 2026-06-15T09:13:39+0800_
 - **Kent Ridge - Indoor Olympic-size Swimming Pool** (ID: 9)
   - Whole Indoor Olympic-size Swimming Pool (ID: 81)
 - **Kent Ridge - Outdoor Olympic-size Swimming Pool** (ID: 10)
   - Whole Outdoor Olympic-size Swimming Pool (ID: 94)
 
 #### Cheerleading (Competition) (ID: 114)
-- _Max booking date: 2026-06-07T13:07:44+0800_
+- _Max booking date: 2026-06-15T09:13:40+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 6** (ID: 16)
   - Whole Multi-purpose Sports Hall 6 (ID: 140)
 - **University Town - Sports Hall 2** (ID: 22)
   - Whole Sports Hall 2 (ID: 152)
 
 #### Cricket (Competition) (ID: 116)
-- _Max booking date: 2026-06-07T13:07:44+0800_
+- _Max booking date: 2026-06-15T09:13:40+0800_
 - **Kent Ridge - Multi-purpose Fields** (ID: 8)
   - Whole Multi-purpose Fields (ID: 68)
 
 #### Cross-Country (Competition) (ID: 117)
-- _Max booking date: 2026-06-07T13:07:45+0800_
+- _Max booking date: 2026-06-15T09:13:40+0800_
 - **Kent Ridge - Stadium** (ID: 7)
   - Running Track (ID: 63)
 
 #### Fencing (Competition) (ID: 118)
-- _Max booking date: 2026-06-07T13:07:45+0800_
+- _Max booking date: 2026-06-15T09:13:41+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 2** (ID: 13)
   - Whole Multi-purpose Sports Hall 2 (ID: 125)
 - **Kent Ridge - Multi-purpose Sports Hall 6** (ID: 16)
@@ -532,14 +532,14 @@ _Auto-generated on 2026-05-24_
   - USC - Mezzanine Floor (ID: 161)
 
 #### Floorball (Competition) (ID: 119)
-- _Max booking date: 2026-06-07T13:07:45+0800_
+- _Max booking date: 2026-06-15T09:13:41+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 6** (ID: 16)
   - Whole Multi-purpose Sports Hall 6 (ID: 140)
 - **University Sports Centre - Sports Hall** (ID: 40)
   - USC - Floorball Court (ID: 160)
 
 #### Football (Competition) (ID: 133)
-- _Max booking date: 2026-06-07T13:07:46+0800_
+- _Max booking date: 2026-06-15T09:13:42+0800_
 - **Kent Ridge - Multi-purpose Fields** (ID: 8)
   - Multipurpose Field 2 (ID: 66)
   - Multipurpose Field 3 (ID: 67)
@@ -547,7 +547,7 @@ _Auto-generated on 2026-05-24_
   - Stadium Field 1 (ID: 62)
 
 #### Handball (Competition) (ID: 120)
-- _Max booking date: 2026-06-07T13:07:46+0800_
+- _Max booking date: 2026-06-15T09:13:42+0800_
 - **Kent Ridge - Outdoor Handball/Netball Courts** (ID: 3)
   - Outdoor Handball Court 1 (ID: 42)
   - Outdoor Handball Court 2 (ID: 43)
@@ -555,12 +555,12 @@ _Auto-generated on 2026-05-24_
   - USC - Handball Court (ID: 162)
 
 #### International Chess (Competition) (ID: 121)
-- _Max booking date: 2026-06-07T13:07:47+0800_
+- _Max booking date: 2026-06-15T09:13:43+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 4** (ID: 14)
   - Whole Multi-purpose Sports Hall 4 (ID: 126)
 
 #### Judo (Competition) (ID: 122)
-- _Max booking date: 2026-06-07T13:07:47+0800_
+- _Max booking date: 2026-06-15T09:13:43+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 2** (ID: 13)
   - Whole Multi-purpose Sports Hall 2 (ID: 125)
 - **Kent Ridge - Multi-purpose Sports Hall 6** (ID: 16)
@@ -573,7 +573,7 @@ _Auto-generated on 2026-05-24_
   - Aerobics studio (ID: 154)
 
 #### Kendo (Competition) (ID: 124)
-- _Max booking date: 2026-06-07T13:07:48+0800_
+- _Max booking date: 2026-06-15T09:13:44+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 2** (ID: 13)
   - Whole Multi-purpose Sports Hall 2 (ID: 125)
 - **Kent Ridge - Multi-purpose Sports Hall 6** (ID: 16)
@@ -582,14 +582,14 @@ _Auto-generated on 2026-05-24_
   - Aerobics studio (ID: 154)
 
 #### Lifesaving (Competition) (ID: 125)
-- _Max booking date: 2026-06-07T13:07:48+0800_
+- _Max booking date: 2026-06-15T09:13:44+0800_
 - **Kent Ridge - Indoor Olympic-size Swimming Pool** (ID: 9)
   - Whole Indoor Olympic-size Swimming Pool (ID: 81)
 - **Kent Ridge - Outdoor Olympic-size Swimming Pool** (ID: 10)
   - Whole Outdoor Olympic-size Swimming Pool (ID: 94)
 
 #### Muay Thai (Competition) (ID: 126)
-- _Max booking date: 2026-06-07T13:07:49+0800_
+- _Max booking date: 2026-06-15T09:13:44+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 2** (ID: 13)
   - Whole Multi-purpose Sports Hall 2 (ID: 125)
 - **Kent Ridge - Multi-purpose Sports Hall 6** (ID: 16)
@@ -598,7 +598,7 @@ _Auto-generated on 2026-05-24_
   - Aerobics studio (ID: 154)
 
 #### Netball (Competition) (ID: 128)
-- _Max booking date: 2026-06-07T13:07:49+0800_
+- _Max booking date: 2026-06-15T09:13:45+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 5** (ID: 15)
   - Whole Multi-purpose Sports Hall 5 (ID: 133)
 - **Kent Ridge - Outdoor Handball/Netball Courts** (ID: 3)
@@ -611,17 +611,17 @@ _Auto-generated on 2026-05-24_
   - USC - Netball Court 2 (ID: 167)
 
 #### Reversi (Competition) (ID: 129)
-- _Max booking date: 2026-06-07T13:07:49+0800_
+- _Max booking date: 2026-06-15T09:13:45+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 4** (ID: 14)
   - Whole Multi-purpose Sports Hall 4 (ID: 126)
 
 #### Road Relay (Competition) (ID: 130)
-- _Max booking date: 2026-06-07T13:07:50+0800_
+- _Max booking date: 2026-06-15T09:13:46+0800_
 - **Kent Ridge - Stadium** (ID: 7)
   - Running Track (ID: 63)
 
 #### Rugby (Competition) (ID: 131)
-- _Max booking date: 2026-06-07T13:07:50+0800_
+- _Max booking date: 2026-06-15T09:13:46+0800_
 - **Kent Ridge - Multi-purpose Fields** (ID: 8)
   - Multipurpose Field 2 (ID: 66)
   - Multipurpose Field 3 (ID: 67)
@@ -629,7 +629,7 @@ _Auto-generated on 2026-05-24_
   - Stadium Field 1 (ID: 62)
 
 #### Silat (Competition) (ID: 132)
-- _Max booking date: 2026-06-07T13:07:51+0800_
+- _Max booking date: 2026-06-15T09:13:47+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 2** (ID: 13)
   - Whole Multi-purpose Sports Hall 2 (ID: 125)
 - **Kent Ridge - Multi-purpose Sports Hall 6** (ID: 16)
@@ -638,7 +638,7 @@ _Auto-generated on 2026-05-24_
   - Aerobics studio (ID: 154)
 
 #### Softball (Competition) (ID: 134)
-- _Max booking date: 2026-06-07T13:07:51+0800_
+- _Max booking date: 2026-06-15T09:13:47+0800_
 - **Kent Ridge - Multi-purpose Fields** (ID: 8)
   - Multipurpose Field 2 (ID: 66)
   - Multipurpose Field 3 (ID: 67)
@@ -647,7 +647,7 @@ _Auto-generated on 2026-05-24_
   - Stadium Field 1 (ID: 62)
 
 #### Squash (Competition) (ID: 135)
-- _Max booking date: 2026-06-07T13:07:52+0800_
+- _Max booking date: 2026-06-15T09:13:47+0800_
 - **Kent Ridge - Squash Courts** (ID: 17)
   - Squash Court 1 (ID: 141)
   - Squash Court 2 (ID: 142)
@@ -655,14 +655,14 @@ _Auto-generated on 2026-05-24_
   - Squash Court 4 (ID: 144)
 
 #### Swimming (Competition) (ID: 136)
-- _Max booking date: 2026-06-07T13:07:52+0800_
+- _Max booking date: 2026-06-15T09:13:48+0800_
 - **Kent Ridge - Indoor Olympic-size Swimming Pool** (ID: 9)
   - Whole Indoor Olympic-size Swimming Pool (ID: 81)
 - **Kent Ridge - Outdoor Olympic-size Swimming Pool** (ID: 10)
   - Whole Outdoor Olympic-size Swimming Pool (ID: 94)
 
 #### Table Tennis (Competition) (ID: 137)
-- _Max booking date: 2026-06-07T13:07:53+0800_
+- _Max booking date: 2026-06-15T09:13:48+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 1** (ID: 12)
   - Table-tennis table 1 (ID: 115)
   - Table-tennis table 10 (ID: 124)
@@ -676,7 +676,7 @@ _Auto-generated on 2026-05-24_
   - Table-tennis table 9 (ID: 123)
 
 #### Taekwondo (Competition) (ID: 138)
-- _Max booking date: 2026-06-07T13:07:53+0800_
+- _Max booking date: 2026-06-15T09:13:49+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 2** (ID: 13)
   - Whole Multi-purpose Sports Hall 2 (ID: 125)
 - **Kent Ridge - Multi-purpose Sports Hall 6** (ID: 16)
@@ -689,7 +689,7 @@ _Auto-generated on 2026-05-24_
   - Aerobics studio (ID: 154)
 
 #### Tchoukball (Competition) (ID: 139)
-- _Max booking date: 2026-06-07T13:07:53+0800_
+- _Max booking date: 2026-06-15T09:13:49+0800_
 - **Kent Ridge - Outdoor Basketball Courts** (ID: 2)
   - Basketball Court 22 (ID: 34)
   - Basketball Court 23 (ID: 35)
@@ -704,7 +704,7 @@ _Auto-generated on 2026-05-24_
   - Whole Sports Hall 1 (ID: 151)
 
 #### Tennis (Competition) (ID: 140)
-- _Max booking date: 2026-06-07T13:07:54+0800_
+- _Max booking date: 2026-06-15T09:13:50+0800_
 - **Kent Ridge - Outdoor Tennis Courts** (ID: 6)
   - Tennis Court 1 (ID: 49)
   - Tennis Court 10 (ID: 58)
@@ -721,7 +721,7 @@ _Auto-generated on 2026-05-24_
   - Tennis Court 9 (ID: 57)
 
 #### Touch Football (Competition) (ID: 141)
-- _Max booking date: 2026-06-07T13:07:54+0800_
+- _Max booking date: 2026-06-15T09:13:50+0800_
 - **Kent Ridge - Multi-purpose Fields** (ID: 8)
   - Multipurpose Field 2 (ID: 66)
   - Multipurpose Field 3 (ID: 67)
@@ -729,12 +729,12 @@ _Auto-generated on 2026-05-24_
   - Stadium Field 1 (ID: 62)
 
 #### Track and Field (Competition) (ID: 142)
-- _Max booking date: 2026-06-07T13:07:55+0800_
+- _Max booking date: 2026-06-15T09:13:50+0800_
 - **Kent Ridge - Stadium** (ID: 7)
   - Whole Stadium (ID: 65)
 
 #### Ultimate Frisbee (Competition) (ID: 143)
-- _Max booking date: 2026-06-07T13:07:55+0800_
+- _Max booking date: 2026-06-15T09:13:51+0800_
 - **Kent Ridge - Multi-purpose Fields** (ID: 8)
   - Multipurpose Field 2 (ID: 66)
   - Multipurpose Field 3 (ID: 67)
@@ -743,7 +743,7 @@ _Auto-generated on 2026-05-24_
   - Stadium Field 1 (ID: 62)
 
 #### Volleyball (Competition) (ID: 144)
-- _Max booking date: 2026-06-07T13:07:56+0800_
+- _Max booking date: 2026-06-15T09:13:51+0800_
 - **Kent Ridge - Outdoor Archery/Volleyball Courts** (ID: 1)
   - Volleyball Court 26 (ID: 31)
   - Volleyball Court 27 (ID: 32)
@@ -754,19 +754,19 @@ _Auto-generated on 2026-05-24_
   - Whole Sports Hall 2 (ID: 152)
 
 #### Water Polo (Competition) (ID: 145)
-- _Max booking date: 2026-06-07T13:07:57+0800_
+- _Max booking date: 2026-06-15T09:13:52+0800_
 - **Kent Ridge - Indoor Olympic-size Swimming Pool** (ID: 9)
   - Whole Indoor Olympic-size Swimming Pool (ID: 81)
 - **Kent Ridge - Outdoor Olympic-size Swimming Pool** (ID: 10)
   - Whole Outdoor Olympic-size Swimming Pool (ID: 94)
 
 #### Weiqi (Competition) (ID: 146)
-- _Max booking date: 2026-06-07T13:07:57+0800_
+- _Max booking date: 2026-06-15T09:13:52+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 4** (ID: 14)
   - Whole Multi-purpose Sports Hall 4 (ID: 126)
 
 #### Wushu (Competition) (ID: 147)
-- _Max booking date: 2026-06-07T13:07:58+0800_
+- _Max booking date: 2026-06-15T09:13:52+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 2** (ID: 13)
   - Whole Multi-purpose Sports Hall 2 (ID: 125)
 - **Kent Ridge - Multi-purpose Sports Hall 6** (ID: 16)
@@ -780,7 +780,7 @@ _Auto-generated on 2026-05-24_
 ### Other Sports Activity (ID: 108)
 
 #### Badminton (Halls/RCs) (ID: 267)
-- _Max booking date: 2026-06-07T13:07:58+0800_
+- _Max booking date: 2026-06-15T09:13:53+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 5** (ID: 15)
   - Badminton Court 1 (ID: 127)
   - Badminton Court 2 (ID: 128)
@@ -794,7 +794,7 @@ _Auto-generated on 2026-05-24_
   - Badminton Court 22 (ID: 150)
 
 #### Badminton (Halls/RCs) - After Hours (Start 9.30pm) (ID: 257)
-- _Max booking date: 2026-06-07T13:07:59+0800_
+- _Max booking date: 2026-06-15T09:13:54+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 5** (ID: 15)
   - Badminton Court 1 (ID: 127)
   - Badminton Court 2 (ID: 128)
@@ -805,7 +805,7 @@ _Auto-generated on 2026-05-24_
   - Whole Multi-purpose Sports Hall 5 (ID: 133)
 
 #### Badminton (RVRC) (ID: 288)
-- _Max booking date: 2026-06-07T13:07:59+0800_
+- _Max booking date: 2026-06-15T09:13:54+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 5** (ID: 15)
   - Badminton Court 3 (ID: 129)
   - Badminton Court 4 (ID: 130)
@@ -813,7 +813,7 @@ _Auto-generated on 2026-05-24_
   - Badminton Court 6 (ID: 132)
 
 #### Badminton (RVRC) - After Hours (Start 9.30pm) (ID: 289)
-- _Max booking date: 2026-06-07T13:08:00+0800_
+- _Max booking date: 2026-06-15T09:13:54+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 5** (ID: 15)
   - Badminton Court 3 (ID: 129)
   - Badminton Court 4 (ID: 130)
@@ -822,7 +822,7 @@ _Auto-generated on 2026-05-24_
   - Whole Multi-purpose Sports Hall 5 (ID: 133)
 
 #### Basketball (Halls/RCs) (ID: 263)
-- _Max booking date: 2026-06-07T13:08:00+0800_
+- _Max booking date: 2026-06-15T09:13:55+0800_
 - **Kent Ridge - Outdoor Basketball Courts** (ID: 2)
   - Basketball Court 22 (ID: 34)
   - Basketball Court 23 (ID: 35)
@@ -832,7 +832,7 @@ _Auto-generated on 2026-05-24_
   - Whole Sports Hall 2 (ID: 152)
 
 #### Basketball (Halls/RCs) - After Hours(Start 9.30pm) (ID: 254)
-- _Max booking date: 2026-06-07T13:08:00+0800_
+- _Max booking date: 2026-06-15T09:13:55+0800_
 - **Kent Ridge - Outdoor Basketball Courts** (ID: 2)
   - Basketball Court 22 (ID: 34)
   - Basketball Court 23 (ID: 35)
@@ -840,7 +840,7 @@ _Auto-generated on 2026-05-24_
   - Basketball Court 25 (ID: 37)
 
 #### Basketball (RVRC) (ID: 290)
-- _Max booking date: 2026-06-07T13:08:01+0800_
+- _Max booking date: 2026-06-15T09:13:55+0800_
 - **Kent Ridge - Outdoor Basketball Courts** (ID: 2)
   - Basketball Court 22 (ID: 34)
   - Basketball Court 23 (ID: 35)
@@ -850,7 +850,7 @@ _Auto-generated on 2026-05-24_
   - Whole Sports Hall 2 (ID: 152)
 
 #### Basketball (RVRC) - After Hours (Start 9.30pm) (ID: 291)
-- _Max booking date: 2026-06-07T13:08:01+0800_
+- _Max booking date: 2026-06-15T09:13:56+0800_
 - **Kent Ridge - Outdoor Basketball Courts** (ID: 2)
   - Basketball Court 22 (ID: 34)
   - Basketball Court 23 (ID: 35)
@@ -858,52 +858,52 @@ _Auto-generated on 2026-05-24_
   - Basketball Court 25 (ID: 37)
 
 #### Field (Halls/RCs) - After Hours (Start 9.30pm) (ID: 252)
-- _Max booking date: 2026-06-07T13:08:02+0800_
+- _Max booking date: 2026-06-15T09:13:56+0800_
 - **Kent Ridge - Multi-purpose Fields** (ID: 8)
   - Multipurpose Field 2 (ID: 66)
   - Multipurpose Field 3 (ID: 67)
 
 #### Field No 1 (Halls/RCs) - After Hours (Start 9.30pm (ID: 249)
-- _Max booking date: 2026-06-07T13:08:02+0800_
+- _Max booking date: 2026-06-15T09:13:56+0800_
 - **Kent Ridge - Stadium** (ID: 7)
   - Stadium Field 1 (ID: 62)
 
 #### Floorball (Halls/RCs) - After Hours (Start 9.30pm) (ID: 253)
-- _Max booking date: 2026-06-07T13:08:02+0800_
+- _Max booking date: 2026-06-15T09:13:57+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 6** (ID: 16)
   - Whole Multi-purpose Sports Hall 6 (ID: 140)
 
 #### Floorball (RVRC) - After Hours (Start 9.30pm) (ID: 287)
-- _Max booking date: 2026-06-07T13:08:03+0800_
+- _Max booking date: 2026-06-15T09:13:57+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 6** (ID: 16)
   - Whole Multi-purpose Sports Hall 6 (ID: 140)
 
 #### Handball (Halls/RCs) - After Hours (Start 9.30pm) (ID: 258)
-- _Max booking date: 2026-06-07T13:08:03+0800_
+- _Max booking date: 2026-06-15T09:13:58+0800_
 - **Kent Ridge - Outdoor Handball/Netball Courts** (ID: 3)
   - Outdoor Handball Court 1 (ID: 42)
   - Outdoor Handball Court 2 (ID: 43)
 
 #### Handball (RVRC) - After Hours (Start 9.30pm) (ID: 293)
-- _Max booking date: 2026-06-07T13:08:03+0800_
+- _Max booking date: 2026-06-15T09:13:58+0800_
 - **Kent Ridge - Outdoor Handball/Netball Courts** (ID: 3)
   - Outdoor Handball Court 1 (ID: 42)
   - Outdoor Handball Court 2 (ID: 43)
 
 #### Handball Court 1-2 (Halls/RCs) (ID: 262)
-- _Max booking date: 2026-06-07T13:08:04+0800_
+- _Max booking date: 2026-06-15T09:13:59+0800_
 - **Kent Ridge - Outdoor Handball/Netball Courts** (ID: 3)
   - Outdoor Handball Court 1 (ID: 42)
   - Outdoor Handball Court 2 (ID: 43)
 
 #### Handball Court 1-2 (RVRC) (ID: 292)
-- _Max booking date: 2026-06-07T13:08:05+0800_
+- _Max booking date: 2026-06-15T09:13:59+0800_
 - **Kent Ridge - Outdoor Handball/Netball Courts** (ID: 3)
   - Outdoor Handball Court 1 (ID: 42)
   - Outdoor Handball Court 2 (ID: 43)
 
 #### MPC (Halls/RCs) - After Hours (Start 9.30pm) (ID: 255)
-- _Max booking date: 2026-06-07T13:08:05+0800_
+- _Max booking date: 2026-06-15T09:13:59+0800_
 - **Kent Ridge - Outdoor Multi-purpose Courts** (ID: 5)
   - Multi-purpose Court 14 (ID: 45)
   - Multi-purpose Court 15 (ID: 46)
@@ -911,7 +911,7 @@ _Auto-generated on 2026-05-24_
   - Multi-purpose Court 17 (ID: 48)
 
 #### MPC (RVRC) - After Hours (Start 9.30pm) (ID: 295)
-- _Max booking date: 2026-06-07T13:08:06+0800_
+- _Max booking date: 2026-06-15T09:14:00+0800_
 - **Kent Ridge - Outdoor Multi-purpose Courts** (ID: 5)
   - Multi-purpose Court 14 (ID: 45)
   - Multi-purpose Court 15 (ID: 46)
@@ -919,27 +919,27 @@ _Auto-generated on 2026-05-24_
   - Multi-purpose Court 17 (ID: 48)
 
 #### MPSH6 Dodgeball (Halls/RCs) - Aft Hrs (ID: 272)
-- _Max booking date: 2026-06-07T13:08:06+0800_
+- _Max booking date: 2026-06-15T09:14:00+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 6** (ID: 16)
   - Whole Multi-purpose Sports Hall 6 (ID: 140)
 
 #### MPSH6 Floorball (Halls/RCs) (ID: 268)
-- _Max booking date: 2026-06-07T13:08:06+0800_
+- _Max booking date: 2026-06-15T09:14:01+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 6** (ID: 16)
   - Whole Multi-purpose Sports Hall 6 (ID: 140)
 
 #### MPSH6 Floorball (RVRC) (ID: 286)
-- _Max booking date: 2026-06-07T13:08:07+0800_
+- _Max booking date: 2026-06-15T09:14:01+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 6** (ID: 16)
   - Whole Multi-purpose Sports Hall 6 (ID: 140)
 
 #### MPSH6 Tchoukball (Halls/RCs) - Aft Hrs (ID: 271)
-- _Max booking date: 2026-06-07T13:08:07+0800_
+- _Max booking date: 2026-06-15T09:14:01+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 6** (ID: 16)
   - Whole Multi-purpose Sports Hall 6 (ID: 140)
 
 #### Multipurpose Court 14-17 (Halls/RCs) (ID: 265)
-- _Max booking date: 2026-06-07T13:08:08+0800_
+- _Max booking date: 2026-06-15T09:14:02+0800_
 - **Kent Ridge - Outdoor Multi-purpose Courts** (ID: 5)
   - Multi-purpose Court 14 (ID: 45)
   - Multi-purpose Court 15 (ID: 46)
@@ -947,7 +947,7 @@ _Auto-generated on 2026-05-24_
   - Multi-purpose Court 17 (ID: 48)
 
 #### Multipurpose Court 14-17 (RVRC) (ID: 294)
-- _Max booking date: 2026-06-07T13:08:08+0800_
+- _Max booking date: 2026-06-15T09:14:02+0800_
 - **Kent Ridge - Outdoor Multi-purpose Courts** (ID: 5)
   - Multi-purpose Court 14 (ID: 45)
   - Multi-purpose Court 15 (ID: 46)
@@ -955,13 +955,13 @@ _Auto-generated on 2026-05-24_
   - Multi-purpose Court 17 (ID: 48)
 
 #### Multipurpose Field 2-3 (Halls/RCs) (ID: 261)
-- _Max booking date: 2026-06-07T13:08:08+0800_
+- _Max booking date: 2026-06-15T09:14:03+0800_
 - **Kent Ridge - Multi-purpose Fields** (ID: 8)
   - Multipurpose Field 2 (ID: 66)
   - Multipurpose Field 3 (ID: 67)
 
 #### Other Sports Activity (ID: 246)
-- _Max booking date: 2026-06-07T13:08:09+0800_
+- _Max booking date: 2026-06-15T09:14:03+0800_
 - **Kent Ridge - Indoor Olympic-size Swimming Pool** (ID: 9)
   - Swimming Lane 0 (ID: 78)
   - Swimming Lane 1 (ID: 69)
@@ -1110,7 +1110,7 @@ _Auto-generated on 2026-05-24_
   - Whole Sports Hall 2 (ID: 152)
 
 #### Squash (Halls/RCs) - After Hours (Start 9.30pm) (ID: 270)
-- _Max booking date: 2026-06-07T13:08:10+0800_
+- _Max booking date: 2026-06-15T09:14:04+0800_
 - **Kent Ridge - Squash Courts** (ID: 17)
   - Squash Court 1 (ID: 141)
   - Squash Court 2 (ID: 142)
@@ -1118,7 +1118,7 @@ _Auto-generated on 2026-05-24_
   - Squash Court 4 (ID: 144)
 
 #### Squash Court 1-4 (Halls/RCs) (ID: 269)
-- _Max booking date: 2026-06-07T13:08:11+0800_
+- _Max booking date: 2026-06-15T09:14:05+0800_
 - **Kent Ridge - Squash Courts** (ID: 17)
   - Squash Court 1 (ID: 141)
   - Squash Court 2 (ID: 142)
@@ -1126,13 +1126,13 @@ _Auto-generated on 2026-05-24_
   - Squash Court 4 (ID: 144)
 
 #### Stadium Field No 1 (Halls/RCs) (ID: 260)
-- _Max booking date: 2026-06-07T13:08:11+0800_
+- _Max booking date: 2026-06-15T09:14:05+0800_
 - **Kent Ridge - Stadium** (ID: 7)
   - Running Track (ID: 63)
   - Stadium Field 1 (ID: 62)
 
 #### Swimming (Halls/RCs) (ID: 284)
-- _Max booking date: 2026-06-07T13:08:11+0800_
+- _Max booking date: 2026-06-15T09:14:05+0800_
 - **Kent Ridge - Indoor Olympic-size Swimming Pool** (ID: 9)
   - Swimming Lane 3 (ID: 71)
   - Swimming Lane 4 (ID: 72)
@@ -1153,14 +1153,14 @@ _Auto-generated on 2026-05-24_
   - Swimming Lane 9 (ID: 90)
 
 #### Table Tennis (Halls / RCs) (ID: 376)
-- _Max booking date: 2026-06-07T13:08:12+0800_
+- _Max booking date: 2026-06-15T09:14:06+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 1** (ID: 12)
   - Table-tennis table 10 (ID: 124)
   - Table-tennis table 8 (ID: 122)
   - Table-tennis table 9 (ID: 123)
 
 #### Table Tennis (Halls / RCs) - Aft Hrs (ID: 273)
-- _Max booking date: 2026-06-07T13:08:12+0800_
+- _Max booking date: 2026-06-15T09:14:06+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 1** (ID: 12)
   - Table-tennis table 1 (ID: 115)
   - Table-tennis table 10 (ID: 124)
@@ -1174,7 +1174,7 @@ _Auto-generated on 2026-05-24_
   - Table-tennis table 9 (ID: 123)
 
 #### Table Tennis (RVRC) - Aft Hrs (ID: 285)
-- _Max booking date: 2026-06-07T13:08:12+0800_
+- _Max booking date: 2026-06-15T09:14:07+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 1** (ID: 12)
   - Table-tennis table 10 (ID: 124)
   - Table-tennis table 4 (ID: 118)
@@ -1185,7 +1185,7 @@ _Auto-generated on 2026-05-24_
   - Table-tennis table 9 (ID: 123)
 
 #### Tennis (Halls/RCs) - After Hours (Start 9.30pm) (ID: 256)
-- _Max booking date: 2026-06-07T13:08:13+0800_
+- _Max booking date: 2026-06-15T09:14:07+0800_
 - **Kent Ridge - Outdoor Tennis Courts** (ID: 6)
   - Tennis Court 1 (ID: 49)
   - Tennis Court 10 (ID: 58)
@@ -1202,7 +1202,7 @@ _Auto-generated on 2026-05-24_
   - Tennis Court 9 (ID: 57)
 
 #### Tennis Court 1 to 13 (Halls/RCs) (ID: 266)
-- _Max booking date: 2026-06-07T13:08:13+0800_
+- _Max booking date: 2026-06-15T09:14:07+0800_
 - **Kent Ridge - Outdoor Tennis Courts** (ID: 6)
   - Tennis Court 1 (ID: 49)
   - Tennis Court 10 (ID: 58)
@@ -1219,37 +1219,37 @@ _Auto-generated on 2026-05-24_
   - Tennis Court 9 (ID: 57)
 
 #### USC Floorball (Halls/RCs) (ID: 278)
-- _Max booking date: 2026-06-07T13:08:14+0800_
+- _Max booking date: 2026-06-15T09:14:08+0800_
 - **University Sports Centre - Sports Hall** (ID: 40)
   - USC - Floorball Court (ID: 160)
 
 #### USC Hall (Halls/RCs) - After Hours (Start 9.30pm) (ID: 296)
-- _Max booking date: 2026-06-07T13:08:14+0800_
+- _Max booking date: 2026-06-15T09:14:08+0800_
 - **University Sports Centre - Sports Hall** (ID: 40)
   - Whole USC Sport Halls (ID: 163)
 
 #### UTSH 1 (Halls/RCs) - After Hours (Start 9.30pm) (ID: 279)
-- _Max booking date: 2026-06-07T13:08:14+0800_
+- _Max booking date: 2026-06-15T09:14:09+0800_
 - **University Town - Sports Hall 1** (ID: 21)
   - Whole Sports Hall 1 (ID: 151)
 
 #### UTSH 1 (RCs) - Late Hours (11.30pm-1.30am) (ID: 358)
-- _Max booking date: 2026-06-07T13:08:15+0800_
+- _Max booking date: 2026-06-15T09:14:09+0800_
 - **University Town - Sports Hall 1** (ID: 21)
   - Whole Sports Hall 1 (ID: 151)
 
 #### UTSH 2 (Halls/RCs) - After Hours (Start 9.30pm) (ID: 280)
-- _Max booking date: 2026-06-07T13:08:15+0800_
+- _Max booking date: 2026-06-15T09:14:09+0800_
 - **University Town - Sports Hall 2** (ID: 22)
   - Whole Sports Hall 2 (ID: 152)
 
 #### UTSH 2 (RCs) - Late Hours (11.30pm-1.30am) (ID: 359)
-- _Max booking date: 2026-06-07T13:08:15+0800_
+- _Max booking date: 2026-06-15T09:14:10+0800_
 - **University Town - Sports Hall 2** (ID: 22)
   - Whole Sports Hall 2 (ID: 152)
 
 #### Volleyball (Halls/RCs) (ID: 264)
-- _Max booking date: 2026-06-07T13:08:16+0800_
+- _Max booking date: 2026-06-15T09:14:10+0800_
 - **Kent Ridge - Outdoor Archery/Volleyball Courts** (ID: 1)
   - Volleyball Court 26 (ID: 31)
   - Volleyball Court 27 (ID: 32)
@@ -1258,7 +1258,7 @@ _Auto-generated on 2026-05-24_
   - Whole Sports Hall 2 (ID: 152)
 
 #### Volleyball (Halls/RCs) - After Hours(Start 9.30pm) (ID: 250)
-- _Max booking date: 2026-06-07T13:08:16+0800_
+- _Max booking date: 2026-06-15T09:14:11+0800_
 - **Kent Ridge - Outdoor Archery/Volleyball Courts** (ID: 1)
   - Volleyball Court 26 (ID: 31)
   - Volleyball Court 27 (ID: 32)
@@ -1267,7 +1267,7 @@ _Auto-generated on 2026-05-24_
 ### Sports Club Training (ID: 104)
 
 #### Aerobics (Sports Club) (ID: 186)
-- _Max booking date: 2026-06-07T13:08:17+0800_
+- _Max booking date: 2026-06-15T09:14:11+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 2** (ID: 13)
   - Section 2 (ID: 109)
   - Section 3 (ID: 110)
@@ -1279,7 +1279,7 @@ _Auto-generated on 2026-05-24_
   - Aerobics studio (ID: 154)
 
 #### Aikido (Sports Club) (ID: 187)
-- _Max booking date: 2026-06-07T13:08:17+0800_
+- _Max booking date: 2026-06-15T09:14:11+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 2** (ID: 13)
   - Section 2 (ID: 109)
   - Section 3 (ID: 110)
@@ -1293,7 +1293,7 @@ _Auto-generated on 2026-05-24_
   - Aerobics studio (ID: 154)
 
 #### Basketball  (Sports Club) (ID: 188)
-- _Max booking date: 2026-06-07T13:08:17+0800_
+- _Max booking date: 2026-06-15T09:14:12+0800_
 - **Kent Ridge - Outdoor Basketball Courts** (ID: 2)
   - Basketball Court 22 (ID: 34)
   - Basketball Court 23 (ID: 35)
@@ -1308,7 +1308,7 @@ _Auto-generated on 2026-05-24_
   - Whole Sports Hall 2 (ID: 152)
 
 #### Boxing (Sports Club) (ID: 189)
-- _Max booking date: 2026-06-07T13:08:18+0800_
+- _Max booking date: 2026-06-15T09:14:12+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 1** (ID: 12)
   - Section 2 (ID: 98)
   - Section 3 (ID: 99)
@@ -1330,12 +1330,12 @@ _Auto-generated on 2026-05-24_
   - Aerobics studio (ID: 154)
 
 #### Intellectual Games (Sports Club) (ID: 192)
-- _Max booking date: 2026-06-07T13:08:19+0800_
+- _Max booking date: 2026-06-15T09:14:13+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 4** (ID: 14)
   - Whole Multi-purpose Sports Hall 4 (ID: 126)
 
 #### Karate (Sport Club) (ID: 123)
-- _Max booking date: 2026-06-07T13:08:19+0800_
+- _Max booking date: 2026-06-15T09:14:13+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 2** (ID: 13)
   - Section 2 (ID: 109)
   - Section 3 (ID: 110)
@@ -1354,7 +1354,7 @@ _Auto-generated on 2026-05-24_
   - Aerobics studio (ID: 154)
 
 #### Kendo (Sport Club) (ID: 165)
-- _Max booking date: 2026-06-07T13:08:20+0800_
+- _Max booking date: 2026-06-15T09:14:14+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 2** (ID: 13)
   - Section 2 (ID: 109)
   - Section 3 (ID: 110)
@@ -1373,7 +1373,7 @@ _Auto-generated on 2026-05-24_
   - Whole Sports Hall 2 (ID: 152)
 
 #### Muay Thai (Sports Club) (ID: 194)
-- _Max booking date: 2026-06-07T13:08:21+0800_
+- _Max booking date: 2026-06-15T09:14:14+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 2** (ID: 13)
   - Section 2 (ID: 109)
   - Section 3 (ID: 110)
@@ -1391,7 +1391,7 @@ _Auto-generated on 2026-05-24_
   - Aerobics studio (ID: 154)
 
 #### Nam Wah Pai (Sports Club) (ID: 195)
-- _Max booking date: 2026-06-07T13:08:21+0800_
+- _Max booking date: 2026-06-15T09:14:15+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 2** (ID: 13)
   - Section 2 (ID: 109)
   - Section 3 (ID: 110)
@@ -1403,7 +1403,7 @@ _Auto-generated on 2026-05-24_
   - Aerobics studio (ID: 154)
 
 #### Netball (Sports Club) (ID: 196)
-- _Max booking date: 2026-06-07T13:08:22+0800_
+- _Max booking date: 2026-06-15T09:14:15+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 5** (ID: 15)
   - Whole Multi-purpose Sports Hall 5 (ID: 133)
 - **Kent Ridge - Outdoor Handball/Netball Courts** (ID: 3)
@@ -1416,7 +1416,7 @@ _Auto-generated on 2026-05-24_
   - USC - Netball Court 2 (ID: 167)
 
 #### Skating (Sports Club) (ID: 198)
-- _Max booking date: 2026-06-07T13:08:22+0800_
+- _Max booking date: 2026-06-15T09:14:16+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 1** (ID: 12)
   - Section 2 (ID: 98)
   - Section 3 (ID: 99)
@@ -1431,7 +1431,7 @@ _Auto-generated on 2026-05-24_
   - Multi-purpose Court 17 (ID: 48)
 
 #### Volleyball (Sports Club) (ID: 199)
-- _Max booking date: 2026-06-07T13:08:23+0800_
+- _Max booking date: 2026-06-15T09:14:16+0800_
 - **Kent Ridge - Outdoor Archery/Volleyball Courts** (ID: 1)
   - Volleyball Court 26 (ID: 31)
   - Volleyball Court 27 (ID: 32)
@@ -1442,7 +1442,7 @@ _Auto-generated on 2026-05-24_
   - Whole Sports Hall 2 (ID: 152)
 
 #### Wushu (Sports Club) (ID: 200)
-- _Max booking date: 2026-06-07T13:08:23+0800_
+- _Max booking date: 2026-06-15T09:14:17+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 2** (ID: 13)
   - Section 2 (ID: 109)
   - Section 3 (ID: 110)
@@ -1464,7 +1464,7 @@ _Auto-generated on 2026-05-24_
 ### Staff Team Training (ID: 107)
 
 #### Badminton (Staff Team) (ID: 240)
-- _Max booking date: 2026-06-07T13:08:24+0800_
+- _Max booking date: 2026-06-15T09:14:18+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 5** (ID: 15)
   - Badminton Court 1 (ID: 127)
   - Badminton Court 2 (ID: 128)
@@ -1479,7 +1479,7 @@ _Auto-generated on 2026-05-24_
   - Whole Sports Hall 1 (ID: 151)
 
 #### Basketball (Staff Team) (ID: 241)
-- _Max booking date: 2026-06-07T13:08:24+0800_
+- _Max booking date: 2026-06-15T09:14:18+0800_
 - **Kent Ridge - Outdoor Basketball Courts** (ID: 2)
   - Basketball Court 22 (ID: 34)
   - Basketball Court 23 (ID: 35)
@@ -1494,7 +1494,7 @@ _Auto-generated on 2026-05-24_
   - Whole Sports Hall 2 (ID: 152)
 
 #### Pickleball (Staff Team) (ID: 360)
-- _Max booking date: 2026-06-07T13:08:25+0800_
+- _Max booking date: 2026-06-15T09:14:19+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 6** (ID: 16)
   - Sepak Takraw/ Pickleball court 2 (ID: 136)
   - Sepak Takraw/ Pickleball court 3 (ID: 137)
@@ -1504,12 +1504,12 @@ _Auto-generated on 2026-05-24_
   - Multi-purpose Court 15 (ID: 46)
 
 #### Sepak Takraw (Staff Team) (ID: 276)
-- _Max booking date: 2026-06-07T13:08:25+0800_
+- _Max booking date: 2026-06-15T09:14:19+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 6** (ID: 16)
   - Sepak Takraw/ Pickleball court 4 (ID: 138)
 
 #### Soccer  (Staff Team) (ID: 242)
-- _Max booking date: 2026-06-07T13:08:26+0800_
+- _Max booking date: 2026-06-15T09:14:19+0800_
 - **Kent Ridge - Multi-purpose Fields** (ID: 8)
   - Multipurpose Field 2 (ID: 66)
   - Multipurpose Field 3 (ID: 67)
@@ -1520,7 +1520,7 @@ _Auto-generated on 2026-05-24_
   - Stadium Field 1 (ID: 62)
 
 #### Squash (Staff Team) (ID: 243)
-- _Max booking date: 2026-06-07T13:08:26+0800_
+- _Max booking date: 2026-06-15T09:14:20+0800_
 - **Kent Ridge - Squash Courts** (ID: 17)
   - Squash Court 1 (ID: 141)
   - Squash Court 2 (ID: 142)
@@ -1528,7 +1528,7 @@ _Auto-generated on 2026-05-24_
   - Squash Court 4 (ID: 144)
 
 #### Swimming (Staff Team) (ID: 274)
-- _Max booking date: 2026-06-07T13:08:27+0800_
+- _Max booking date: 2026-06-15T09:14:20+0800_
 - **Kent Ridge - Indoor Olympic-size Swimming Pool** (ID: 9)
   - Swimming Lane 7 (ID: 75)
   - Swimming Lane 8 (ID: 76)
@@ -1539,7 +1539,7 @@ _Auto-generated on 2026-05-24_
   - Swimming Lane 9 (ID: 90)
 
 #### Table Tennis (Staff Team) (ID: 244)
-- _Max booking date: 2026-06-07T13:08:27+0800_
+- _Max booking date: 2026-06-15T09:14:21+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 1** (ID: 12)
   - Table-tennis table 1 (ID: 115)
   - Table-tennis table 10 (ID: 124)
@@ -1553,7 +1553,7 @@ _Auto-generated on 2026-05-24_
   - Table-tennis table 9 (ID: 123)
 
 #### Tennis (Staff Team) (ID: 245)
-- _Max booking date: 2026-06-07T13:08:28+0800_
+- _Max booking date: 2026-06-15T09:14:21+0800_
 - **Kent Ridge - Outdoor Tennis Courts** (ID: 6)
   - Tennis Court 1 (ID: 49)
   - Tennis Court 10 (ID: 58)
@@ -1570,13 +1570,13 @@ _Auto-generated on 2026-05-24_
   - Tennis Court 9 (ID: 57)
 
 #### Ultimate Frisbee (Staff Team) (ID: 277)
-- _Max booking date: 2026-06-07T13:08:28+0800_
+- _Max booking date: 2026-06-15T09:14:21+0800_
 - **Kent Ridge - Multi-purpose Fields** (ID: 8)
   - Multipurpose Field 2 (ID: 66)
   - Multipurpose Field 3 (ID: 67)
 
 #### Volleyball (Staff Team) (ID: 275)
-- _Max booking date: 2026-06-07T13:08:28+0800_
+- _Max booking date: 2026-06-15T09:14:22+0800_
 - **Kent Ridge - Outdoor Archery/Volleyball Courts** (ID: 1)
   - Volleyball Court 26 (ID: 31)
   - Volleyball Court 27 (ID: 32)
@@ -1589,7 +1589,7 @@ _Auto-generated on 2026-05-24_
 ### Varsity Team Training (ID: 103)
 
 #### Aquathlon (Training) (ID: 148)
-- _Max booking date: 2026-06-07T13:08:29+0800_
+- _Max booking date: 2026-06-15T09:14:22+0800_
 - **Kent Ridge - Indoor Olympic-size Swimming Pool** (ID: 9)
   - Swimming Lane 0 (ID: 78)
   - Swimming Lane 1 (ID: 69)
@@ -1616,12 +1616,12 @@ _Auto-generated on 2026-05-24_
   - Whole Outdoor Olympic-size Swimming Pool (ID: 94)
 
 #### Archery (Training) (ID: 149)
-- _Max booking date: 2026-06-07T13:08:30+0800_
+- _Max booking date: 2026-06-15T09:14:23+0800_
 - **Kent Ridge - Outdoor Archery/Volleyball Courts** (ID: 1)
   - Whole Archery Range (ID: 33)
 
 #### Badminton (Training) (ID: 150)
-- _Max booking date: 2026-06-07T13:08:31+0800_
+- _Max booking date: 2026-06-15T09:14:23+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 5** (ID: 15)
   - Badminton Court 3 (ID: 129)
   - Badminton Court 4 (ID: 130)
@@ -1635,7 +1635,7 @@ _Auto-generated on 2026-05-24_
   - Whole Sports Hall 1 (ID: 151)
 
 #### Basketball (Training) (ID: 151)
-- _Max booking date: 2026-06-07T13:08:32+0800_
+- _Max booking date: 2026-06-15T09:14:23+0800_
 - **Kent Ridge - Outdoor Basketball Courts** (ID: 2)
   - Basketball Court 22 (ID: 34)
   - Basketball Court 23 (ID: 35)
@@ -1650,12 +1650,12 @@ _Auto-generated on 2026-05-24_
   - Whole Sports Hall 2 (ID: 152)
 
 #### Bridge (Varsity Team) (ID: 152)
-- _Max booking date: 2026-06-07T13:08:32+0800_
+- _Max booking date: 2026-06-15T09:14:24+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 4** (ID: 14)
   - Whole Multi-purpose Sports Hall 4 (ID: 126)
 
 #### Canoe Polo (Training) (ID: 153)
-- _Max booking date: 2026-06-07T13:08:33+0800_
+- _Max booking date: 2026-06-15T09:14:24+0800_
 - **Kent Ridge - Indoor Olympic-size Swimming Pool** (ID: 9)
   - Swimming Lane 0 (ID: 78)
   - Swimming Lane 1 (ID: 69)
@@ -1682,7 +1682,7 @@ _Auto-generated on 2026-05-24_
   - Whole Outdoor Olympic-size Swimming Pool (ID: 94)
 
 #### Canoeing (Varsity Team) (ID: 247)
-- _Max booking date: 2026-06-07T13:08:33+0800_
+- _Max booking date: 2026-06-15T09:14:25+0800_
 - **Kent Ridge - Indoor Olympic-size Swimming Pool** (ID: 9)
   - Swimming Lane 0 (ID: 78)
   - Swimming Lane 1 (ID: 69)
@@ -1711,7 +1711,7 @@ _Auto-generated on 2026-05-24_
   - Whole Outdoor Olympic-size Swimming Pool (ID: 94)
 
 #### Cheerleading (Training) (ID: 154)
-- _Max booking date: 2026-06-07T13:08:33+0800_
+- _Max booking date: 2026-06-15T09:14:25+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 6** (ID: 16)
   - Sepak Takraw/ Pickleball court 1 (ID: 135)
   - Sepak Takraw/ Pickleball court 2 (ID: 136)
@@ -1721,17 +1721,17 @@ _Auto-generated on 2026-05-24_
   - Whole Sports Hall 2 (ID: 152)
 
 #### Cricket (Training) (ID: 156)
-- _Max booking date: 2026-06-07T13:08:34+0800_
+- _Max booking date: 2026-06-15T09:14:26+0800_
 - **Kent Ridge - Multi-purpose Fields** (ID: 8)
   - Whole Multi-purpose Fields (ID: 68)
 
 #### Cross-Country (Training) (ID: 157)
-- _Max booking date: 2026-06-07T13:08:34+0800_
+- _Max booking date: 2026-06-15T09:14:26+0800_
 - **Kent Ridge - Stadium** (ID: 7)
   - Running Track (ID: 63)
 
 #### Dragon Boat (Training) (ID: 248)
-- _Max booking date: 2026-06-07T13:08:35+0800_
+- _Max booking date: 2026-06-15T09:14:26+0800_
 - **Kent Ridge - Indoor Olympic-size Swimming Pool** (ID: 9)
   - Whole Indoor Olympic-size Swimming Pool (ID: 81)
 - **Kent Ridge - Outdoor Instructional Swimming Pool** (ID: 11)
@@ -1740,7 +1740,7 @@ _Auto-generated on 2026-05-24_
   - Whole Outdoor Olympic-size Swimming Pool (ID: 94)
 
 #### Fencing (Training) (ID: 158)
-- _Max booking date: 2026-06-07T13:08:36+0800_
+- _Max booking date: 2026-06-15T09:14:27+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 2** (ID: 13)
   - Section 2 (ID: 109)
   - Section 3 (ID: 110)
@@ -1757,19 +1757,19 @@ _Auto-generated on 2026-05-24_
   - USC - Mezzanine Floor (ID: 161)
 
 #### Fitness Training (Varsity Team) (ID: 159)
-- _Max booking date: 2026-06-07T13:08:36+0800_
+- _Max booking date: 2026-06-15T09:14:27+0800_
 - **University Town - Fitness gym** (ID: 26)
   - Fitness gym (ID: 156)
 
 #### Floorball (Training) (ID: 160)
-- _Max booking date: 2026-06-07T13:08:37+0800_
+- _Max booking date: 2026-06-15T09:14:28+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 6** (ID: 16)
   - Whole Multi-purpose Sports Hall 6 (ID: 140)
 - **University Sports Centre - Sports Hall** (ID: 40)
   - USC - Floorball Court (ID: 160)
 
 #### Football (Training) (ID: 171)
-- _Max booking date: 2026-06-07T13:08:37+0800_
+- _Max booking date: 2026-06-15T09:14:28+0800_
 - **Kent Ridge - Multi-purpose Fields** (ID: 8)
   - Multipurpose Field 2 (ID: 66)
   - Multipurpose Field 3 (ID: 67)
@@ -1777,7 +1777,7 @@ _Auto-generated on 2026-05-24_
   - Stadium Field 1 (ID: 62)
 
 #### Freedive (Training) (ID: 297)
-- _Max booking date: 2026-06-07T13:08:37+0800_
+- _Max booking date: 2026-06-15T09:14:29+0800_
 - **Kent Ridge - Indoor Olympic-size Swimming Pool** (ID: 9)
   - Swimming Lane 7 (ID: 75)
   - Swimming Lane 8 (ID: 76)
@@ -1794,7 +1794,7 @@ _Auto-generated on 2026-05-24_
   - Swimming Lane 9 (ID: 90)
 
 #### Handball (Training) (ID: 161)
-- _Max booking date: 2026-06-07T13:08:38+0800_
+- _Max booking date: 2026-06-15T09:14:29+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 5** (ID: 15)
   - Whole Multi-purpose Sports Hall 5 (ID: 133)
 - **Kent Ridge - Outdoor Handball/Netball Courts** (ID: 3)
@@ -1804,12 +1804,12 @@ _Auto-generated on 2026-05-24_
   - USC - Handball Court (ID: 162)
 
 #### International Chess (Varsity Team) (ID: 162)
-- _Max booking date: 2026-06-07T13:08:38+0800_
+- _Max booking date: 2026-06-15T09:14:30+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 4** (ID: 14)
   - Whole Multi-purpose Sports Hall 4 (ID: 126)
 
 #### Judo (Training) (ID: 163)
-- _Max booking date: 2026-06-07T13:08:39+0800_
+- _Max booking date: 2026-06-15T09:14:30+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 2** (ID: 13)
   - Section 2 (ID: 109)
   - Section 3 (ID: 110)
@@ -1827,7 +1827,7 @@ _Auto-generated on 2026-05-24_
   - Aerobics studio (ID: 154)
 
 #### Jump Rope (Training) (ID: 190)
-- _Max booking date: 2026-06-07T13:08:39+0800_
+- _Max booking date: 2026-06-15T09:14:30+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 2** (ID: 13)
   - Section 2 (ID: 109)
   - Section 3 (ID: 110)
@@ -1843,7 +1843,7 @@ _Auto-generated on 2026-05-24_
   - Whole Multi-purpose Sports Hall 6 (ID: 140)
 
 #### Lifesaving (Training) (ID: 166)
-- _Max booking date: 2026-06-07T13:08:40+0800_
+- _Max booking date: 2026-06-15T09:14:31+0800_
 - **Kent Ridge - Indoor Olympic-size Swimming Pool** (ID: 9)
   - Swimming Lane 0 (ID: 78)
   - Swimming Lane 1 (ID: 69)
@@ -1870,14 +1870,14 @@ _Auto-generated on 2026-05-24_
   - Whole Outdoor Olympic-size Swimming Pool (ID: 94)
 
 #### MMA (Competition) (ID: 282)
-- _Max booking date: 2026-06-07T13:08:40+0800_
+- _Max booking date: 2026-06-15T09:14:31+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 2** (ID: 13)
   - Whole Multi-purpose Sports Hall 2 (ID: 125)
 - **Kent Ridge - Multi-purpose Sports Hall 6** (ID: 16)
   - Whole Multi-purpose Sports Hall 6 (ID: 140)
 
 #### MMA (Training) (ID: 283)
-- _Max booking date: 2026-06-07T13:08:41+0800_
+- _Max booking date: 2026-06-15T09:14:32+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 2** (ID: 13)
   - Section 5 (ID: 112)
   - Section 6 (ID: 113)
@@ -1889,7 +1889,7 @@ _Auto-generated on 2026-05-24_
   - Sepak Takraw/ Pickleball court 4 (ID: 138)
 
 #### Muay Thai (Training) (ID: 251)
-- _Max booking date: 2026-06-07T13:08:41+0800_
+- _Max booking date: 2026-06-15T09:14:32+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 2** (ID: 13)
   - Whole Multi-purpose Sports Hall 2 (ID: 125)
 - **Kent Ridge - Multi-purpose Sports Hall 6** (ID: 16)
@@ -1902,7 +1902,7 @@ _Auto-generated on 2026-05-24_
   - USC - Mezzanine Floor (ID: 161)
 
 #### Netball (Training) (ID: 167)
-- _Max booking date: 2026-06-07T13:08:41+0800_
+- _Max booking date: 2026-06-15T09:14:33+0800_
 - **Kent Ridge - Outdoor Handball/Netball Courts** (ID: 3)
   - Netball Court 18 (ID: 38)
   - Netball Court 19 (ID: 39)
@@ -1913,13 +1913,13 @@ _Auto-generated on 2026-05-24_
   - USC - Netball Court 2 (ID: 167)
 
 #### Pickleball (Training) (ID: 378)
-- _Max booking date: 2026-06-07T13:08:42+0800_
+- _Max booking date: 2026-06-15T09:14:33+0800_
 - **Kent Ridge - Outdoor Multi-purpose Courts** (ID: 5)
   - Multi-purpose Court 14 (ID: 45)
   - Multi-purpose Court 15 (ID: 46)
 
 #### Rugby (Training) (ID: 168)
-- _Max booking date: 2026-06-07T13:08:42+0800_
+- _Max booking date: 2026-06-15T09:14:34+0800_
 - **Kent Ridge - Multi-purpose Fields** (ID: 8)
   - Multipurpose Field 2 (ID: 66)
   - Multipurpose Field 3 (ID: 67)
@@ -1927,12 +1927,12 @@ _Auto-generated on 2026-05-24_
   - Stadium Field 1 (ID: 62)
 
 #### Running (Varsity Team) (ID: 169)
-- _Max booking date: 2026-06-07T13:08:43+0800_
+- _Max booking date: 2026-06-15T09:14:34+0800_
 - **Kent Ridge - Stadium** (ID: 7)
   - Running Track (ID: 63)
 
 #### Silat (Training) (ID: 170)
-- _Max booking date: 2026-06-07T13:08:43+0800_
+- _Max booking date: 2026-06-15T09:14:34+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 2** (ID: 13)
   - Section 2 (ID: 109)
   - Section 3 (ID: 110)
@@ -1950,7 +1950,7 @@ _Auto-generated on 2026-05-24_
   - Aerobics studio (ID: 154)
 
 #### Softball (Varsity Team) (ID: 172)
-- _Max booking date: 2026-06-07T13:08:44+0800_
+- _Max booking date: 2026-06-15T09:14:35+0800_
 - **Kent Ridge - Multi-purpose Fields** (ID: 8)
   - Multipurpose Field 2 (ID: 66)
   - Multipurpose Field 3 (ID: 67)
@@ -1959,7 +1959,7 @@ _Auto-generated on 2026-05-24_
   - Stadium Field 1 (ID: 62)
 
 #### Squash (Training) (ID: 173)
-- _Max booking date: 2026-06-07T13:08:44+0800_
+- _Max booking date: 2026-06-15T09:14:35+0800_
 - **Kent Ridge - Squash Courts** (ID: 17)
   - Squash Court 1 (ID: 141)
   - Squash Court 2 (ID: 142)
@@ -1967,7 +1967,7 @@ _Auto-generated on 2026-05-24_
   - Squash Court 4 (ID: 144)
 
 #### Swimming (Training) (ID: 174)
-- _Max booking date: 2026-06-07T13:08:45+0800_
+- _Max booking date: 2026-06-15T09:14:36+0800_
 - **Kent Ridge - Indoor Olympic-size Swimming Pool** (ID: 9)
   - Swimming Lane 0 (ID: 78)
   - Swimming Lane 1 (ID: 69)
@@ -1994,7 +1994,7 @@ _Auto-generated on 2026-05-24_
   - Whole Outdoor Olympic-size Swimming Pool (ID: 94)
 
 #### Table Tennis (Training) (ID: 175)
-- _Max booking date: 2026-06-07T13:08:46+0800_
+- _Max booking date: 2026-06-15T09:14:36+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 1** (ID: 12)
   - Table-tennis table 1 (ID: 115)
   - Table-tennis table 10 (ID: 124)
@@ -2008,7 +2008,7 @@ _Auto-generated on 2026-05-24_
   - Table-tennis table 9 (ID: 123)
 
 #### Taekwondo (Training) (ID: 176)
-- _Max booking date: 2026-06-07T13:08:46+0800_
+- _Max booking date: 2026-06-15T09:14:36+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 2** (ID: 13)
   - Section 2 (ID: 109)
   - Section 3 (ID: 110)
@@ -2026,7 +2026,7 @@ _Auto-generated on 2026-05-24_
   - Aerobics studio (ID: 154)
 
 #### Tchoukball (Training) (ID: 177)
-- _Max booking date: 2026-06-07T13:08:46+0800_
+- _Max booking date: 2026-06-15T09:14:37+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 5** (ID: 15)
   - Whole Multi-purpose Sports Hall 5 (ID: 133)
 - **Kent Ridge - Outdoor Basketball Courts** (ID: 2)
@@ -2043,7 +2043,7 @@ _Auto-generated on 2026-05-24_
   - Whole Sports Hall 1 (ID: 151)
 
 #### Tennis (Training) (ID: 178)
-- _Max booking date: 2026-06-07T13:08:47+0800_
+- _Max booking date: 2026-06-15T09:14:37+0800_
 - **Kent Ridge - Outdoor Tennis Courts** (ID: 6)
   - Tennis Court 1 (ID: 49)
   - Tennis Court 10 (ID: 58)
@@ -2060,7 +2060,7 @@ _Auto-generated on 2026-05-24_
   - Tennis Court 9 (ID: 57)
 
 #### Touch Football (Training) (ID: 179)
-- _Max booking date: 2026-06-07T13:08:47+0800_
+- _Max booking date: 2026-06-15T09:14:38+0800_
 - **Kent Ridge - Multi-purpose Fields** (ID: 8)
   - Multipurpose Field 2 (ID: 66)
   - Multipurpose Field 3 (ID: 67)
@@ -2068,13 +2068,13 @@ _Auto-generated on 2026-05-24_
   - Stadium Field 1 (ID: 62)
 
 #### Track and Field (Training) (ID: 180)
-- _Max booking date: 2026-06-07T13:08:48+0800_
+- _Max booking date: 2026-06-15T09:14:38+0800_
 - **Kent Ridge - Stadium** (ID: 7)
   - Running Track (ID: 63)
   - Whole Stadium (ID: 65)
 
 #### Ultimate Frisbee (Training) (ID: 181)
-- _Max booking date: 2026-06-07T13:08:48+0800_
+- _Max booking date: 2026-06-15T09:14:38+0800_
 - **Kent Ridge - Multi-purpose Fields** (ID: 8)
   - Multipurpose Field 2 (ID: 66)
   - Multipurpose Field 3 (ID: 67)
@@ -2083,7 +2083,7 @@ _Auto-generated on 2026-05-24_
   - Stadium Field 1 (ID: 62)
 
 #### Volleyball (Training) (ID: 182)
-- _Max booking date: 2026-06-07T13:08:49+0800_
+- _Max booking date: 2026-06-15T09:14:39+0800_
 - **Kent Ridge - Outdoor Archery/Volleyball Courts** (ID: 1)
   - Volleyball Court 26 (ID: 31)
   - Volleyball Court 27 (ID: 32)
@@ -2094,7 +2094,7 @@ _Auto-generated on 2026-05-24_
   - Whole Sports Hall 2 (ID: 152)
 
 #### Water Polo (Training) (ID: 183)
-- _Max booking date: 2026-06-07T13:08:49+0800_
+- _Max booking date: 2026-06-15T09:14:39+0800_
 - **Kent Ridge - Indoor Olympic-size Swimming Pool** (ID: 9)
   - Swimming Lane 0 (ID: 78)
   - Swimming Lane 1 (ID: 69)
@@ -2121,12 +2121,12 @@ _Auto-generated on 2026-05-24_
   - Whole Outdoor Olympic-size Swimming Pool (ID: 94)
 
 #### Weiqi (Training) (ID: 184)
-- _Max booking date: 2026-06-07T13:08:50+0800_
+- _Max booking date: 2026-06-15T09:14:40+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 4** (ID: 14)
   - Whole Multi-purpose Sports Hall 4 (ID: 126)
 
 #### Wushu (Training) (ID: 185)
-- _Max booking date: 2026-06-07T13:08:50+0800_
+- _Max booking date: 2026-06-15T09:14:40+0800_
 - **Kent Ridge - Multi-purpose Sports Hall 2** (ID: 13)
   - Section 2 (ID: 109)
   - Section 3 (ID: 110)
