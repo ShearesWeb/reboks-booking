@@ -120,6 +120,9 @@ export function swapParamsDate(
   isoTo: string,
 ): string {
   const parts = params.split("|");
+  if (parts.length < 5) {
+    throw new Error(`swapParamsDate: malformed params (expected >=5 fields): "${params}"`);
+  }
   parts[3] = isoFrom;
   parts[4] = isoTo;
   return parts.join("|");

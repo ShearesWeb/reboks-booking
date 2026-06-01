@@ -5,8 +5,6 @@ import {
   buildAddToCartUrl,
   parseSearchResults,
   formatDate,
-} from "./booking.js";
-import {
   normalizeHour,
   isCaptchaPage,
   swapParamsDate,
@@ -134,6 +132,20 @@ describe("swapParamsDate", () => {
       "2026-08-01",
     );
     assert.equal(out, "732|284|9|2026-08-01|2026-08-01||5|73||");
+  });
+  it("replaces asymmetric from/to dates independently", () => {
+    const out = swapParamsDate(
+      "732|284|9|2026-07-25|2026-07-26||5|73||",
+      "2026-08-01",
+      "2026-08-02",
+    );
+    assert.equal(out, "732|284|9|2026-08-01|2026-08-02||5|73||");
+  });
+  it("throws on a malformed params token", () => {
+    assert.throws(
+      () => swapParamsDate("bad", "2026-08-01", "2026-08-01"),
+      /malformed params/,
+    );
   });
 });
 
