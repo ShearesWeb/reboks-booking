@@ -2,17 +2,15 @@ import "dotenv/config";
 import { loadConfig } from "./src/config/loader.js";
 import { authenticate } from "./src/auth/saml.js";
 import { ReboksClient } from "./src/api/client.js";
-import { resolveFilters, type ResolvedBooking } from "./src/api/filters.js";
 import {
-  search,
   addToCart,
+  buildResult,
+  swapParamsDate,
   checkout,
   getCart,
   clearCart,
   formatDate,
   initExclusiveSession,
-  type SearchParams,
-  type SlotInfo,
   type CartItem,
 } from "./src/api/booking.js";
 import {
@@ -20,7 +18,10 @@ import {
   buildFireTimestamp,
   waitUntil,
   startKeepalive,
+  toIsoDate,
+  enumerateDateWindow,
 } from "./src/scheduler/timer.js";
+import { loadCache, bookingKey, type CachedBooking } from "./src/cache/schema.js";
 import { createTelegram, type Telegram } from "./src/notify/telegram.js";
 import { createSupabaseWriter, aggregateContiguous } from "./src/db/supabase.js";
 import type { Config } from "./src/config/schema.js";
@@ -28,17 +29,6 @@ import type { Config } from "./src/config/schema.js";
 function log(msg: string): void {
   const ts = new Date().toISOString();
   console.log(`[${ts}] ${msg}`);
-}
-
-function normalizeHour(timeStr: string): string {
-  const m = timeStr.match(/(\d{1,2}):(\d{2})\s*(am|pm)?/i);
-  if (!m) return timeStr;
-  let hour = parseInt(m[1], 10);
-  const min = m[2];
-  const ampm = m[3]?.toLowerCase();
-  if (ampm === "pm" && hour !== 12) hour += 12;
-  if (ampm === "am" && hour === 12) hour = 0;
-  return `${hour}:${min}`;
 }
 
 function formatTime(t: string): string {
@@ -52,65 +42,37 @@ function formatTime(t: string): string {
 const MAX_RETRIES = 3;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function searchAndBook(
+async function bookFromCache(
   client: ReboksClient,
-  rb: ResolvedBooking,
-  groupOneId: string,
-  groupTwoId: string,
-  dateStr: string,
-): Promise<{ name: string; slotsFound: number; addedOk: boolean }> {
-  const name = rb.originalName;
+  cb: CachedBooking,
+  hours: string[],
+  isoDate: string,
+): Promise<{ name: string; requested: number; addedOk: boolean; missing: string[] }> {
+  const name = cb.key;
+  const { result, missing } = buildResult(cb.hourRows, hours);
+  if (!result) {
+    return { name, requested: 0, addedOk: false, missing };
+  }
+  const params = swapParamsDate(cb.params, isoDate, isoDate);
 
   for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
     try {
-      const { slots, params } = await search(client, {
-        csrf: client.csrf,
-        groupOneId,
-        groupTwoId,
-        activityId: rb.activityId,
-        venueId: rb.venueId,
-        subVenueId: rb.subVenueId,
-        dateFrom: dateStr,
-        dateTo: dateStr,
-      });
-
-      const desiredHours = new Set(rb.hours);
-      const matched = slots.filter((s) =>
-        desiredHours.has(normalizeHour(s.timeFrom))
-      );
-
-      log(`  ${name}: ${slots.length} total, ${matched.length} matching [${rb.hours.join(", ")}]`);
-
-      if (matched.length === 0) {
-        return { name, slotsFound: 0, addedOk: false };
-      }
-
-      const rowNums = matched.map((s) => s.rowNum).join("|");
-      const ok = await addToCart(client, {
-        csrf: client.csrf,
-        result: rowNums,
-        params,
-      });
-
+      const ok = await addToCart(client, { csrf: client.csrf, result, params });
       if (!ok && attempt < MAX_RETRIES) {
-        log(`  ${name}: add-to-cart failed, retrying (${attempt}/${MAX_RETRIES})...`);
         await sleep(1000 * 2 ** (attempt - 1));
         continue;
       }
-
-      return { name, slotsFound: matched.length, addedOk: ok };
+      return { name, requested: result.split("|").length, addedOk: ok, missing };
     } catch (err) {
       if (attempt < MAX_RETRIES) {
-        log(`  ${name}: error on attempt ${attempt}/${MAX_RETRIES}, retrying...`);
         await sleep(1000 * 2 ** (attempt - 1));
         continue;
       }
       log(`  ${name}: failed after ${MAX_RETRIES} attempts: ${err}`);
-      return { name, slotsFound: 0, addedOk: false };
+      return { name, requested: 0, addedOk: false, missing };
     }
   }
-
-  return { name, slotsFound: 0, addedOk: false };
+  return { name, requested: 0, addedOk: false, missing };
 }
 
 function buildReport(
@@ -193,23 +155,31 @@ export async function runBot(options: {
   await initExclusiveSession(client);
 
   const allBookings = config.waves.flatMap((w) => w.bookings);
-  log(`Resolving filters for ${allBookings.length} bookings...`);
-  const resolved = await resolveFilters(client, config.settings, allBookings);
-  log(`Filters resolved. Max date: ${resolved.maxDate}`);
+  log(`Loading booking cache...`);
+  const cache = loadCache();
+  log(`Cache: ${cache.bookings.length} bookings, harvested ${cache.harvestedAt}`);
+
+  // Map config bookings -> cached recipes by key.
+  const byKey = new Map(cache.bookings.map((c) => [c.key, c]));
+  const plan = allBookings.map((b) => ({
+    booking: b,
+    cached: byKey.get(bookingKey(b)),
+  }));
+  const missingCache = plan.filter((p) => !p.cached).map((p) => bookingKey(p.booking));
+  if (missingCache.length) {
+    log(`WARN: ${missingCache.length} bookings missing from cache (run \`npm run harvest\`): ${missingCache.join("; ")}`);
+  }
 
   const targetDate = calcTargetDate(config.settings.booking_window_days);
   const dateStr = formatDate(targetDate);
-  log(`Target date: ${dateStr}`);
+  const windowDates = enumerateDateWindow(targetDate, config.settings.booking_range_days);
+  log(`Target: ${dateStr} | window: ${windowDates.map(toIsoDate).join(", ")}`);
   log("Pre-warm complete.");
 
   // --- WAIT FOR FIRE TIME ---
   let keepaliveTimer: NodeJS.Timeout | undefined;
   if (!options.now) {
-    keepaliveTimer = startKeepalive(
-      client,
-      config.settings.keepalive_interval_seconds,
-      log
-    );
+    keepaliveTimer = startKeepalive(client, config.settings.keepalive_interval_seconds, log);
     const fireTime = process.env.FIRE_TIME ?? config.settings.fire_time;
     const fireAt = buildFireTimestamp(fireTime);
     await waitUntil(fireAt, log);
@@ -219,32 +189,25 @@ export async function runBot(options: {
   const cleared = await clearCart(client);
   if (cleared > 0) log(`Cleared ${cleared} stale items from cart.`);
 
-  // --- FIRE: search + book per wave ---
+  // --- FIRE: add-to-cart per (booking, date), no search ---
   log("=== FIRING ===");
-  if (tg) await tg.send(`🔥 <b>FIRING</b>\n📅 ${dateStr}\nSearching & booking ${allBookings.length} venues across ${config.waves.length} waves...`);
+  if (tg) await tg.send(`🔥 <b>FIRING</b>\n📅 ${dateStr}\n${plan.length} bookings × ${windowDates.length} day window`);
 
-  let bookingIdx = 0;
-  for (const wave of config.waves) {
-    log(`--- ${wave.name} ---`);
-
-    const waveBookings = wave.bookings.map(() => resolved.bookings[bookingIdx++]);
-
+  for (const isoDate of windowDates.map(toIsoDate)) {
     const results = await Promise.allSettled(
-      waveBookings.map((rb) =>
-        searchAndBook(client, rb, resolved.groupOneId, resolved.groupTwoId, dateStr)
-      )
+      plan
+        .filter((p) => p.cached)
+        .map((p) => bookFromCache(client, p.cached!, p.booking.hours, isoDate)),
     );
-
+    let added = 0;
     for (const r of results) {
-      if (r.status === "rejected") {
-        log(`  ERROR: ${r.reason}`);
-      } else if (r.value.slotsFound === 0) {
-        log(`  SKIP: ${r.value.name} — no matching slots`);
-      } else {
-        log(`  ${r.value.addedOk ? "ADDED" : "FAILED"}: ${r.value.name} (${r.value.slotsFound} slots)`);
+      if (r.status === "rejected") log(`  ERROR: ${r.reason}`);
+      else {
+        if (r.value.missing.length) log(`  ${r.value.name}: missing hours in cache: ${r.value.missing.join(", ")}`);
+        if (r.value.addedOk && r.value.requested > 0) added++;
       }
     }
-
+    log(`  ${isoDate}: ${added} bookings added`);
     if (options.dryRun) continue;
   }
 
