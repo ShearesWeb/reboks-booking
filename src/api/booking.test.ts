@@ -6,6 +6,13 @@ import {
   parseSearchResults,
   formatDate,
 } from "./booking.js";
+import {
+  normalizeHour,
+  isCaptchaPage,
+  swapParamsDate,
+  buildResult,
+  extractHourRows,
+} from "./booking.js";
 
 describe("formatDate", () => {
   it("formats date as 'Day, DD Mon YYYY'", () => {
@@ -92,5 +99,68 @@ describe("buildAddToCartUrl", () => {
     assert.ok(url.includes("add_cart=Add+to+shopping+cart"));
     assert.ok(url.includes("result=1%7C2"));
     assert.ok(url.includes("params=732%7C284%7C9"));
+  });
+});
+
+describe("normalizeHour", () => {
+  it("normalizes 12-hour am/pm to 24-hour H:MM", () => {
+    assert.equal(normalizeHour("9:00 am"), "9:00");
+    assert.equal(normalizeHour("10:00 PM"), "22:00");
+    assert.equal(normalizeHour("12:00 am"), "0:00");
+    assert.equal(normalizeHour("12:00 pm"), "12:00");
+  });
+  it("passes through 24-hour values unchanged in H:MM form", () => {
+    assert.equal(normalizeHour("18:00"), "18:00");
+    assert.equal(normalizeHour("21:00"), "21:00");
+  });
+});
+
+describe("isCaptchaPage", () => {
+  it("detects the securimage captcha challenge page", () => {
+    assert.equal(isCaptchaPage("<h1>Solving Captcha</h1>"), true);
+    assert.equal(isCaptchaPage('<img src="x/captcha_setup?t=1">'), true);
+    assert.equal(isCaptchaPage('<input name="captcha_response">'), true);
+  });
+  it("returns false for a normal results page", () => {
+    assert.equal(isCaptchaPage('<table id="table_exclusive"></table>'), false);
+  });
+});
+
+describe("swapParamsDate", () => {
+  it("replaces the from/to date fields (positions 3 and 4)", () => {
+    const out = swapParamsDate(
+      "732|284|9|2026-07-25|2026-07-25||5|73||",
+      "2026-08-01",
+      "2026-08-01",
+    );
+    assert.equal(out, "732|284|9|2026-08-01|2026-08-01||5|73||");
+  });
+});
+
+describe("buildResult", () => {
+  const hourRows = { "9:00": 1, "10:00": 2, "16:00": 8 };
+  it("maps desired hours to row indices joined by |", () => {
+    const { result, missing } = buildResult(hourRows, ["9:00", "10:00"]);
+    assert.equal(result, "1|2");
+    assert.deepEqual(missing, []);
+  });
+  it("normalizes the requested hours before lookup", () => {
+    const { result } = buildResult(hourRows, ["09:00"]);
+    assert.equal(result, "1");
+  });
+  it("reports hours missing from the mapping", () => {
+    const { result, missing } = buildResult(hourRows, ["9:00", "23:00"]);
+    assert.equal(result, "1");
+    assert.deepEqual(missing, ["23:00"]);
+  });
+});
+
+describe("extractHourRows", () => {
+  it("maps normalized start hour to its row number", () => {
+    const slots = [
+      { rowNum: "1", venue: "v", subVenue: "s", date: "2026-07-25", timeFrom: "9:00 am", timeTo: "10:00 am" },
+      { rowNum: "2", venue: "v", subVenue: "s", date: "2026-07-25", timeFrom: "10:00 am", timeTo: "11:00 am" },
+    ];
+    assert.deepEqual(extractHourRows(slots), { "9:00": 1, "10:00": 2 });
   });
 });

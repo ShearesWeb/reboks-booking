@@ -29,6 +29,17 @@ export interface SlotInfo {
   timeTo: string;
 }
 
+export function normalizeHour(timeStr: string): string {
+  const m = timeStr.match(/(\d{1,2}):(\d{2})\s*(am|pm)?/i);
+  if (!m) return timeStr;
+  let hour = parseInt(m[1], 10);
+  const min = m[2];
+  const ampm = m[3]?.toLowerCase();
+  if (ampm === "pm" && hour !== 12) hour += 12;
+  if (ampm === "am" && hour === 12) hour = 0;
+  return `${hour}:${min}`;
+}
+
 export function formatDate(date: Date): string {
   const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   const months = [
@@ -97,6 +108,45 @@ export function parseSearchResults(html: string): {
   const params = paramsMatch?.[1] ?? "";
 
   return { slots, params };
+}
+
+export function isCaptchaPage(html: string): boolean {
+  return /Solving Captcha|captcha_setup|captcha_response/i.test(html);
+}
+
+export function swapParamsDate(
+  params: string,
+  isoFrom: string,
+  isoTo: string,
+): string {
+  const parts = params.split("|");
+  parts[3] = isoFrom;
+  parts[4] = isoTo;
+  return parts.join("|");
+}
+
+export function buildResult(
+  hourRows: Record<string, number>,
+  hours: string[],
+): { result: string; missing: string[] } {
+  const rows: number[] = [];
+  const missing: string[] = [];
+  for (const h of hours) {
+    const key = normalizeHour(h);
+    const row = hourRows[key];
+    if (row === undefined) missing.push(h);
+    else rows.push(row);
+  }
+  return { result: rows.join("|"), missing };
+}
+
+export function extractHourRows(slots: SlotInfo[]): Record<string, number> {
+  const map: Record<string, number> = {};
+  for (const s of slots) {
+    const key = normalizeHour(s.timeFrom);
+    if (!(key in map)) map[key] = parseInt(s.rowNum, 10);
+  }
+  return map;
 }
 
 export async function initExclusiveSession(
