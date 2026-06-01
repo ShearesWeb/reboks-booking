@@ -215,18 +215,37 @@ export async function getCart(
   return parseCart(html);
 }
 
+export interface CartDeletion {
+  itemId: string;
+  bookingId: string;
+}
+
+export function parseCartDeletions(html: string): CartDeletion[] {
+  const dels: CartDeletion[] = [];
+  const re =
+    /class="deleteFacility"\s+data-id="(\d+)"\s+data-booking-id="(\d+)"/g;
+  let m;
+  while ((m = re.exec(html)) !== null) {
+    dels.push({ itemId: m[1], bookingId: m[2] });
+  }
+  return dels;
+}
+
 export async function clearCart(client: ReboksClient): Promise<number> {
-  const html = await client.getHtml("/cart");
-  const pattern = /class="deleteFacility" data-id="(\d+)" data-booking-id="(\d+)"/g;
-  let match;
   let deleted = 0;
-  while ((match = pattern.exec(html)) !== null) {
-    const shoppingCartItemId = match[1];
-    const bookingId = match[2];
-    await client.post("/cart/ajax/deleteFacility", {
-      booking_id: bookingId,
-      shopping_cart_item_id: shoppingCartItemId,
+  // CodeIgniter regenerates CSRF after each POST, so re-fetch /cart
+  // (which refreshes client.csrf) before every delete.
+  for (let guard = 0; guard < 50; guard++) {
+    const html = await client.getHtml("/cart");
+    const dels = parseCartDeletions(html);
+    if (dels.length === 0) break;
+    const d = dels[0];
+    const res = await client.post("/cart/ajax/deleteFacility", {
+      csrf_test_name: client.csrf,
+      booking_id: d.bookingId,
+      shopping_cart_item_id: d.itemId,
     });
+    if (!res.ok) break;
     deleted++;
   }
   return deleted;

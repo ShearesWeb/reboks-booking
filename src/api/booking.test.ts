@@ -10,6 +10,7 @@ import {
   swapParamsDate,
   buildResult,
   extractHourRows,
+  parseCartDeletions,
 } from "./booking.js";
 
 describe("formatDate", () => {
@@ -174,5 +175,22 @@ describe("extractHourRows", () => {
       { rowNum: "2", venue: "v", subVenue: "s", date: "2026-07-25", timeFrom: "10:00 am", timeTo: "11:00 am" },
     ];
     assert.deepEqual(extractHourRows(slots), { "9:00": 1, "10:00": 2 });
+  });
+});
+
+describe("parseCartDeletions", () => {
+  it("extracts shopping-cart item id and booking id per row", () => {
+    const html = `
+      <a class="deleteFacility" data-id="2538244" data-booking-id="1659202" data-options='{"subvenueName":"Swimming Lane 5","bookingAt":"2026-07-26","timeFrom":"09:00:00","timeTo":"10:00:00"}'></a>
+      <a class="deleteFacility" data-id="2538245" data-booking-id="1659203" data-options='{"subvenueName":"Swimming Lane 5","bookingAt":"2026-07-26","timeFrom":"10:00:00","timeTo":"11:00:00"}'></a>
+    `;
+    const dels = parseCartDeletions(html);
+    assert.equal(dels.length, 2);
+    assert.equal(dels[0].itemId, "2538244");
+    assert.equal(dels[0].bookingId, "1659202");
+    assert.equal(dels[1].itemId, "2538245");
+  });
+  it("returns empty array when cart is empty", () => {
+    assert.deepEqual(parseCartDeletions("<div>empty</div>"), []);
   });
 });
