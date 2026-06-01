@@ -1,6 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { calcTargetDate, parseFireTime, msUntil } from "./timer.js";
+import { toIsoDate, enumerateDateWindow } from "./timer.js";
 
 describe("calcTargetDate", () => {
   it("adds booking_window_days to today", () => {
@@ -33,5 +34,29 @@ describe("msUntil", () => {
     const now = new Date("2026-05-24T09:01:00");
     const target = new Date("2026-05-24T09:00:00");
     assert.equal(msUntil(target, now), 0);
+  });
+});
+
+describe("toIsoDate", () => {
+  it("formats a date as YYYY-MM-DD in local time", () => {
+    const d = new Date(2026, 6, 5); // 5 Jul 2026, local
+    assert.equal(toIsoDate(d), "2026-07-05");
+  });
+});
+
+describe("enumerateDateWindow", () => {
+  it("returns rangeDays dates ending at the target (inclusive)", () => {
+    const target = new Date(2026, 6, 10); // 10 Jul 2026
+    const dates = enumerateDateWindow(target, 7);
+    assert.equal(dates.length, 7);
+    assert.equal(toIsoDate(dates[0]), "2026-07-04");
+    assert.equal(toIsoDate(dates[6]), "2026-07-10");
+  });
+
+  it("returns just the target when rangeDays is 1", () => {
+    const target = new Date(2026, 6, 10);
+    const dates = enumerateDateWindow(target, 1);
+    assert.equal(dates.length, 1);
+    assert.equal(toIsoDate(dates[0]), "2026-07-10");
   });
 });

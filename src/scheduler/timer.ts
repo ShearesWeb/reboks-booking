@@ -71,3 +71,20 @@ export function startKeepalive(
     }
   }, intervalSeconds * 1000);
 }
+
+export function toIsoDate(date: Date): string {
+  const yyyy = date.getFullYear();
+  const mm = String(date.getMonth() + 1).padStart(2, "0");
+  const dd = String(date.getDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+export function enumerateDateWindow(target: Date, rangeDays: number): Date[] {
+  const dates: Date[] = [];
+  for (let i = rangeDays - 1; i >= 0; i--) {
+    const d = new Date(target);
+    d.setDate(d.getDate() - i);
+    dates.push(d);
+  }
+  return dates;
+}
