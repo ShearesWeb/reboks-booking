@@ -4,6 +4,10 @@ import { authenticate } from "./src/auth/saml.js";
 import { ReboksClient } from "./src/api/client.js";
 import {
   addToCart,
+  searchWithCaptcha,
+  extractHourRows,
+  buildResult,
+  normalizeHour,
   checkout,
   getCart,
   clearCart,
@@ -11,6 +15,7 @@ import {
   initExclusiveSession,
   type CartItem,
 } from "./src/api/booking.js";
+import { resolveGroups } from "./src/api/filters.js";
 import {
   calcTargetDate,
   buildFireTimestamp,
@@ -22,9 +27,7 @@ import {
 import {
   loadVenues,
   bookingKey,
-  buildResultFromStart,
   buildParams,
-  VENUE_DEFAULT_SLOT_START,
   type VenueRecord,
 } from "./src/config/venues.js";
 import { createTelegram, type Telegram } from "./src/notify/telegram.js";
@@ -49,25 +52,49 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function bookVenue(
   client: ReboksClient,
+  groups: { groupOneId: string; groupTwoId: string },
   rec: VenueRecord,
   hours: string[],
-  isoDate: string,
+  date: Date,
+  tg: Telegram | null,
   dryRun: boolean,
 ): Promise<{ name: string; requested: number; addedOk: boolean; missing: string[] }> {
   const name = rec.key;
-  // Book ONLY the configured hours. Rows are derived from the venue's canonical
-  // grid (slotStart, 1-hour slots) — no search, no cache. Any configured hour
-  // with no row (earlier than slotStart / off-grid) is reported as missing.
-  const slotStart = rec.slotStart ?? VENUE_DEFAULT_SLOT_START;
-  const { result, missing } = buildResultFromStart(hours, slotStart);
+  const isoDate = toIsoDate(date);
+  const wanted = new Set(hours.map(normalizeHour));
+  // Search the REAL date and read each slot's ACTUAL time. Book ONLY rows whose
+  // time is in the configured window — never a positional guess. A slot outside
+  // the window (e.g. a 7am after-hours row) is simply never selected.
+  const { slots, params: serverParams } = await searchWithCaptcha(
+    client,
+    {
+      csrf: client.csrf,
+      groupOneId: groups.groupOneId,
+      groupTwoId: groups.groupTwoId,
+      activityId: rec.activityId,
+      venueId: rec.venueId,
+      subVenueId: rec.subVenueId,
+      dateFrom: formatDate(date),
+      dateTo: formatDate(date),
+    },
+    tg,
+    log,
+  );
+
+  // Guard: only keep slots whose real start time is in the window, then map to
+  // rows. extractHourRows + buildResult both key on the slot's real timeFrom.
+  const inWindow = slots.filter((s) => wanted.has(normalizeHour(s.timeFrom)));
+  const hourRows = extractHourRows(inWindow);
+  const { result, missing } = buildResult(hourRows, hours);
   const rows = result ? result.split("|") : [];
   if (rows.length === 0) {
-    log(`  ${name} ${isoDate}: no valid rows for hours [${hours.join(",")}] (slotStart ${slotStart}) — skipping`);
+    log(`  ${name} ${isoDate}: no available slots in window [${hours.join(",")}] (${slots.length} total slots) — skipping`);
     return { name, requested: 0, addedOk: false, missing };
   }
-  const params = buildParams(rec, isoDate, isoDate);
+  const params = serverParams || buildParams(rec, isoDate, isoDate);
   if (dryRun) {
-    log(`  [dry-run] would add ${name} ${isoDate}: result=${result} params=${params}`);
+    const times = inWindow.map((s) => s.timeFrom).join(",");
+    log(`  [dry-run] would add ${name} ${isoDate}: rows=${result} times=[${times}] params=${params}`);
     return { name, requested: rows.length, addedOk: false, missing };
   }
 
@@ -190,6 +217,10 @@ export async function runBot(options: {
   log("Initializing exclusive booking session...");
   await initExclusiveSession(client);
 
+  log("Resolving group filters...");
+  const groups = await resolveGroups(client, config.settings);
+  log(`Groups: one=${groups.groupOneId} two=${groups.groupTwoId}`);
+
   // Waves are flattened and fired concurrently per date: in the 9am race we want
   // every add-to-cart request to go out as fast as possible, not serialized by wave.
   const allBookings = config.waves.flatMap((w) => w.bookings);
@@ -227,21 +258,22 @@ export async function runBot(options: {
   const cleared = await clearCart(client);
   if (cleared > 0) log(`Cleared ${cleared} stale items from cart.`);
 
-  // --- FIRE: add-to-cart per (booking, date), no search ---
+  // --- FIRE: per (booking, date), search the real date then add only in-window rows ---
   log("=== FIRING ===");
   if (tg) await tg.send(`🔥 <b>FIRING</b>\n📅 ${dateStr}\n${plan.length} bookings × ${windowDates.length} day window`);
 
-  for (const isoDate of windowDates.map(toIsoDate)) {
+  for (const date of windowDates) {
+    const isoDate = toIsoDate(date);
     const results = await Promise.allSettled(
       plan
         .filter((p) => p.venue)
-        .map((p) => bookVenue(client, p.venue!, p.booking.hours, isoDate, options.dryRun ?? false)),
+        .map((p) => bookVenue(client, groups, p.venue!, p.booking.hours, date, tg, options.dryRun ?? false)),
     );
     let added = 0;
     for (const r of results) {
       if (r.status === "rejected") log(`  ERROR: ${r.reason}`);
       else {
-        if (r.value.missing.length) log(`  ${r.value.name}: missing hours in cache: ${r.value.missing.join(", ")}`);
+        if (r.value.missing.length) log(`  ${r.value.name}: hours not available on site: ${r.value.missing.join(", ")}`);
         if (r.value.addedOk && r.value.requested > 0) added++;
       }
     }

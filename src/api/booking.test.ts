@@ -194,3 +194,32 @@ describe("parseCartDeletions", () => {
     assert.deepEqual(parseCartDeletions("<div>empty</div>"), []);
   });
 });
+
+describe("in-window slot filtering (fire-time guard)", () => {
+  // Reproduces the USC after-hours bug: site offered 7am/8am rows for an
+  // "after hours" activity. Wanting 21:00 must select NOTHING from those rows —
+  // never positionally grab row 1/2.
+  const slots = [
+    { rowNum: "1", venue: "v", subVenue: "s", date: "d", timeFrom: "07:00 AM", timeTo: "08:00 AM" },
+    { rowNum: "2", venue: "v", subVenue: "s", date: "d", timeFrom: "08:00 AM", timeTo: "09:00 AM" },
+    { rowNum: "8", venue: "v", subVenue: "s", date: "d", timeFrom: "04:00 PM", timeTo: "05:00 PM" },
+    { rowNum: "9", venue: "v", subVenue: "s", date: "d", timeFrom: "05:00 PM", timeTo: "06:00 PM" },
+    { rowNum: "13", venue: "v", subVenue: "s", date: "d", timeFrom: "09:00 PM", timeTo: "10:00 PM" },
+    { rowNum: "14", venue: "v", subVenue: "s", date: "d", timeFrom: "10:00 PM", timeTo: "11:00 PM" },
+  ];
+  const inWindow = (hours: string[]) => {
+    const wanted = new Set(hours.map(normalizeHour));
+    const kept = slots.filter((s) => wanted.has(normalizeHour(s.timeFrom)));
+    return buildResult(extractHourRows(kept), hours);
+  };
+
+  it("books only real evening rows for [21:00,22:00], never 7/8am", () => {
+    assert.deepEqual(inWindow(["21:00", "22:00"]), { result: "13|14", missing: [] });
+  });
+  it("books only the real 4-6pm rows for swimming", () => {
+    assert.deepEqual(inWindow(["16:00", "17:00"]), { result: "8|9", missing: [] });
+  });
+  it("books nothing (not row 1/2) when the window has no matching slot", () => {
+    assert.deepEqual(inWindow(["19:00"]), { result: "", missing: ["19:00"] });
+  });
+});

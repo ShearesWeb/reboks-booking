@@ -1,4 +1,5 @@
 import type { ReboksClient } from "./client.js";
+import type { Telegram } from "../notify/telegram.js";
 
 const GROUP_BOOKING_PATH = "/facilities/group_booking";
 const GROUP_EXCLUSIVE_PATH = "/facilities/group_exclusive_booking";
@@ -166,6 +167,40 @@ export async function search(
   const html = await client.getHtml(searchPath);
   const { slots, params: serverParams } = parseSearchResults(html);
   return { html, slots, params: serverParams };
+}
+
+export function extractCaptchaImageUrl(html: string): string | null {
+  const m = html.match(/src="([^"]*captcha_setup[^"]*)"/);
+  return m ? m[1] : null;
+}
+
+const CAPTCHA_RETRIES = 4;
+
+// Search a date and, if the captcha page is returned, solve it via Telegram and
+// resubmit. Returns the parsed slots + the page's add-to-cart params token.
+export async function searchWithCaptcha(
+  client: ReboksClient,
+  params: SearchParams,
+  tg: Telegram | null,
+  log: (m: string) => void,
+): Promise<{ slots: SlotInfo[]; params: string }> {
+  const searchPath = buildSearchUrl(params);
+  let html = await client.getHtml(searchPath);
+  for (let attempt = 1; attempt <= CAPTCHA_RETRIES && isCaptchaPage(html); attempt++) {
+    if (!tg) throw new Error("Captcha encountered during fire but Telegram is not configured");
+    const imgUrl = extractCaptchaImageUrl(html);
+    if (!imgUrl) throw new Error("Captcha page without a captcha_setup image");
+    log(`Captcha encountered (attempt ${attempt}/${CAPTCHA_RETRIES}) — sending to Telegram`);
+    const imgRes = await client.getFullUrl(imgUrl);
+    const img = new Uint8Array(await imgRes.arrayBuffer());
+    await tg.sendPhoto(img, "REBOKS captcha — reply with the code");
+    const code = await tg.awaitReply(120000);
+    if (!code) throw new Error("No captcha code received from Telegram within timeout");
+    const sep = searchPath.includes("?") ? "&" : "?";
+    html = await client.getHtml(`${searchPath}${sep}captcha_response=${encodeURIComponent(code)}`);
+  }
+  if (isCaptchaPage(html)) throw new Error("Captcha still present after retries");
+  return parseSearchResults(html);
 }
 
 export async function addToCart(
