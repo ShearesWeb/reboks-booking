@@ -4,7 +4,6 @@ import { authenticate } from "./src/auth/saml.js";
 import { ReboksClient } from "./src/api/client.js";
 import {
   addToCart,
-  swapParamsDate,
   checkout,
   getCart,
   clearCart,
@@ -20,7 +19,14 @@ import {
   toIsoDate,
   enumerateDateWindow,
 } from "./src/scheduler/timer.js";
-import { loadCache, bookingKey, type CachedBooking } from "./src/cache/schema.js";
+import {
+  loadVenues,
+  bookingKey,
+  buildResultFromStart,
+  buildParams,
+  VENUE_DEFAULT_SLOT_START,
+  type VenueRecord,
+} from "./src/config/venues.js";
 import { createTelegram, type Telegram } from "./src/notify/telegram.js";
 import { createSupabaseWriter, aggregateContiguous } from "./src/db/supabase.js";
 import type { Config } from "./src/config/schema.js";
@@ -41,26 +47,28 @@ function formatTime(t: string): string {
 const MAX_RETRIES = 3;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function bookFromCache(
+async function bookVenue(
   client: ReboksClient,
-  cb: CachedBooking,
+  rec: VenueRecord,
+  hours: string[],
   isoDate: string,
   dryRun: boolean,
 ): Promise<{ name: string; requested: number; addedOk: boolean; missing: string[] }> {
-  const name = cb.key;
-  // Hours don't matter: book every row captured for this venue. Rows are
-  // positional per date; on the freshly-opened target date they map to that
-  // day's slots in time order.
-  const rows = Object.values(cb.hourRows).sort((a, b) => a - b);
+  const name = rec.key;
+  // Book ONLY the configured hours. Rows are derived from the venue's canonical
+  // grid (slotStart, 1-hour slots) — no search, no cache. Any configured hour
+  // with no row (earlier than slotStart / off-grid) is reported as missing.
+  const slotStart = rec.slotStart ?? VENUE_DEFAULT_SLOT_START;
+  const { result, missing } = buildResultFromStart(hours, slotStart);
+  const rows = result ? result.split("|") : [];
   if (rows.length === 0) {
-    log(`  ${name} ${isoDate}: no cached rows — skipping (re-harvest when slots are open)`);
-    return { name, requested: 0, addedOk: false, missing: [] };
+    log(`  ${name} ${isoDate}: no valid rows for hours [${hours.join(",")}] (slotStart ${slotStart}) — skipping`);
+    return { name, requested: 0, addedOk: false, missing };
   }
-  const result = rows.join("|");
-  const params = swapParamsDate(cb.params, isoDate, isoDate);
+  const params = buildParams(rec, isoDate, isoDate);
   if (dryRun) {
     log(`  [dry-run] would add ${name} ${isoDate}: result=${result} params=${params}`);
-    return { name, requested: rows.length, addedOk: false, missing: [] };
+    return { name, requested: rows.length, addedOk: false, missing };
   }
 
   for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
@@ -70,7 +78,7 @@ async function bookFromCache(
         await sleep(1000 * 2 ** (attempt - 1));
         continue;
       }
-      return { name, requested: rows.length, addedOk: ok, missing: [] };
+      return { name, requested: rows.length, addedOk: ok, missing };
     } catch (err) {
       if (attempt < MAX_RETRIES) {
         await sleep(1000 * 2 ** (attempt - 1));
@@ -185,19 +193,19 @@ export async function runBot(options: {
   // Waves are flattened and fired concurrently per date: in the 9am race we want
   // every add-to-cart request to go out as fast as possible, not serialized by wave.
   const allBookings = config.waves.flatMap((w) => w.bookings);
-  log(`Loading booking cache...`);
-  const cache = loadCache();
-  log(`Cache: ${cache.bookings.length} bookings, harvested ${cache.harvestedAt}`);
+  log(`Loading venue IDs...`);
+  const venues = loadVenues();
+  log(`Loaded ${venues.length} venue records`);
 
-  // Map config bookings -> cached recipes by key.
-  const byKey = new Map(cache.bookings.map((c) => [c.key, c]));
+  // Map config bookings -> venue ID records by key.
+  const byKey = new Map(venues.map((v) => [v.key, v]));
   const plan = allBookings.map((b) => ({
     booking: b,
-    cached: byKey.get(bookingKey(b)),
+    venue: byKey.get(bookingKey(b)),
   }));
-  const missingCache = plan.filter((p) => !p.cached).map((p) => bookingKey(p.booking));
-  if (missingCache.length) {
-    log(`WARN: ${missingCache.length} bookings missing from cache (run \`npm run harvest\`): ${missingCache.join("; ")}`);
+  const missingVenue = plan.filter((p) => !p.venue).map((p) => bookingKey(p.booking));
+  if (missingVenue.length) {
+    log(`WARN: ${missingVenue.length} bookings missing from venues.json: ${missingVenue.join("; ")}`);
   }
 
   const targetDate = calcTargetDate(config.settings.booking_window_days);
@@ -226,8 +234,8 @@ export async function runBot(options: {
   for (const isoDate of windowDates.map(toIsoDate)) {
     const results = await Promise.allSettled(
       plan
-        .filter((p) => p.cached)
-        .map((p) => bookFromCache(client, p.cached!, isoDate, options.dryRun ?? false)),
+        .filter((p) => p.venue)
+        .map((p) => bookVenue(client, p.venue!, p.booking.hours, isoDate, options.dryRun ?? false)),
     );
     let added = 0;
     for (const r of results) {
