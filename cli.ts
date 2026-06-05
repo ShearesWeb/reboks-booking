@@ -7,8 +7,7 @@ import { resolveFilters } from "./src/api/filters.js";
 import { initExclusiveSession, search, formatDate, type SearchParams } from "./src/api/booking.js";
 import { calcTargetDate } from "./src/scheduler/timer.js";
 import { loadConfig } from "./src/config/loader.js";
-import { harvest } from "./src/cache/harvest.js";
-import { createTelegram } from "./src/notify/telegram.js";
+import { syncVenues } from "./src/config/sync.js";
 
 const command = process.argv[2];
 const flags = process.argv.slice(3);
@@ -114,7 +113,7 @@ async function main(): Promise<void> {
       break;
     }
 
-    case "harvest": {
+    case "sync-venues": {
       const username = process.env.NUS_USERNAME;
       const password = process.env.NUS_PASSWORD;
       if (!username || !password) {
@@ -133,9 +132,9 @@ async function main(): Promise<void> {
       });
       await initExclusiveSession(client);
       const allBookings = config.waves.flatMap((w) => w.bookings);
-      const tg = createTelegram();
-      if (!tg) log("WARN: Telegram not configured — captcha solving will fail if prompted");
-      await harvest(client, config.settings, allBookings, tg, log);
+      log(`Resolving IDs for ${allBookings.length} bookings...`);
+      const { path, count } = await syncVenues(client, config.settings, allBookings, log);
+      log(`Synced ${count} venue records to ${path}`);
       break;
     }
 
@@ -146,7 +145,7 @@ async function main(): Promise<void> {
   npm run book -- --now --dry-run  Dry run (search only, no checkout)
   npm run sync                     Sync venue catalog to docs/catalog.md
   npm run verify                   Verify auth + filter resolution
-  npm run harvest                  Harvest add-to-cart recipes into booking-cache.json`);
+  npm run sync-venues              Resolve booking IDs into src/config/venues.json`);
       process.exit(command ? 1 : 0);
   }
 }

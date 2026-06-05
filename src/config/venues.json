@@ -1,255 +1,141 @@
 {
-  "harvestedAt": "2026-06-01T03:23:27.216Z",
-  "bookings": [
+  "venues": [
     {
       "key": "Stadium Field No 1 (Halls/RCs) @ Kent Ridge - Stadium / Stadium Field 1",
       "activityId": "260",
       "venueId": "7",
-      "subVenueId": "62",
-      "params": "732|260|7|2026-08-02|2026-08-02||5|62||",
-      "hourRows": {
-        "12:00": 1,
-        "13:00": 2,
-        "14:00": 3,
-        "15:00": 4
-      }
+      "subVenueId": "62"
     },
     {
       "key": "Field No 1 (Halls/RCs) - After Hours (Start 9.30pm @ Kent Ridge - Stadium / Stadium Field 1",
       "activityId": "249",
       "venueId": "7",
       "subVenueId": "62",
-      "params": "732|249|7|2026-08-02|2026-08-02||5|62||",
-      "hourRows": {
-        "7:00": 1,
-        "8:00": 2
-      }
+      "slotStart": "21:00"
     },
     {
       "key": "Other Sports Activity @ University Sports Centre - Sports Hall / USC - Basketball Court 1",
       "activityId": "246",
       "venueId": "40",
-      "subVenueId": "164",
-      "params": "732|246|40|2026-08-02|2026-08-02||5|164||",
-      "hourRows": {}
+      "subVenueId": "164"
     },
     {
       "key": "Other Sports Activity @ University Sports Centre - Sports Hall / USC - Basketball Court 2",
       "activityId": "246",
       "venueId": "40",
-      "subVenueId": "165",
-      "params": "732|246|40|2026-08-02|2026-08-02||5|165||",
-      "hourRows": {}
+      "subVenueId": "165"
     },
     {
       "key": "Other Sports Activity @ University Sports Centre - Sports Hall / USC - Floorball Court",
       "activityId": "246",
       "venueId": "40",
-      "subVenueId": "160",
-      "params": "732|246|40|2026-08-02|2026-08-02||5|160||",
-      "hourRows": {}
+      "subVenueId": "160"
     },
     {
       "key": "Other Sports Activity @ University Sports Centre - Sports Hall / USC - Handball Court",
       "activityId": "246",
       "venueId": "40",
-      "subVenueId": "162",
-      "params": "732|246|40|2026-08-02|2026-08-02||5|162||",
-      "hourRows": {}
+      "subVenueId": "162"
     },
     {
       "key": "Other Sports Activity @ University Sports Centre - Sports Hall / USC - Netball Court 1",
       "activityId": "246",
       "venueId": "40",
-      "subVenueId": "166",
-      "params": "732|246|40|2026-08-02|2026-08-02||5|166||",
-      "hourRows": {}
+      "subVenueId": "166"
     },
     {
       "key": "Other Sports Activity @ University Sports Centre - Sports Hall / USC - Netball Court 2",
       "activityId": "246",
       "venueId": "40",
-      "subVenueId": "167",
-      "params": "732|246|40|2026-08-02|2026-08-02||5|167||",
-      "hourRows": {}
+      "subVenueId": "167"
     },
     {
       "key": "Other Sports Activity @ University Sports Centre - Sports Hall / USC - Mezzanine Floor",
       "activityId": "246",
       "venueId": "40",
-      "subVenueId": "161",
-      "params": "732|246|40|2026-08-02|2026-08-02||5|161||",
-      "hourRows": {}
+      "subVenueId": "161"
     },
     {
       "key": "USC Hall (Halls/RCs) - After Hours (Start 9.30pm) @ University Sports Centre - Sports Hall / Whole USC Sport Halls",
       "activityId": "296",
       "venueId": "40",
       "subVenueId": "163",
-      "params": "732|296|40|2026-08-02|2026-08-02||5|163||",
-      "hourRows": {
-        "7:00": 1,
-        "8:00": 2
-      }
+      "slotStart": "21:00"
     },
     {
       "key": "MPSH6 Floorball (Halls/RCs) @ Kent Ridge - Multi-purpose Sports Hall 6 / Whole Multi-purpose Sports Hall 6",
       "activityId": "268",
       "venueId": "16",
-      "subVenueId": "140",
-      "params": "732|268|16|2026-08-02|2026-08-02||5|140||",
-      "hourRows": {
-        "9:00": 1,
-        "10:00": 2,
-        "11:00": 3,
-        "12:00": 4,
-        "13:00": 5,
-        "14:00": 6,
-        "15:00": 7
-      }
+      "subVenueId": "140"
     },
     {
       "key": "Floorball (Halls/RCs) - After Hours (Start 9.30pm) @ Kent Ridge - Multi-purpose Sports Hall 6 / Whole Multi-purpose Sports Hall 6",
       "activityId": "253",
       "venueId": "16",
       "subVenueId": "140",
-      "params": "732|253|16|2026-08-02|2026-08-02||5|140||",
-      "hourRows": {}
+      "slotStart": "21:00"
     },
     {
       "key": "MPSH6 Dodgeball (Halls/RCs) - Aft Hrs @ Kent Ridge - Multi-purpose Sports Hall 6 / Whole Multi-purpose Sports Hall 6",
       "activityId": "272",
       "venueId": "16",
       "subVenueId": "140",
-      "params": "732|272|16|2026-08-02|2026-08-02||5|140||",
-      "hourRows": {}
+      "slotStart": "21:00"
     },
     {
       "key": "MPSH6 Tchoukball (Halls/RCs) - Aft Hrs @ Kent Ridge - Multi-purpose Sports Hall 6 / Whole Multi-purpose Sports Hall 6",
       "activityId": "271",
       "venueId": "16",
       "subVenueId": "140",
-      "params": "732|271|16|2026-08-02|2026-08-02||5|140||",
-      "hourRows": {}
+      "slotStart": "21:00"
     },
     {
       "key": "Multipurpose Field 2-3 (Halls/RCs) @ Kent Ridge - Multi-purpose Fields / Multipurpose Field 2",
       "activityId": "261",
       "venueId": "8",
-      "subVenueId": "66",
-      "params": "732|261|8|2026-08-02|2026-08-02||5|66||",
-      "hourRows": {}
+      "subVenueId": "66"
     },
     {
       "key": "Multipurpose Field 2-3 (Halls/RCs) @ Kent Ridge - Multi-purpose Fields / Multipurpose Field 3",
       "activityId": "261",
       "venueId": "8",
-      "subVenueId": "67",
-      "params": "732|261|8|2026-08-02|2026-08-02||5|67||",
-      "hourRows": {
-        "14:00": 1,
-        "15:00": 2,
-        "16:00": 3
-      }
+      "subVenueId": "67"
     },
     {
       "key": "Basketball (Halls/RCs) @ University Town - Sports Hall 2 / Whole Sports Hall 2",
       "activityId": "263",
       "venueId": "22",
-      "subVenueId": "152",
-      "params": "732|263|22|2026-08-02|2026-08-02||5|152||",
-      "hourRows": {}
+      "subVenueId": "152"
     },
     {
       "key": "Squash Court 1-4 (Halls/RCs) @ Kent Ridge - Squash Courts / Squash Court 1",
       "activityId": "269",
       "venueId": "17",
-      "subVenueId": "141",
-      "params": "732|269|17|2026-08-02|2026-08-02||5|141||",
-      "hourRows": {
-        "9:00": 1,
-        "10:00": 2,
-        "11:00": 3,
-        "12:00": 4,
-        "13:00": 5,
-        "14:00": 6,
-        "15:00": 7,
-        "16:00": 8
-      }
+      "subVenueId": "141"
     },
     {
       "key": "Squash Court 1-4 (Halls/RCs) @ Kent Ridge - Squash Courts / Squash Court 2",
       "activityId": "269",
       "venueId": "17",
-      "subVenueId": "142",
-      "params": "732|269|17|2026-08-02|2026-08-02||5|142||",
-      "hourRows": {
-        "9:00": 1,
-        "10:00": 2,
-        "11:00": 3,
-        "12:00": 4,
-        "13:00": 5,
-        "14:00": 6,
-        "15:00": 7,
-        "16:00": 8
-      }
+      "subVenueId": "142"
     },
     {
       "key": "Swimming (Halls/RCs) @ Kent Ridge - Indoor Olympic-size Swimming Pool / Swimming Lane 4",
       "activityId": "284",
       "venueId": "9",
-      "subVenueId": "72",
-      "params": "732|284|9|2026-08-02|2026-08-02||5|72||",
-      "hourRows": {
-        "9:00": 1,
-        "10:00": 2,
-        "11:00": 3,
-        "12:00": 4,
-        "13:00": 5,
-        "14:00": 6,
-        "15:00": 7,
-        "16:00": 8,
-        "17:00": 9,
-        "18:00": 10
-      }
+      "subVenueId": "72"
     },
     {
       "key": "Swimming (Halls/RCs) @ Kent Ridge - Indoor Olympic-size Swimming Pool / Swimming Lane 5",
       "activityId": "284",
       "venueId": "9",
-      "subVenueId": "73",
-      "params": "732|284|9|2026-08-02|2026-08-02||5|73||",
-      "hourRows": {
-        "9:00": 1,
-        "10:00": 2,
-        "11:00": 3,
-        "12:00": 4,
-        "13:00": 5,
-        "14:00": 6,
-        "15:00": 7,
-        "16:00": 8,
-        "17:00": 9,
-        "18:00": 10
-      }
+      "subVenueId": "73"
     },
     {
       "key": "Swimming (Halls/RCs) @ Kent Ridge - Indoor Olympic-size Swimming Pool / Swimming Lane 6",
       "activityId": "284",
       "venueId": "9",
-      "subVenueId": "74",
-      "params": "732|284|9|2026-08-02|2026-08-02||5|74||",
-      "hourRows": {
-        "9:00": 1,
-        "10:00": 2,
-        "11:00": 3,
-        "12:00": 4,
-        "13:00": 5,
-        "14:00": 6,
-        "15:00": 7,
-        "16:00": 8,
-        "17:00": 9,
-        "18:00": 10
-      }
+      "subVenueId": "74"
     }
   ]
 }
