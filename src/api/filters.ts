@@ -82,6 +82,23 @@ export async function resolveGroupOneId(
   return id;
 }
 
+// Resolve only the two group-filter IDs (no per-booking work) — needed to build
+// search URLs at fire time.
+export async function resolveGroups(
+  client: ReboksClient,
+  settings: Settings,
+): Promise<{ groupOneId: string; groupTwoId: string }> {
+  const groupOneId = await resolveGroupOneId(client, settings.group_one);
+  const categoriesRes = await client.getJson<CategoriesResponse>(
+    `/facilities/ajax/getGroupFilterLevelTwoByFilterOne/${groupOneId}`
+  );
+  const categoryItems: FilterItem[] = categoriesRes.categories.map(
+    (c) => ({ id: c.category_id, name: c.category_name })
+  );
+  const groupTwo = findByName(categoryItems, settings.group_two);
+  return { groupOneId, groupTwoId: groupTwo.id };
+}
+
 export async function resolveFilters(
   client: ReboksClient,
   settings: Settings,
