@@ -2,6 +2,10 @@ FROM node:22-slim
 
 WORKDIR /app
 
+# onnxruntime-node (captcha CNN) links libgomp at runtime; slim lacks it.
+RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 \
+    && rm -rf /var/lib/apt/lists/*
+
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers
 ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
 
@@ -21,5 +25,6 @@ RUN chown node:node /app
 
 USER node
 
-ENTRYPOINT ["timeout", "600", "npx", "tsx", "cli.ts"]
+# Hard wall-clock cap: SIGTERM at 600s, SIGKILL 30s later if it ignores it.
+ENTRYPOINT ["timeout", "-k", "30", "600", "npx", "tsx", "cli.ts"]
 CMD ["book"]

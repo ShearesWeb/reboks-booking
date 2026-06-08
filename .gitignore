@@ -5,6 +5,14 @@ dist/
 .env.*
 auth-failure-*.png
 
+# Captcha OCR / dataset
+eng.traineddata
+captcha-data/
+
+# Python (trainer)
+__pycache__/
+*.pyc
+
 # Playwright
 session-actions.log
 session-har.har

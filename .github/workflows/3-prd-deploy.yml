@@ -10,6 +10,7 @@ permissions:
 env:
   AWS_REGION: ap-southeast-1
   ECR_REPOSITORY: prd-app-ecr-reboks-booking-bot
+  TRAIN_ECR_REPOSITORY: prd-app-ecr-train-reboks-booking-bot
   ECS_TASK_FAMILY: prd-app-ecstask-reboks-booking-bot
   SSM_PREFIX: /prd/app/reboks-booking-bot
 
@@ -124,6 +125,17 @@ jobs:
             -t $REGISTRY/$ECR_REPOSITORY:latest \
             .
           docker push $REGISTRY/$ECR_REPOSITORY --all-tags
+
+      - name: Build and push training image
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+          IMAGE_TAG: ${{ needs.validate.outputs.tag }}
+        run: |
+          docker build \
+            -t $REGISTRY/$TRAIN_ECR_REPOSITORY:$IMAGE_TAG \
+            -t $REGISTRY/$TRAIN_ECR_REPOSITORY:latest \
+            train/
+          docker push $REGISTRY/$TRAIN_ECR_REPOSITORY --all-tags
 
       - name: Register new ECS task definition revision
         env:
