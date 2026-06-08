@@ -8,7 +8,7 @@
     "sync": "tsx cli.ts sync",
     "verify": "tsx cli.ts verify",
     "sync-venues": "tsx cli.ts sync-venues",
-    "test": "tsx --test **/*.test.ts"
+    "test": "TZ=Asia/Singapore tsx --test **/*.test.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1063.0",
