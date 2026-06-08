@@ -19,6 +19,9 @@ const SettingsSchema = z.object({
   fire_time: z.string().regex(/^\d{2}:\d{2}:\d{2}$/),
   pre_warm_minutes: z.number().int().positive(),
   keepalive_interval_seconds: z.number().int().positive(),
+  // Max concurrent fire-time searches. Low values avoid tripping the search
+  // rate-limit captcha; add-to-cart is never throttled. Default 3.
+  search_concurrency: z.number().int().positive().default(3),
   group_sid: z.string().min(1),
   group_one: z.string().min(1),
   group_two: z.string().min(1),

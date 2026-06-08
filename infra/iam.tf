@@ -51,6 +51,20 @@ resource "aws_iam_role" "task" {
   assume_role_policy = data.aws_iam_policy_document.ecs_assume.json
 }
 
+# Write captcha samples and read the trained model from the dataset bucket.
+data "aws_iam_policy_document" "task_s3" {
+  statement {
+    actions   = ["s3:PutObject", "s3:GetObject"]
+    resources = ["${aws_s3_bucket.captcha_dataset.arn}/*"]
+  }
+}
+
+resource "aws_iam_role_policy" "task_s3" {
+  name   = "s3-captcha-dataset-write"
+  role   = aws_iam_role.task.id
+  policy = data.aws_iam_policy_document.task_s3.json
+}
+
 # ──────────────────────────────────────────────
 # EventBridge Scheduler Role
 # ──────────────────────────────────────────────
@@ -76,7 +90,8 @@ data "aws_iam_policy_document" "scheduler_ecs" {
     actions = ["ecs:RunTask"]
 
     resources = [
-      "arn:aws:ecs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:task-definition/${local.env}-app-ecstask-${var.project_name}:*"
+      "arn:aws:ecs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:task-definition/${local.env}-app-ecstask-${var.project_name}:*",
+      "arn:aws:ecs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:task-definition/${local.env}-app-ecstask-train-${var.project_name}:*",
     ]
   }
 
@@ -86,6 +101,7 @@ data "aws_iam_policy_document" "scheduler_ecs" {
     resources = [
       aws_iam_role.task_execution.arn,
       aws_iam_role.task.arn,
+      aws_iam_role.train_task.arn,
     ]
   }
 }

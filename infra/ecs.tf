@@ -26,6 +26,8 @@ resource "aws_ecs_task_definition" "bot" {
       environment = [
         { name = "NODE_ENV", value = "production" },
         { name = "TZ", value = var.schedule_timezone },
+        { name = "AWS_REGION", value = var.aws_region },
+        { name = "CAPTCHA_LOG_S3_BUCKET", value = aws_s3_bucket.captcha_dataset.bucket },
       ]
 
       secrets = concat(

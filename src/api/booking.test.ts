@@ -11,6 +11,9 @@ import {
   buildResult,
   extractHourRows,
   parseCartDeletions,
+  searchWithCaptcha,
+  createCaptchaSolver,
+  type SearchParams,
 } from "./booking.js";
 
 describe("formatDate", () => {
@@ -192,6 +195,194 @@ describe("parseCartDeletions", () => {
   });
   it("returns empty array when cart is empty", () => {
     assert.deepEqual(parseCartDeletions("<div>empty</div>"), []);
+  });
+});
+
+describe("captcha solver (dedup + concurrency coordination)", () => {
+  const CAPTCHA_HTML =
+    '<h1>Solving Captcha</h1><img src="https://x/facilities/captcha_setup?t=1"><input name="captcha_response">';
+  const CLEAN_HTML =
+    '<table id="table_exclusive"><tbody>' +
+    "<tr><td>1</td><td>V</td><td>S</td><td>2026-07-25</td><td>9:00 am</td><td>10:00 am</td></tr>" +
+    '</tbody></table><input id="params" value="732|284|9|2026-07-25|2026-07-25||5|73||">';
+  const noop = () => {};
+  const PARAMS: SearchParams = {
+    csrf: "c", groupOneId: "1", groupTwoId: "2", activityId: "284",
+    venueId: "9", subVenueId: "73", dateFrom: "Sat, 25 Jul 2026", dateTo: "Sat, 25 Jul 2026",
+  };
+
+  // getHtml returns the captcha page until the request carries captcha_response,
+  // then the clean results page. getFullUrl returns whatever bytes `imgBytes()` gives.
+  function makeClient(imgBytes: () => Uint8Array) {
+    let imgCalls = 0;
+    return {
+      imgCalls: () => imgCalls,
+      async getHtml(path: string): Promise<string> {
+        return path.includes("captcha_response") ? CLEAN_HTML : CAPTCHA_HTML;
+      },
+      async getFullUrl(_url: string): Promise<Response> {
+        imgCalls++;
+        const b = imgBytes();
+        return { arrayBuffer: async () => b.buffer } as unknown as Response;
+      },
+    };
+  }
+
+  function makeTg(reply: string | null = "1234") {
+    let photos = 0;
+    return {
+      photoCount: () => photos,
+      async sendPhoto(_img: Uint8Array, _caption: string): Promise<boolean> {
+        photos++;
+        return true;
+      },
+      async awaitReply(_ms: number): Promise<string | null> {
+        await new Promise((r) => setTimeout(r, 15));
+        return reply;
+      },
+    };
+  }
+
+  it("sends ONE photo when concurrent searches share a solver and hit captcha", async () => {
+    const client = makeClient(() => Uint8Array.from([1, 2, 3]));
+    const tg = makeTg();
+    const solver = createCaptchaSolver();
+    const [a, b] = await Promise.all([
+      searchWithCaptcha(client, PARAMS, tg, noop, solver),
+      searchWithCaptcha(client, PARAMS, tg, noop, solver),
+    ]);
+    assert.equal(tg.photoCount(), 1);
+    assert.equal(client.imgCalls(), 1);
+    assert.equal(a.slots.length, 1);
+    assert.equal(b.slots.length, 1);
+  });
+
+  it("sends ONE photo across many searches even when the image changes (prime-then-burst)", async () => {
+    // Real securimage serves a NEW random image each fetch, so a per-round
+    // hash guard can't dedup. The solver must remember it already has a code
+    // and reuse it — one photo for the whole run, not one per search.
+    let n = 0;
+    const client = makeClient(() => Uint8Array.from([++n]));
+    const tg = makeTg();
+    const solver = createCaptchaSolver();
+    for (let i = 0; i < 10; i++) {
+      await searchWithCaptcha(client, PARAMS, tg, noop, solver);
+    }
+    assert.equal(tg.photoCount(), 1);
+    assert.equal(client.imgCalls(), 1);
+  });
+
+  it("re-arms after invalidate (rejected code) and sends a fresh photo", async () => {
+    const client = makeClient(() => Uint8Array.from([1]));
+    const tg = makeTg();
+    const solver = createCaptchaSolver();
+    const c1 = await solver.solve(client, CAPTCHA_HTML, tg, noop);
+    assert.equal(tg.photoCount(), 1);
+    const c2 = await solver.solve(client, CAPTCHA_HTML, tg, noop); // sticky reuse
+    assert.equal(c2, c1);
+    assert.equal(tg.photoCount(), 1); // no new photo while the code is good
+    solver.invalidate(c1); // resubmit still showed captcha -> code is stale
+    await solver.solve(client, CAPTCHA_HTML, tg, noop); // fresh solve
+    assert.equal(tg.photoCount(), 2);
+  });
+
+  function makeOcr(reply: string | null) {
+    let calls = 0;
+    return {
+      calls: () => calls,
+      async read(_img: Uint8Array): Promise<string | null> {
+        calls++;
+        return reply;
+      },
+    };
+  }
+
+  it("uses an OCR read and sends no photo", async () => {
+    const client = makeClient(() => Uint8Array.from([5]));
+    const tg = makeTg();
+    const ocr = makeOcr("AbCdE");
+    const solver = createCaptchaSolver(ocr);
+    const code = await solver.solve(client, CAPTCHA_HTML, tg, noop);
+    assert.equal(code, "AbCdE");
+    assert.equal(tg.photoCount(), 0); // machine solved it — no human tap
+    assert.equal(ocr.calls(), 1);
+  });
+
+  it("falls back to Telegram when OCR returns null", async () => {
+    const client = makeClient(() => Uint8Array.from([5]));
+    const tg = makeTg();
+    const solver = createCaptchaSolver(makeOcr(null));
+    const code = await solver.solve(client, CAPTCHA_HTML, tg, noop);
+    assert.equal(code, "1234"); // the human reply
+    assert.equal(tg.photoCount(), 1);
+  });
+
+  it("tries OCR once; a rejected read falls back to a human photo", async () => {
+    const client = makeClient(() => Uint8Array.from([5]));
+    const tg = makeTg();
+    const ocr = makeOcr("WRONG");
+    const solver = createCaptchaSolver(ocr);
+    const c1 = await solver.solve(client, CAPTCHA_HTML, tg, noop);
+    assert.equal(c1, "WRONG");
+    assert.equal(tg.photoCount(), 0);
+    solver.invalidate(c1); // OCR guess was rejected on resubmit
+    const c2 = await solver.solve(client, CAPTCHA_HTML, tg, noop);
+    assert.equal(c2, "1234"); // human, not OCR again
+    assert.equal(tg.photoCount(), 1);
+    assert.equal(ocr.calls(), 1); // OCR not retried
+  });
+
+  function makeLogger() {
+    const calls: { code: string }[] = [];
+    return {
+      calls,
+      log(_img: Uint8Array, code: string): void {
+        calls.push({ code });
+      },
+    };
+  }
+
+  it("banks a sample only after confirm (verified label)", async () => {
+    const client = makeClient(() => Uint8Array.from([5]));
+    const logger = makeLogger();
+    const solver = createCaptchaSolver(null, logger);
+    const code = await solver.solve(client, CAPTCHA_HTML, makeTg(), noop);
+    assert.equal(logger.calls.length, 0); // not logged until confirmed
+    solver.confirm(code);
+    assert.equal(logger.calls.length, 1);
+    assert.equal(logger.calls[0].code, "1234");
+  });
+
+  it("does NOT log a typo: invalidate discards the sample", async () => {
+    const client = makeClient(() => Uint8Array.from([5]));
+    const logger = makeLogger();
+    const solver = createCaptchaSolver(null, logger);
+    const code = await solver.solve(client, CAPTCHA_HTML, makeTg(), noop);
+    solver.invalidate(code); // resubmit still showed captcha → wrong code
+    solver.confirm(code); // a stale confirm must not resurrect it
+    assert.equal(logger.calls.length, 0);
+  });
+
+  it("logs a verified OCR read too", async () => {
+    const client = makeClient(() => Uint8Array.from([5]));
+    const logger = makeLogger();
+    const solver = createCaptchaSolver(makeOcr("AbCdE"), logger);
+    const code = await solver.solve(client, CAPTCHA_HTML, makeTg(), noop);
+    assert.equal(code, "AbCdE");
+    solver.confirm(code);
+    assert.equal(logger.calls.length, 1);
+    assert.equal(logger.calls[0].code, "AbCdE");
+  });
+
+  it("logs once across a confirmed burst", async () => {
+    const client = makeClient(() => Uint8Array.from([5]));
+    const logger = makeLogger();
+    const solver = createCaptchaSolver(null, logger);
+    const code = await solver.solve(client, CAPTCHA_HTML, makeTg(), noop);
+    solver.confirm(code);
+    solver.confirm(code); // duplicate confirms from other burst callers
+    solver.confirm(code);
+    assert.equal(logger.calls.length, 1);
   });
 });
 

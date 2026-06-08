@@ -13,8 +13,12 @@ import {
   clearCart,
   formatDate,
   initExclusiveSession,
+  createCaptchaSolver,
+  type CaptchaSolver,
   type CartItem,
 } from "./src/api/booking.js";
+import { createCaptchaOcr } from "./src/captcha/pipeline.js";
+import { createCaptchaLogger } from "./src/captcha/logger.js";
 import { resolveGroups } from "./src/api/filters.js";
 import {
   calcTargetDate,
@@ -50,6 +54,32 @@ function formatTime(t: string): string {
 const MAX_RETRIES = 3;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+// Run `fn` over `items` with at most `limit` in flight — a counting semaphore
+// (Go: N goroutines draining one channel). `next++` needs no lock: Node is
+// single-threaded, so nothing preempts between reading `next` and incrementing
+// it. Never rejects; mirrors Promise.allSettled's result shape.
+async function mapWithConcurrency<T, R>(
+  items: T[],
+  limit: number,
+  fn: (item: T) => Promise<R>,
+): Promise<PromiseSettledResult<R>[]> {
+  const results = new Array<PromiseSettledResult<R>>(items.length);
+  let next = 0;
+  async function worker(): Promise<void> {
+    while (next < items.length) {
+      const i = next++;
+      try {
+        results[i] = { status: "fulfilled", value: await fn(items[i]) };
+      } catch (reason) {
+        results[i] = { status: "rejected", reason };
+      }
+    }
+  }
+  const n = Math.max(1, Math.min(limit, items.length));
+  await Promise.all(Array.from({ length: n }, () => worker()));
+  return results;
+}
+
 async function bookVenue(
   client: ReboksClient,
   groups: { groupOneId: string; groupTwoId: string },
@@ -58,6 +88,7 @@ async function bookVenue(
   date: Date,
   tg: Telegram | null,
   dryRun: boolean,
+  solver: CaptchaSolver,
 ): Promise<{ name: string; requested: number; addedOk: boolean; missing: string[] }> {
   const name = rec.key;
   const isoDate = toIsoDate(date);
@@ -79,6 +110,7 @@ async function bookVenue(
     },
     tg,
     log,
+    solver,
   );
 
   // Guard: only keep slots whose real start time is in the window, then map to
@@ -184,6 +216,15 @@ export async function runBot(options: {
   const tg = createTelegram();
   if (tg) log("Telegram notifications enabled");
 
+  // One shared solver for the whole run: OCR-first (local tesseract, no key),
+  // human Telegram fallback on miss. Shared so a concurrent burst coordinates
+  // onto one solve and reuses the validated code (see createCaptchaSolver).
+  const ocr = createCaptchaOcr();
+  log(ocr ? "Captcha OCR enabled (CNN→tesseract, human fallback)" : "Captcha OCR disabled — human Telegram solve only");
+  const captchaLogger = createCaptchaLogger();
+  if (captchaLogger) log(`Captcha solve-logging enabled → ${process.env.CAPTCHA_LOG_DIR} (building CNN dataset)`);
+  const captchaSolver = createCaptchaSolver(ocr, captchaLogger);
+
   const db = createSupabaseWriter();
   if (db) log("Supabase DB writer enabled");
 
@@ -243,6 +284,39 @@ export async function runBot(options: {
   const dateStr = formatDate(targetDate);
   const windowDates = enumerateDateWindow(targetDate, config.settings.booking_range_days);
   log(`Target: ${dateStr} | window: ${windowDates.map(toIsoDate).join(", ")}`);
+
+  // Pre-solve captcha NOW (calm, before fire) so the 9am concurrent burst is
+  // clean. add-to-cart is not captcha-gated; only search is — solving here
+  // validates the session. If validation persists to fire (to be confirmed on a
+  // live run), the burst skips the captcha entirely. The shared default solver
+  // also means any identical challenge at fire is never re-sent to Telegram.
+  if (tg) {
+    const probe = plan.find((p) => p.venue);
+    if (probe?.venue) {
+      log("Pre-warming captcha (probe search before fire)...");
+      try {
+        await searchWithCaptcha(
+          client,
+          {
+            csrf: client.csrf,
+            groupOneId: groups.groupOneId,
+            groupTwoId: groups.groupTwoId,
+            activityId: probe.venue.activityId,
+            venueId: probe.venue.venueId,
+            subVenueId: probe.venue.subVenueId,
+            dateFrom: formatDate(windowDates[0]),
+            dateTo: formatDate(windowDates[0]),
+          },
+          tg,
+          log,
+          captchaSolver,
+        );
+        log("Captcha pre-warm complete.");
+      } catch (err) {
+        log(`Captcha pre-warm probe failed (continuing): ${err}`);
+      }
+    }
+  }
   log("Pre-warm complete.");
 
   // --- WAIT FOR FIRE TIME ---
@@ -262,13 +336,25 @@ export async function runBot(options: {
   log("=== FIRING ===");
   if (tg) await tg.send(`🔥 <b>FIRING</b>\n📅 ${dateStr}\n${plan.length} bookings × ${windowDates.length} day window`);
 
-  for (const date of windowDates) {
+  const venuePlan = plan.filter((p) => p.venue);
+  const searchConcurrency = config.settings.search_concurrency;
+  for (let di = 0; di < windowDates.length; di++) {
+    const date = windowDates[di];
     const isoDate = toIsoDate(date);
-    const results = await Promise.allSettled(
-      plan
-        .filter((p) => p.venue)
-        .map((p) => bookVenue(client, groups, p.venue!, p.booking.hours, date, tg, options.dryRun ?? false)),
-    );
+    const fire = (p: (typeof venuePlan)[number]) =>
+      bookVenue(client, groups, p.venue!, p.booking.hours, date, tg, options.dryRun ?? false, captchaSolver);
+    // First date: PRIME the captcha with ONE solo search (single Telegram photo
+    // via the shared solver) before unleashing the rest at `searchConcurrency`.
+    // The shared solver hands the solved code to the burst and the rate-limit has
+    // cooled, so the burst stays captcha-free. Later dates ride that same solved
+    // session — they just throttle, no separate prime.
+    const results =
+      di === 0 && venuePlan.length > 1
+        ? [
+            ...(await mapWithConcurrency(venuePlan.slice(0, 1), 1, fire)),
+            ...(await mapWithConcurrency(venuePlan.slice(1), searchConcurrency, fire)),
+          ]
+        : await mapWithConcurrency(venuePlan, searchConcurrency, fire);
     let added = 0;
     for (const r of results) {
       if (r.status === "rejected") log(`  ERROR: ${r.reason}`);

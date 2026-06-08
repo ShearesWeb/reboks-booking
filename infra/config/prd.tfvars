@@ -1,6 +1,6 @@
 aws_region   = "ap-southeast-1"
 environment  = "prd"
-project_name      = "reboks-booking-bot"
+project_name = "reboks-booking-bot"
 
 # Set to "" after first app deploy pushes a real image to ECR
 container_image_override = "public.ecr.aws/docker/library/hello-world:latest"
