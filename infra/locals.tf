@@ -23,5 +23,6 @@ locals {
   ssm_params = toset([
     "SUPABASE_URL",
     "TELEGRAM_CHAT_ID",
+    "TELEGRAM_LINKED_CHAT_ID",
   ])
 }

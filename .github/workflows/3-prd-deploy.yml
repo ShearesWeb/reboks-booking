@@ -87,6 +87,7 @@ jobs:
           put NUS_PASSWORD       "$NUS_PASSWORD"       SecureString
           put TELEGRAM_BOT_TOKEN "$TELEGRAM_BOT_TOKEN" SecureString
           put TELEGRAM_CHAT_ID   "$TELEGRAM_CHAT_ID"   String
+          put TELEGRAM_LINKED_CHAT_ID "$TELEGRAM_LINKED_CHAT_ID" String
           put SUPABASE_URL       "$SUPABASE_URL"       String
           put SUPABASE_SERVICE_KEY "$SUPABASE_SERVICE_KEY" SecureString
         env:
@@ -94,6 +95,7 @@ jobs:
           NUS_PASSWORD: ${{ secrets.NUS_PASSWORD }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ vars.TELEGRAM_CHAT_ID }}
+          TELEGRAM_LINKED_CHAT_ID: ${{ vars.TELEGRAM_LINKED_CHAT_ID }}
           SUPABASE_URL: ${{ vars.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
 
