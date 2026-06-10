@@ -85,6 +85,16 @@ export class ReboksClient {
     return res;
   }
 
+  async postHtml(
+    path: string,
+    body: Record<string, string>
+  ): Promise<string> {
+    const res = await this.post(path, body);
+    const html = await res.text();
+    this.extractCsrfFromHtml(html);
+    return html;
+  }
+
   async postFollowRedirect(
     path: string,
     body: Record<string, string>

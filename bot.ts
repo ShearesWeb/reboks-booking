@@ -216,11 +216,11 @@ export async function runBot(options: {
   const tg = createTelegram();
   if (tg) log("Telegram notifications enabled");
 
-  // One shared solver for the whole run: OCR-first (local tesseract, no key),
-  // human Telegram fallback on miss. Shared so a concurrent burst coordinates
-  // onto one solve and reuses the validated code (see createCaptchaSolver).
+  // One shared solver for the whole run: CNN-first (trained model.onnx, if one
+  // exists yet), human Telegram fallback on miss. Shared so a concurrent burst
+  // coordinates onto one solve and reuses the validated code (see createCaptchaSolver).
   const ocr = createCaptchaOcr();
-  log(ocr ? "Captcha OCR enabled (CNN→tesseract, human fallback)" : "Captcha OCR disabled — human Telegram solve only");
+  log(ocr ? "Captcha OCR enabled (CNN, human fallback)" : "Captcha OCR disabled — human Telegram solve only");
   const captchaLogger = createCaptchaLogger();
   if (captchaLogger) log(`Captcha solve-logging enabled → ${process.env.CAPTCHA_LOG_DIR} (building CNN dataset)`);
   const captchaSolver = createCaptchaSolver(ocr, captchaLogger);
