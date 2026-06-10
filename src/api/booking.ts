@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { ReboksClient } from "./client.js";
-import type { Telegram } from "../notify/telegram.js";
+import { escapeHtml, type Telegram } from "../notify/telegram.js";
 
 const GROUP_BOOKING_PATH = "/facilities/group_booking";
 const GROUP_EXCLUSIVE_PATH = "/facilities/group_exclusive_booking";
@@ -186,7 +186,11 @@ export interface CaptchaHttpClient {
 }
 export interface CaptchaNotifier {
   sendPhoto(image: Uint8Array, caption: string): Promise<boolean>;
-  awaitReply(timeoutMs: number): Promise<string | null>;
+  awaitReply(timeoutMs: number, log?: (m: string) => void): Promise<string | null>;
+  // Plain text back-channel: the solver uses it to confirm to the human that
+  // their reply was read and whether the code worked. Optional so unit fakes and
+  // the original notifier shape stay compatible.
+  send?(text: string): Promise<boolean>;
 }
 
 // Optional machine solver: read the captcha code from the image bytes. Returns
@@ -249,6 +253,12 @@ export function createCaptchaSolver(
   // The current solve's (image, code), banked as a training sample only once the
   // code is confirmed to have cleared the captcha (verified label).
   let pending: { code: string; image: Uint8Array } | null = null;
+  // Set ONLY when a code came from a HUMAN Telegram reply (never OCR). Drives the
+  // accepted/rejected echo so the human knows their reply landed and worked —
+  // OCR solves stay silent. `notifier` is captured so confirm()/invalidate()
+  // (which take no args) can reach the same chat to reply.
+  let humanCode: string | null = null;
+  let notifier: CaptchaNotifier | null = null;
 
   async function run(
     client: CaptchaHttpClient,
@@ -287,9 +297,14 @@ export function createCaptchaSolver(
     } else {
       log("Captcha image unchanged — not resending; awaiting reply");
     }
-    const code = await tg.awaitReply(CAPTCHA_REPLY_TIMEOUT_MS);
+    const code = await tg.awaitReply(CAPTCHA_REPLY_TIMEOUT_MS, log);
     if (!code) throw new Error("No captcha code received from Telegram within timeout");
     pending = { code, image: img };
+    humanCode = code;
+    notifier = tg;
+    // Acknowledge immediately so the human sees their reply was read AND can spot
+    // a mis-typed code (we echo exactly what we'll submit).
+    void tg.send?.(`📥 Got captcha code "<code>${escapeHtml(code)}</code>" — submitting…`);
     return code;
   }
 
@@ -321,6 +336,14 @@ export function createCaptchaSolver(
         lastImageHash = null; // the fresh challenge's image must be sent
       }
       if (pending?.code === code) pending = null; // wrong code → don't log it
+      // Tell the human their code bounced so they know to send another. Fires
+      // once (humanCode is cleared) and only for human-supplied codes.
+      if (humanCode === code) {
+        void notifier?.send?.(
+          `❌ Captcha code "<code>${escapeHtml(code)}</code>" was rejected — please reply with a new one.`,
+        );
+        humanCode = null;
+      }
     },
     confirm(code) {
       // Verified correct: bank the (image, code) sample exactly once. Logs OCR-
@@ -328,6 +351,12 @@ export function createCaptchaSolver(
       if (logger && pending && pending.code === code) {
         logger.log(pending.image, code);
         pending = null;
+      }
+      // Confirm to the human their code cleared the captcha. Fires once and only
+      // for human-supplied codes (an OCR solve leaves humanCode null → silent).
+      if (humanCode === code) {
+        void notifier?.send?.(`✅ Captcha accepted — "<code>${escapeHtml(code)}</code>" worked.`);
+        humanCode = null;
       }
     },
   };

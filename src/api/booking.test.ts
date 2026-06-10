@@ -230,10 +230,16 @@ describe("captcha solver (dedup + concurrency coordination)", () => {
 
   function makeTg(reply: string | null = "1234") {
     let photos = 0;
+    const sent: string[] = [];
     return {
       photoCount: () => photos,
+      sent: () => sent,
       async sendPhoto(_img: Uint8Array, _caption: string): Promise<boolean> {
         photos++;
+        return true;
+      },
+      async send(text: string): Promise<boolean> {
+        sent.push(text);
         return true;
       },
       async awaitReply(_ms: number): Promise<string | null> {
@@ -383,6 +389,52 @@ describe("captcha solver (dedup + concurrency coordination)", () => {
     solver.confirm(code); // duplicate confirms from other burst callers
     solver.confirm(code);
     assert.equal(logger.calls.length, 1);
+  });
+
+  it("echoes the human's code on read, then confirms it worked", async () => {
+    const client = makeClient(() => Uint8Array.from([5]));
+    const tg = makeTg("ai2wL");
+    const solver = createCaptchaSolver();
+    const code = await solver.solve(client, CAPTCHA_HTML, tg, noop);
+    assert.equal(code, "ai2wL");
+    assert.equal(tg.sent().length, 1);
+    assert.match(tg.sent()[0], /Got captcha code/);
+    assert.match(tg.sent()[0], /ai2wL/);
+    solver.confirm(code);
+    assert.equal(tg.sent().length, 2);
+    assert.match(tg.sent()[1], /accepted/i);
+  });
+
+  it("tells the human their code was rejected on invalidate", async () => {
+    const client = makeClient(() => Uint8Array.from([5]));
+    const tg = makeTg("WR0NG");
+    const solver = createCaptchaSolver();
+    const code = await solver.solve(client, CAPTCHA_HTML, tg, noop);
+    solver.invalidate(code);
+    assert.equal(tg.sent().length, 2);
+    assert.match(tg.sent()[1], /rejected/i);
+    assert.match(tg.sent()[1], /WR0NG/);
+  });
+
+  it("fires the accept/reject echo at most once (burst-safe)", async () => {
+    const client = makeClient(() => Uint8Array.from([5]));
+    const tg = makeTg("ai2wL");
+    const solver = createCaptchaSolver();
+    const code = await solver.solve(client, CAPTCHA_HTML, tg, noop);
+    solver.confirm(code);
+    solver.confirm(code); // duplicate confirms from other burst callers
+    // 1 ack + 1 accepted, no second accepted
+    assert.equal(tg.sent().filter((m) => /accepted/i.test(m)).length, 1);
+  });
+
+  it("stays silent for an OCR solve (no human reply to confirm)", async () => {
+    const client = makeClient(() => Uint8Array.from([5]));
+    const tg = makeTg();
+    const solver = createCaptchaSolver(makeOcr("AbCdE"));
+    const code = await solver.solve(client, CAPTCHA_HTML, tg, noop);
+    assert.equal(code, "AbCdE");
+    solver.confirm(code);
+    assert.equal(tg.sent().length, 0); // machine path never echoes
   });
 });
 
