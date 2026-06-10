@@ -199,8 +199,12 @@ describe("parseCartDeletions", () => {
 });
 
 describe("captcha solver (dedup + concurrency coordination)", () => {
+  // Mirrors the live page: a POST form with a fresh hidden csrf + the code field.
   const CAPTCHA_HTML =
-    '<h1>Solving Captcha</h1><img src="https://x/facilities/captcha_setup?t=1"><input name="captcha_response">';
+    '<h1>Solving Captcha</h1>' +
+    '<form method="post" action="https://x/facilities/group_booking?search=Search">' +
+    '<input type="hidden" name="csrf_test_name" value="fresh-csrf-token">' +
+    '<img src="https://x/facilities/captcha_setup?t=1"><input name="captcha_response"></form>';
   const CLEAN_HTML =
     '<table id="table_exclusive"><tbody>' +
     "<tr><td>1</td><td>V</td><td>S</td><td>2026-07-25</td><td>9:00 am</td><td>10:00 am</td></tr>" +
@@ -211,14 +215,21 @@ describe("captcha solver (dedup + concurrency coordination)", () => {
     venueId: "9", subVenueId: "73", dateFrom: "Sat, 25 Jul 2026", dateTo: "Sat, 25 Jul 2026",
   };
 
-  // getHtml returns the captcha page until the request carries captcha_response,
-  // then the clean results page. getFullUrl returns whatever bytes `imgBytes()` gives.
+  // GET always hits the captcha gate; only a POST whose BODY carries
+  // captcha_response clears it (mirrors the live securimage form, which is
+  // method=post — query-string codes are ignored by the server).
   function makeClient(imgBytes: () => Uint8Array) {
     let imgCalls = 0;
+    const posts: { path: string; body: Record<string, string> }[] = [];
     return {
       imgCalls: () => imgCalls,
-      async getHtml(path: string): Promise<string> {
-        return path.includes("captcha_response") ? CLEAN_HTML : CAPTCHA_HTML;
+      posts,
+      async getHtml(_path: string): Promise<string> {
+        return CAPTCHA_HTML;
+      },
+      async postHtml(path: string, body: Record<string, string>): Promise<string> {
+        posts.push({ path, body });
+        return body.captcha_response ? CLEAN_HTML : CAPTCHA_HTML;
       },
       async getFullUrl(_url: string): Promise<Response> {
         imgCalls++;
@@ -248,6 +259,20 @@ describe("captcha solver (dedup + concurrency coordination)", () => {
       },
     };
   }
+
+  it("resubmits the code as a POST form body with the page's fresh csrf", async () => {
+    // The live captcha form is method=post: csrf_test_name + captcha_response
+    // travel in the BODY. A GET with captcha_response in the query string is
+    // silently ignored → every code (even correct) looked "rejected".
+    const client = makeClient(() => Uint8Array.from([1]));
+    const tg = makeTg("ai2wL");
+    const res = await searchWithCaptcha(client, PARAMS, tg, noop, createCaptchaSolver());
+    assert.equal(client.posts.length, 1);
+    assert.equal(client.posts[0].body.captcha_response, "ai2wL");
+    assert.equal(client.posts[0].body.csrf_test_name, "fresh-csrf-token");
+    assert.ok(client.posts[0].path.includes("group_booking"));
+    assert.equal(res.slots.length, 1);
+  });
 
   it("sends ONE photo when concurrent searches share a solver and hit captcha", async () => {
     const client = makeClient(() => Uint8Array.from([1, 2, 3]));

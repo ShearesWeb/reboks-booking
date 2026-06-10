@@ -29,7 +29,7 @@ async function loadModelBytes(): Promise<Uint8Array | null> {
     const res = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
     return await res.Body!.transformToByteArray();
   } catch {
-    return null; // model not trained yet → caller falls back to tesseract
+    return null; // model not trained yet → caller falls back to a human solve
   }
 }
 
@@ -63,7 +63,7 @@ function decode(logits: Float32Array): string {
 }
 
 // CNN captcha reader: pulls model.onnx (S3 or CAPTCHA_MODEL_PATH) and runs it via
-// onnxruntime-node. Returns null (→ tesseract fallback) when no model exists yet.
+// onnxruntime-node. Returns null (→ human fallback) when no model exists yet.
 // The session is created lazily once and cached; a failed load stays null for
 // the run so it doesn't re-download every read.
 export function createOnnxOcr(): CaptchaOcr | null {

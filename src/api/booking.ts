@@ -175,6 +175,14 @@ export function extractCaptchaImageUrl(html: string): string | null {
   return m ? m[1] : null;
 }
 
+// The captcha page embeds a fresh CSRF token as a hidden field of its POST
+// form; the resubmit must echo it in the form body or CodeIgniter rejects the
+// POST before the captcha is ever checked.
+export function extractCaptchaFormCsrf(html: string): string | null {
+  const m = html.match(/name="csrf_test_name"\s+value="([^"]+)"/);
+  return m ? m[1] : null;
+}
+
 const CAPTCHA_RETRIES = 4;
 const CAPTCHA_REPLY_TIMEOUT_MS = 120000;
 
@@ -182,6 +190,7 @@ const CAPTCHA_REPLY_TIMEOUT_MS = 120000;
 // ReboksClient / Telegram satisfy these structurally.
 export interface CaptchaHttpClient {
   getHtml(path: string): Promise<string>;
+  postHtml(path: string, body: Record<string, string>): Promise<string>;
   getFullUrl(url: string): Promise<Response>;
 }
 export interface CaptchaNotifier {
@@ -382,8 +391,15 @@ export async function searchWithCaptcha(
     if (!tg) throw new Error("Captcha encountered during fire but Telegram is not configured");
     log(`Captcha encountered (attempt ${attempt}/${CAPTCHA_RETRIES}) — solving via Telegram`);
     const code = await solver.solve(client, html, tg, log);
-    const sep = searchPath.includes("?") ? "&" : "?";
-    html = await client.getHtml(`${searchPath}${sep}captcha_response=${encodeURIComponent(code)}`);
+    // The captcha page is a method=post form back to the search URL: the code
+    // and a FRESH csrf_test_name travel in the form BODY. The server ignores a
+    // captcha_response query param entirely, so a GET resubmit makes every code
+    // — even a correct one — look rejected (verified live 2026-06-10).
+    const freshCsrf = extractCaptchaFormCsrf(html);
+    html = await client.postHtml(searchPath, {
+      csrf_test_name: freshCsrf ?? params.csrf,
+      captcha_response: code,
+    });
     // The cached code didn't clear the captcha (wrong code, or a genuinely new
     // challenge) — re-arm the solver so the next attempt asks for a fresh code
     // instead of looping on the stale one. A cleared page confirms the code was
