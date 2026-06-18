@@ -28,46 +28,22 @@
       "slotStart": "21:00"
     },
     {
-      "key": "Other Sports Activity @ University Sports Centre - Sports Hall / USC - Basketball Court 1",
-      "activityId": "246",
-      "venueId": "40",
-      "subVenueId": "164"
-    },
-    {
-      "key": "Other Sports Activity @ University Sports Centre - Sports Hall / USC - Basketball Court 2",
-      "activityId": "246",
-      "venueId": "40",
-      "subVenueId": "165"
-    },
-    {
-      "key": "Other Sports Activity @ University Sports Centre - Sports Hall / USC - Floorball Court",
-      "activityId": "246",
+      "key": "USC Floorball (Halls/RCs) @ University Sports Centre - Sports Hall / USC - Floorball Court",
+      "activityId": "278",
       "venueId": "40",
       "subVenueId": "160"
     },
     {
-      "key": "Other Sports Activity @ University Sports Centre - Sports Hall / USC - Handball Court",
-      "activityId": "246",
-      "venueId": "40",
-      "subVenueId": "162"
-    },
-    {
-      "key": "Other Sports Activity @ University Sports Centre - Sports Hall / USC - Netball Court 1",
-      "activityId": "246",
+      "key": "Netball (VH) @ University Sports Centre - Sports Hall / USC - Netball Court 1",
+      "activityId": "391",
       "venueId": "40",
       "subVenueId": "166"
     },
     {
-      "key": "Other Sports Activity @ University Sports Centre - Sports Hall / USC - Netball Court 2",
-      "activityId": "246",
+      "key": "Netball (VH) @ University Sports Centre - Sports Hall / USC - Netball Court 2",
+      "activityId": "391",
       "venueId": "40",
       "subVenueId": "167"
-    },
-    {
-      "key": "Other Sports Activity @ University Sports Centre - Sports Hall / USC - Mezzanine Floor",
-      "activityId": "246",
-      "venueId": "40",
-      "subVenueId": "161"
     },
     {
       "key": "Field (Halls/RCs) - After Hours (Start 9.30pm) @ Kent Ridge - Multi-purpose Fields / Multipurpose Field 2",

@@ -47,41 +47,24 @@ waves:
         hours: ["21:00", "22:00"]
         remark: "Sheares IHG Training"
 
-      # USC individual courts — daytime (19:00-21:00). Whole-hall isn't daytime
-      # bookable, so the daytime equivalent is each court via Other Sports Activity.
-      - activity: "Other Sports Activity"
-        venue: "University Sports Centre - Sports Hall"
-        sub_venue: "USC - Basketball Court 1"
-        hours: ["19:00", "20:00"]
-        remark: "Sheares IHG Training"
-      - activity: "Other Sports Activity"
-        venue: "University Sports Centre - Sports Hall"
-        sub_venue: "USC - Basketball Court 2"
-        hours: ["19:00", "20:00"]
-        remark: "Sheares IHG Training"
-      - activity: "Other Sports Activity"
+      # USC daytime (19:00-21:00) — specific activities only. The generic "Other
+      # Sports Activity" resolves but never returns bookable slots, so each court
+      # must use its own named activity. Only Floorball and Netball have one in
+      # this group; USC Basketball 1/2, Handball and Mezzanine have NO specific
+      # activity here and can't be booked daytime.
+      - activity: "USC Floorball (Halls/RCs)"
         venue: "University Sports Centre - Sports Hall"
         sub_venue: "USC - Floorball Court"
         hours: ["19:00", "20:00"]
         remark: "Sheares IHG Training"
-      - activity: "Other Sports Activity"
-        venue: "University Sports Centre - Sports Hall"
-        sub_venue: "USC - Handball Court"
-        hours: ["19:00", "20:00"]
-        remark: "Sheares IHG Training"
-      - activity: "Other Sports Activity"
+      - activity: "Netball (VH)"
         venue: "University Sports Centre - Sports Hall"
         sub_venue: "USC - Netball Court 1"
         hours: ["19:00", "20:00"]
         remark: "Sheares IHG Training"
-      - activity: "Other Sports Activity"
+      - activity: "Netball (VH)"
         venue: "University Sports Centre - Sports Hall"
         sub_venue: "USC - Netball Court 2"
-        hours: ["19:00", "20:00"]
-        remark: "Sheares IHG Training"
-      - activity: "Other Sports Activity"
-        venue: "University Sports Centre - Sports Hall"
-        sub_venue: "USC - Mezzanine Floor"
         hours: ["19:00", "20:00"]
         remark: "Sheares IHG Training"
 
