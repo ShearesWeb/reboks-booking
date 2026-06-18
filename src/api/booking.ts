@@ -202,24 +202,6 @@ export interface CaptchaNotifier {
   send?(text: string): Promise<boolean>;
 }
 
-// Optional machine solver: read the captcha code from the image bytes. Returns
-// null when it can't (no confident read) so the solver falls back to a human.
-export interface CaptchaOcr {
-  read(image: Uint8Array): Promise<string | null>;
-}
-
-// Optional sink for labeled training data. Called only for captchas whose code
-// was CONFIRMED correct (it cleared the captcha) — so labels are trustworthy and
-// typos/misreads are filtered out. Used to bootstrap a local CNN.
-export interface CaptchaLogger {
-  log(image: Uint8Array, code: string): void;
-}
-
-// OCR gets this many shots across a solver's whole life before the rest of the
-// run falls back to the human Telegram solve. One is plenty: after the prime
-// solves the single fire-time captcha, later dates ride the cooled session.
-const MAX_OCR_ATTEMPTS = 1;
-
 export interface CaptchaSolver {
   // Solve the captcha shown in `html` and return the user's code. Concurrent
   // callers that arrive while a solve is in flight reuse that SAME solve — so
@@ -236,8 +218,8 @@ export interface CaptchaSolver {
   // cached code so the NEXT solve() re-arms and asks Telegram for a fresh one,
   // and discards the unverified sample so a typo/misread is never logged.
   invalidate(code: string): void;
-  // Report that `code` CLEARED the captcha (resubmit returned a real page). The
-  // label is now verified correct → the sample is banked for training.
+  // Report that `code` CLEARED the captcha (resubmit returned a real page) so
+  // the human gets an acknowledgement that their code worked.
   confirm(code: string): void;
 }
 
@@ -251,21 +233,13 @@ export interface CaptchaSolver {
 //               and every following date share ONE solve. Cleared by invalidate.
 //   lastImageHash — secondary guard: never re-send a byte-identical image.
 // ONE solver instance must be SHARED across all concurrent searches.
-export function createCaptchaSolver(
-  ocr?: CaptchaOcr | null,
-  logger?: CaptchaLogger | null,
-): CaptchaSolver {
+export function createCaptchaSolver(): CaptchaSolver {
   let inflight: Promise<string> | null = null;
   let solved: string | null = null;
   let lastImageHash: string | null = null;
-  let ocrAttempts = 0;
-  // The current solve's (image, code), banked as a training sample only once the
-  // code is confirmed to have cleared the captcha (verified label).
-  let pending: { code: string; image: Uint8Array } | null = null;
-  // Set ONLY when a code came from a HUMAN Telegram reply (never OCR). Drives the
-  // accepted/rejected echo so the human knows their reply landed and worked —
-  // OCR solves stay silent. `notifier` is captured so confirm()/invalidate()
-  // (which take no args) can reach the same chat to reply.
+  // The last code came from a HUMAN Telegram reply. Drives the accepted/rejected
+  // echo so the human knows their reply landed and worked. `notifier` is captured
+  // so confirm()/invalidate() (which take no args) can reach the same chat.
   let humanCode: string | null = null;
   let notifier: CaptchaNotifier | null = null;
 
@@ -280,25 +254,6 @@ export function createCaptchaSolver(
     const imgRes = await client.getFullUrl(imgUrl);
     const img = new Uint8Array(await imgRes.arrayBuffer());
 
-    // Try the machine solver first (bounded attempts). A confident read returns
-    // a code with NO Telegram photo at all. If it's wrong, the resubmit fails →
-    // invalidate() → the next solve sends the photo to a human. So OCR can only
-    // save taps, never cost a booking.
-    if (ocr && ocrAttempts < MAX_OCR_ATTEMPTS) {
-      ocrAttempts++;
-      try {
-        const guess = await ocr.read(img);
-        if (guess) {
-          log(`Captcha OCR read "${guess}" — trying it (human fallback if wrong)`);
-          pending = { code: guess, image: img };
-          return guess;
-        }
-        log("Captcha OCR returned nothing — falling back to Telegram");
-      } catch (err) {
-        log(`Captcha OCR error (${err}) — falling back to Telegram`);
-      }
-    }
-
     const hash = createHash("sha256").update(img).digest("hex");
     if (hash !== lastImageHash) {
       await tg.sendPhoto(img, "REBOKS captcha — reply with the code");
@@ -308,7 +263,6 @@ export function createCaptchaSolver(
     }
     const code = await tg.awaitReply(CAPTCHA_REPLY_TIMEOUT_MS, log);
     if (!code) throw new Error("No captcha code received from Telegram within timeout");
-    pending = { code, image: img };
     humanCode = code;
     notifier = tg;
     // Acknowledge immediately so the human sees their reply was read AND can spot
@@ -344,7 +298,6 @@ export function createCaptchaSolver(
         solved = null;
         lastImageHash = null; // the fresh challenge's image must be sent
       }
-      if (pending?.code === code) pending = null; // wrong code → don't log it
       // Tell the human their code bounced so they know to send another. Fires
       // once (humanCode is cleared) and only for human-supplied codes.
       if (humanCode === code) {
@@ -355,14 +308,7 @@ export function createCaptchaSolver(
       }
     },
     confirm(code) {
-      // Verified correct: bank the (image, code) sample exactly once. Logs OCR-
-      // and human-solved captchas alike — both are now known-correct labels.
-      if (logger && pending && pending.code === code) {
-        logger.log(pending.image, code);
-        pending = null;
-      }
-      // Confirm to the human their code cleared the captcha. Fires once and only
-      // for human-supplied codes (an OCR solve leaves humanCode null → silent).
+      // Confirm to the human their code cleared the captcha. Fires once.
       if (humanCode === code) {
         void notifier?.send?.(`✅ Captcha accepted — "<code>${escapeHtml(code)}</code>" worked.`);
         humanCode = null;

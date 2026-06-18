@@ -2,10 +2,6 @@ FROM node:22-slim
 
 WORKDIR /app
 
-# onnxruntime-node (captcha CNN) links libgomp at runtime; slim lacks it.
-RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 \
-    && rm -rf /var/lib/apt/lists/*
-
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers
 ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
 
