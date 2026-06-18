@@ -1,4 +1,0 @@
-numpy
-pillow
-boto3
-onnx
