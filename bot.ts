@@ -17,8 +17,6 @@ import {
   type CaptchaSolver,
   type CartItem,
 } from "./src/api/booking.js";
-import { createCaptchaOcr } from "./src/captcha/pipeline.js";
-import { createCaptchaLogger } from "./src/captcha/logger.js";
 import { resolveGroups } from "./src/api/filters.js";
 import {
   calcTargetDate,
@@ -216,14 +214,10 @@ export async function runBot(options: {
   const tg = createTelegram();
   if (tg) log("Telegram notifications enabled");
 
-  // One shared solver for the whole run: CNN-first (trained model.onnx, if one
-  // exists yet), human Telegram fallback on miss. Shared so a concurrent burst
-  // coordinates onto one solve and reuses the validated code (see createCaptchaSolver).
-  const ocr = createCaptchaOcr();
-  log(ocr ? "Captcha OCR enabled (CNN, human fallback)" : "Captcha OCR disabled — human Telegram solve only");
-  const captchaLogger = createCaptchaLogger();
-  if (captchaLogger) log(`Captcha solve-logging enabled → ${process.env.CAPTCHA_LOG_DIR} (building CNN dataset)`);
-  const captchaSolver = createCaptchaSolver(ocr, captchaLogger);
+  // One shared solver for the whole run: human Telegram solve. Shared so a
+  // concurrent burst coordinates onto one solve and reuses the validated code
+  // (see createCaptchaSolver).
+  const captchaSolver = createCaptchaSolver();
 
   const db = createSupabaseWriter();
   if (db) log("Supabase DB writer enabled");

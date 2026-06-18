@@ -74,39 +74,3 @@ variable "task_memory" {
   type        = number
   default     = 1024
 }
-
-variable "train_image_override" {
-  description = "Override training container image (used before the train ECR image exists)"
-  type        = string
-  default     = ""
-}
-
-variable "train_task_cpu" {
-  description = "Fargate CPU units for the training task (2048 = 2 vCPU)"
-  type        = number
-  default     = 2048
-}
-
-variable "train_task_memory" {
-  description = "Fargate memory in MiB for the training task"
-  type        = number
-  default     = 4096
-}
-
-variable "train_threshold" {
-  description = "Retrain only when this many NEW captcha samples have accumulated since the last train"
-  type        = number
-  default     = 500
-}
-
-variable "train_schedule_cron" {
-  description = "Cron for the threshold-check/train job (the job self-skips when below threshold)"
-  type        = string
-  default     = "cron(0 3 ? * SUN *)"
-}
-
-variable "train_timeout_seconds" {
-  description = "Hard wall-clock cap on the training container so it can never run indefinitely"
-  type        = number
-  default     = 3600
-}

@@ -317,105 +317,6 @@ describe("captcha solver (dedup + concurrency coordination)", () => {
     assert.equal(tg.photoCount(), 2);
   });
 
-  function makeOcr(reply: string | null) {
-    let calls = 0;
-    return {
-      calls: () => calls,
-      async read(_img: Uint8Array): Promise<string | null> {
-        calls++;
-        return reply;
-      },
-    };
-  }
-
-  it("uses an OCR read and sends no photo", async () => {
-    const client = makeClient(() => Uint8Array.from([5]));
-    const tg = makeTg();
-    const ocr = makeOcr("AbCdE");
-    const solver = createCaptchaSolver(ocr);
-    const code = await solver.solve(client, CAPTCHA_HTML, tg, noop);
-    assert.equal(code, "AbCdE");
-    assert.equal(tg.photoCount(), 0); // machine solved it — no human tap
-    assert.equal(ocr.calls(), 1);
-  });
-
-  it("falls back to Telegram when OCR returns null", async () => {
-    const client = makeClient(() => Uint8Array.from([5]));
-    const tg = makeTg();
-    const solver = createCaptchaSolver(makeOcr(null));
-    const code = await solver.solve(client, CAPTCHA_HTML, tg, noop);
-    assert.equal(code, "1234"); // the human reply
-    assert.equal(tg.photoCount(), 1);
-  });
-
-  it("tries OCR once; a rejected read falls back to a human photo", async () => {
-    const client = makeClient(() => Uint8Array.from([5]));
-    const tg = makeTg();
-    const ocr = makeOcr("WRONG");
-    const solver = createCaptchaSolver(ocr);
-    const c1 = await solver.solve(client, CAPTCHA_HTML, tg, noop);
-    assert.equal(c1, "WRONG");
-    assert.equal(tg.photoCount(), 0);
-    solver.invalidate(c1); // OCR guess was rejected on resubmit
-    const c2 = await solver.solve(client, CAPTCHA_HTML, tg, noop);
-    assert.equal(c2, "1234"); // human, not OCR again
-    assert.equal(tg.photoCount(), 1);
-    assert.equal(ocr.calls(), 1); // OCR not retried
-  });
-
-  function makeLogger() {
-    const calls: { code: string }[] = [];
-    return {
-      calls,
-      log(_img: Uint8Array, code: string): void {
-        calls.push({ code });
-      },
-    };
-  }
-
-  it("banks a sample only after confirm (verified label)", async () => {
-    const client = makeClient(() => Uint8Array.from([5]));
-    const logger = makeLogger();
-    const solver = createCaptchaSolver(null, logger);
-    const code = await solver.solve(client, CAPTCHA_HTML, makeTg(), noop);
-    assert.equal(logger.calls.length, 0); // not logged until confirmed
-    solver.confirm(code);
-    assert.equal(logger.calls.length, 1);
-    assert.equal(logger.calls[0].code, "1234");
-  });
-
-  it("does NOT log a typo: invalidate discards the sample", async () => {
-    const client = makeClient(() => Uint8Array.from([5]));
-    const logger = makeLogger();
-    const solver = createCaptchaSolver(null, logger);
-    const code = await solver.solve(client, CAPTCHA_HTML, makeTg(), noop);
-    solver.invalidate(code); // resubmit still showed captcha → wrong code
-    solver.confirm(code); // a stale confirm must not resurrect it
-    assert.equal(logger.calls.length, 0);
-  });
-
-  it("logs a verified OCR read too", async () => {
-    const client = makeClient(() => Uint8Array.from([5]));
-    const logger = makeLogger();
-    const solver = createCaptchaSolver(makeOcr("AbCdE"), logger);
-    const code = await solver.solve(client, CAPTCHA_HTML, makeTg(), noop);
-    assert.equal(code, "AbCdE");
-    solver.confirm(code);
-    assert.equal(logger.calls.length, 1);
-    assert.equal(logger.calls[0].code, "AbCdE");
-  });
-
-  it("logs once across a confirmed burst", async () => {
-    const client = makeClient(() => Uint8Array.from([5]));
-    const logger = makeLogger();
-    const solver = createCaptchaSolver(null, logger);
-    const code = await solver.solve(client, CAPTCHA_HTML, makeTg(), noop);
-    solver.confirm(code);
-    solver.confirm(code); // duplicate confirms from other burst callers
-    solver.confirm(code);
-    assert.equal(logger.calls.length, 1);
-  });
-
   it("echoes the human's code on read, then confirms it worked", async () => {
     const client = makeClient(() => Uint8Array.from([5]));
     const tg = makeTg("ai2wL");
@@ -450,16 +351,6 @@ describe("captcha solver (dedup + concurrency coordination)", () => {
     solver.confirm(code); // duplicate confirms from other burst callers
     // 1 ack + 1 accepted, no second accepted
     assert.equal(tg.sent().filter((m) => /accepted/i.test(m)).length, 1);
-  });
-
-  it("stays silent for an OCR solve (no human reply to confirm)", async () => {
-    const client = makeClient(() => Uint8Array.from([5]));
-    const tg = makeTg();
-    const solver = createCaptchaSolver(makeOcr("AbCdE"));
-    const code = await solver.solve(client, CAPTCHA_HTML, tg, noop);
-    assert.equal(code, "AbCdE");
-    solver.confirm(code);
-    assert.equal(tg.sent().length, 0); // machine path never echoes
   });
 });
 

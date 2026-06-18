@@ -7,12 +7,6 @@ locals {
     : "${aws_ecr_repository.bot.repository_url}:latest"
   )
 
-  train_container_image = (
-    var.train_image_override != ""
-    ? var.train_image_override
-    : "${aws_ecr_repository.train.repository_url}:latest"
-  )
-
   ssm_secrets = toset([
     "NUS_USERNAME",
     "NUS_PASSWORD",
