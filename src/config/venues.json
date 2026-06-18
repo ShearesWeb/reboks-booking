@@ -14,6 +14,20 @@
       "slotStart": "21:00"
     },
     {
+      "key": "USC Hall (Halls/RCs) - After Hours (Start 9.30pm) @ University Sports Centre - Sports Hall / Whole USC Sport Halls",
+      "activityId": "296",
+      "venueId": "40",
+      "subVenueId": "163",
+      "slotStart": "21:00"
+    },
+    {
+      "key": "UTSH 2 (Halls/RCs) - After Hours (Start 9.30pm) @ University Town - Sports Hall 2 / Whole Sports Hall 2",
+      "activityId": "280",
+      "venueId": "22",
+      "subVenueId": "152",
+      "slotStart": "21:00"
+    },
+    {
       "key": "Other Sports Activity @ University Sports Centre - Sports Hall / USC - Basketball Court 1",
       "activityId": "246",
       "venueId": "40",
@@ -56,37 +70,17 @@
       "subVenueId": "161"
     },
     {
-      "key": "USC Hall (Halls/RCs) - After Hours (Start 9.30pm) @ University Sports Centre - Sports Hall / Whole USC Sport Halls",
-      "activityId": "296",
-      "venueId": "40",
-      "subVenueId": "163",
+      "key": "Field (Halls/RCs) - After Hours (Start 9.30pm) @ Kent Ridge - Multi-purpose Fields / Multipurpose Field 2",
+      "activityId": "252",
+      "venueId": "8",
+      "subVenueId": "66",
       "slotStart": "21:00"
     },
     {
-      "key": "MPSH6 Floorball (Halls/RCs) @ Kent Ridge - Multi-purpose Sports Hall 6 / Whole Multi-purpose Sports Hall 6",
-      "activityId": "268",
-      "venueId": "16",
-      "subVenueId": "140"
-    },
-    {
-      "key": "Floorball (Halls/RCs) - After Hours (Start 9.30pm) @ Kent Ridge - Multi-purpose Sports Hall 6 / Whole Multi-purpose Sports Hall 6",
-      "activityId": "253",
-      "venueId": "16",
-      "subVenueId": "140",
-      "slotStart": "21:00"
-    },
-    {
-      "key": "MPSH6 Dodgeball (Halls/RCs) - Aft Hrs @ Kent Ridge - Multi-purpose Sports Hall 6 / Whole Multi-purpose Sports Hall 6",
-      "activityId": "272",
-      "venueId": "16",
-      "subVenueId": "140",
-      "slotStart": "21:00"
-    },
-    {
-      "key": "MPSH6 Tchoukball (Halls/RCs) - Aft Hrs @ Kent Ridge - Multi-purpose Sports Hall 6 / Whole Multi-purpose Sports Hall 6",
-      "activityId": "271",
-      "venueId": "16",
-      "subVenueId": "140",
+      "key": "Field (Halls/RCs) - After Hours (Start 9.30pm) @ Kent Ridge - Multi-purpose Fields / Multipurpose Field 3",
+      "activityId": "252",
+      "venueId": "8",
+      "subVenueId": "67",
       "slotStart": "21:00"
     },
     {
@@ -102,10 +96,134 @@
       "subVenueId": "67"
     },
     {
-      "key": "Basketball (Halls/RCs) @ University Town - Sports Hall 2 / Whole Sports Hall 2",
+      "key": "Basketball (Halls/RCs) @ Kent Ridge - Outdoor Basketball Courts / Basketball Court 22",
       "activityId": "263",
-      "venueId": "22",
-      "subVenueId": "152"
+      "venueId": "2",
+      "subVenueId": "34"
+    },
+    {
+      "key": "Basketball (Halls/RCs) @ Kent Ridge - Outdoor Basketball Courts / Basketball Court 23",
+      "activityId": "263",
+      "venueId": "2",
+      "subVenueId": "35"
+    },
+    {
+      "key": "Basketball (Halls/RCs) - After Hours(Start 9.30pm) @ Kent Ridge - Outdoor Basketball Courts / Basketball Court 22",
+      "activityId": "254",
+      "venueId": "2",
+      "subVenueId": "34",
+      "slotStart": "21:00"
+    },
+    {
+      "key": "Basketball (Halls/RCs) - After Hours(Start 9.30pm) @ Kent Ridge - Outdoor Basketball Courts / Basketball Court 23",
+      "activityId": "254",
+      "venueId": "2",
+      "subVenueId": "35",
+      "slotStart": "21:00"
+    },
+    {
+      "key": "Handball (Halls/RCs) - After Hours (Start 9.30pm) @ Kent Ridge - Outdoor Handball/Netball Courts / Outdoor Handball Court 1",
+      "activityId": "258",
+      "venueId": "3",
+      "subVenueId": "42",
+      "slotStart": "21:00"
+    },
+    {
+      "key": "Handball (Halls/RCs) - After Hours (Start 9.30pm) @ Kent Ridge - Outdoor Handball/Netball Courts / Outdoor Handball Court 2",
+      "activityId": "258",
+      "venueId": "3",
+      "subVenueId": "43",
+      "slotStart": "21:00"
+    },
+    {
+      "key": "Handball Court 1-2 (Halls/RCs) @ Kent Ridge - Outdoor Handball/Netball Courts / Outdoor Handball Court 1",
+      "activityId": "262",
+      "venueId": "3",
+      "subVenueId": "42"
+    },
+    {
+      "key": "Handball Court 1-2 (Halls/RCs) @ Kent Ridge - Outdoor Handball/Netball Courts / Outdoor Handball Court 2",
+      "activityId": "262",
+      "venueId": "3",
+      "subVenueId": "43"
+    },
+    {
+      "key": "Tennis Court 1 to 13 (Halls/RCs) @ Kent Ridge - Outdoor Tennis Courts / Tennis Court 1",
+      "activityId": "266",
+      "venueId": "6",
+      "subVenueId": "49"
+    },
+    {
+      "key": "Tennis Court 1 to 13 (Halls/RCs) @ Kent Ridge - Outdoor Tennis Courts / Tennis Court 2",
+      "activityId": "266",
+      "venueId": "6",
+      "subVenueId": "50"
+    },
+    {
+      "key": "Tennis Court 1 to 13 (Halls/RCs) @ Kent Ridge - Outdoor Tennis Courts / Tennis Court 3",
+      "activityId": "266",
+      "venueId": "6",
+      "subVenueId": "51"
+    },
+    {
+      "key": "Tennis Court 1 to 13 (Halls/RCs) @ Kent Ridge - Outdoor Tennis Courts / Tennis Court 4",
+      "activityId": "266",
+      "venueId": "6",
+      "subVenueId": "52"
+    },
+    {
+      "key": "Tennis Court 1 to 13 (Halls/RCs) @ Kent Ridge - Outdoor Tennis Courts / Tennis Court 5",
+      "activityId": "266",
+      "venueId": "6",
+      "subVenueId": "53"
+    },
+    {
+      "key": "Tennis Court 1 to 13 (Halls/RCs) @ Kent Ridge - Outdoor Tennis Courts / Tennis Court 6",
+      "activityId": "266",
+      "venueId": "6",
+      "subVenueId": "54"
+    },
+    {
+      "key": "Tennis Court 1 to 13 (Halls/RCs) @ Kent Ridge - Outdoor Tennis Courts / Tennis Court 7",
+      "activityId": "266",
+      "venueId": "6",
+      "subVenueId": "55"
+    },
+    {
+      "key": "Tennis Court 1 to 13 (Halls/RCs) @ Kent Ridge - Outdoor Tennis Courts / Tennis Court 8",
+      "activityId": "266",
+      "venueId": "6",
+      "subVenueId": "56"
+    },
+    {
+      "key": "Tennis Court 1 to 13 (Halls/RCs) @ Kent Ridge - Outdoor Tennis Courts / Tennis Court 9",
+      "activityId": "266",
+      "venueId": "6",
+      "subVenueId": "57"
+    },
+    {
+      "key": "Tennis Court 1 to 13 (Halls/RCs) @ Kent Ridge - Outdoor Tennis Courts / Tennis Court 10",
+      "activityId": "266",
+      "venueId": "6",
+      "subVenueId": "58"
+    },
+    {
+      "key": "Tennis Court 1 to 13 (Halls/RCs) @ Kent Ridge - Outdoor Tennis Courts / Tennis Court 11",
+      "activityId": "266",
+      "venueId": "6",
+      "subVenueId": "59"
+    },
+    {
+      "key": "Tennis Court 1 to 13 (Halls/RCs) @ Kent Ridge - Outdoor Tennis Courts / Tennis Court 12",
+      "activityId": "266",
+      "venueId": "6",
+      "subVenueId": "60"
+    },
+    {
+      "key": "Tennis Court 1 to 13 (Halls/RCs) @ Kent Ridge - Outdoor Tennis Courts / Tennis Court 13",
+      "activityId": "266",
+      "venueId": "6",
+      "subVenueId": "61"
     },
     {
       "key": "Squash Court 1-4 (Halls/RCs) @ Kent Ridge - Squash Courts / Squash Court 1",
@@ -118,6 +236,44 @@
       "activityId": "269",
       "venueId": "17",
       "subVenueId": "142"
+    },
+    {
+      "key": "Basketball (Halls/RCs) @ Kent Ridge - Outdoor Basketball Courts / Basketball Court 24",
+      "activityId": "263",
+      "venueId": "2",
+      "subVenueId": "36"
+    },
+    {
+      "key": "Basketball (Halls/RCs) @ Kent Ridge - Outdoor Basketball Courts / Basketball Court 25",
+      "activityId": "263",
+      "venueId": "2",
+      "subVenueId": "37"
+    },
+    {
+      "key": "Basketball (Halls/RCs) - After Hours(Start 9.30pm) @ Kent Ridge - Outdoor Basketball Courts / Basketball Court 24",
+      "activityId": "254",
+      "venueId": "2",
+      "subVenueId": "36",
+      "slotStart": "21:00"
+    },
+    {
+      "key": "Basketball (Halls/RCs) - After Hours(Start 9.30pm) @ Kent Ridge - Outdoor Basketball Courts / Basketball Court 25",
+      "activityId": "254",
+      "venueId": "2",
+      "subVenueId": "37",
+      "slotStart": "21:00"
+    },
+    {
+      "key": "Squash Court 1-4 (Halls/RCs) @ Kent Ridge - Squash Courts / Squash Court 3",
+      "activityId": "269",
+      "venueId": "17",
+      "subVenueId": "143"
+    },
+    {
+      "key": "Squash Court 1-4 (Halls/RCs) @ Kent Ridge - Squash Courts / Squash Court 4",
+      "activityId": "269",
+      "venueId": "17",
+      "subVenueId": "144"
     },
     {
       "key": "Swimming (Halls/RCs) @ Kent Ridge - Indoor Olympic-size Swimming Pool / Swimming Lane 4",
