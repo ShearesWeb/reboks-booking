@@ -46,3 +46,9 @@ record-session.mjs
 
 # OS
 .DS_Store
+
+# Go
+/reboks
+/cmd/reboks/reboks
+*.test
+*.out
