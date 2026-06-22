@@ -127,6 +127,69 @@ func TestPostFollowRedirectFollowsToFinalURL(t *testing.T) {
 	}
 }
 
+func TestPostFollowRedirectFollowsChain(t *testing.T) {
+	var hits []string
+	mux := http.NewServeMux()
+	mux.HandleFunc("/a", func(w http.ResponseWriter, r *http.Request) {
+		hits = append(hits, r.Method+" /a")
+		http.Redirect(w, r, "/b", http.StatusFound)
+	})
+	mux.HandleFunc("/b", func(w http.ResponseWriter, r *http.Request) {
+		hits = append(hits, r.Method+" /b")
+		http.Redirect(w, r, "/c", http.StatusFound)
+	})
+	mux.HandleFunc("/c", func(w http.ResponseWriter, r *http.Request) {
+		hits = append(hits, r.Method+" /c")
+		if r.Header.Get("Cookie") != "ci_session=seed" {
+			t.Errorf("cookie on final hop = %q", r.Header.Get("Cookie"))
+		}
+		w.WriteHeader(200)
+		w.Write([]byte("done"))
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	c := newTestClient(t, srv)
+	final, err := c.PostFollowRedirect("/a", url.Values{"pay": {"SUBMIT NOW"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasSuffix(final, "/c") {
+		t.Fatalf("final = %q, want suffix /c", final)
+	}
+	// First hop is the POST, subsequent hops switch to GET.
+	want := []string{"POST /a", "GET /b", "GET /c"}
+	if len(hits) != len(want) {
+		t.Fatalf("hits = %v, want %v", hits, want)
+	}
+	for i := range want {
+		if hits[i] != want[i] {
+			t.Fatalf("hits = %v, want %v", hits, want)
+		}
+	}
+}
+
+func TestPostFollowRedirectStopsAtCap(t *testing.T) {
+	var count int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		count++
+		// Always redirect to itself, forming an endless chain.
+		http.Redirect(w, r, "/loop", http.StatusFound)
+	}))
+	defer srv.Close()
+	c := newTestClient(t, srv)
+	final, err := c.PostFollowRedirect("/loop", url.Values{"x": {"1"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Initial POST + up to 5 follow hops = 6 requests max; loop must not run away.
+	if count > 6 {
+		t.Fatalf("request count = %d, want <= 6 (cap at 5 follows)", count)
+	}
+	if !strings.HasSuffix(final, "/loop") {
+		t.Fatalf("final = %q, want suffix /loop", final)
+	}
+}
+
 func TestGetFullURLReturnsBytes(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte("PNGDATA"))
