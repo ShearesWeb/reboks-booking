@@ -13,61 +13,8 @@ import (
 	"time"
 
 	"github.com/ShearesWeb/reboks-booking/internal/db"
+	"github.com/ShearesWeb/reboks-booking/internal/model"
 )
-
-const schemaSQL = `
-CREATE SCHEMA IF NOT EXISTS enum;
-CREATE TYPE enum.facility_type AS ENUM ('sheares','reboks','nus','external');
-CREATE TABLE facilities (
-    id SERIAL PRIMARY KEY,
-    venue TEXT NOT NULL,
-    sub_venue TEXT NOT NULL,
-    type enum.facility_type NOT NULL,
-    active BOOLEAN NOT NULL DEFAULT true,
-    CONSTRAINT facilities_venue_sub_venue_key UNIQUE (venue, sub_venue)
-);
-CREATE TABLE booking_schedules (
-    id SERIAL PRIMARY KEY,
-    facility_id INTEGER NOT NULL REFERENCES facilities(id) ON DELETE CASCADE,
-    day_of_week SMALLINT NOT NULL CHECK (day_of_week BETWEEN 0 AND 6),
-    hour SMALLINT NOT NULL CHECK (hour BETWEEN 0 AND 23),
-    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
-    CONSTRAINT booking_schedules_facility_day_hour_key UNIQUE (facility_id, day_of_week, hour)
-);
--- phase-4 migration columns:
-ALTER TABLE booking_schedules ADD COLUMN priority SMALLINT NOT NULL DEFAULT 100;
-ALTER TABLE booking_schedules ADD COLUMN reboks_activity TEXT;
--- two reboks facilities used by the sample yaml:
-INSERT INTO facilities (venue, sub_venue, type) VALUES
-  ('Kent Ridge - Stadium','Stadium Field 1','reboks'),
-  ('Kent Ridge - Multi-purpose Fields','Multipurpose Field 2','reboks');
-`
-
-// schemaNoFacilitiesSQL is schemaSQL without the two seed `INSERT INTO
-// facilities` rows, so ListReboksFacilities returns zero rows and the
-// `no reboks facilities` preflight guard trips.
-const schemaNoFacilitiesSQL = `
-CREATE SCHEMA IF NOT EXISTS enum;
-CREATE TYPE enum.facility_type AS ENUM ('sheares','reboks','nus','external');
-CREATE TABLE facilities (
-    id SERIAL PRIMARY KEY,
-    venue TEXT NOT NULL,
-    sub_venue TEXT NOT NULL,
-    type enum.facility_type NOT NULL,
-    active BOOLEAN NOT NULL DEFAULT true,
-    CONSTRAINT facilities_venue_sub_venue_key UNIQUE (venue, sub_venue)
-);
-CREATE TABLE booking_schedules (
-    id SERIAL PRIMARY KEY,
-    facility_id INTEGER NOT NULL REFERENCES facilities(id) ON DELETE CASCADE,
-    day_of_week SMALLINT NOT NULL CHECK (day_of_week BETWEEN 0 AND 6),
-    hour SMALLINT NOT NULL CHECK (hour BETWEEN 0 AND 23),
-    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
-    CONSTRAINT booking_schedules_facility_day_hour_key UNIQUE (facility_id, day_of_week, hour)
-);
-ALTER TABLE booking_schedules ADD COLUMN priority SMALLINT NOT NULL DEFAULT 100;
-ALTER TABLE booking_schedules ADD COLUMN reboks_activity TEXT;
-`
 
 // minimalWavesYAML is a one-wave, one-booking config used by preflight tests
 // where the rows never need to resolve (the guard fires first).
@@ -95,52 +42,87 @@ func writeTempYAML(t *testing.T, content string) string {
 	return p
 }
 
-func startPG(t *testing.T) (dsn string, stop func()) {
-	return startPGSchema(t, schemaSQL)
-}
-
-// startPGSchema starts a throwaway postgres:16 container and applies the given
-// schema SQL. Returns the DSN and a stop func.
-func startPGSchema(t *testing.T, schema string) (dsn string, stop func()) {
+// startPG starts a throwaway postgres:16-alpine container, waits for readiness,
+// and applies db.SchemaDDLForTests (the single source of truth — already carries
+// the migration-05 priority/reboks_activity columns). It returns a connected
+// *db.Store; the container and pool are torn down via t.Cleanup. Facility
+// fixtures are inserted by callers via store.InsertFacility (type-safe).
+func startPG(t *testing.T) *db.Store {
 	t.Helper()
-	name := fmt.Sprintf("reboks-seed-%d", time.Now().UnixNano())
-	if out, err := exec.Command("docker", "run", "-d", "--name", name,
-		"-e", "POSTGRES_PASSWORD=pw", "-e", "POSTGRES_DB=reboks",
-		"-p", "55441:5432", "postgres:16").CombinedOutput(); err != nil {
-		t.Fatalf("docker run: %v\n%s", err, out)
+	if exec.Command("docker", "info").Run() != nil {
+		t.Skip("docker not available")
 	}
-	stop = func() { _ = exec.Command("docker", "rm", "-f", name).Run() }
-	// wait for readiness
-	for i := 0; i < 60; i++ {
-		if exec.Command("docker", "exec", name, "pg_isready", "-U", "postgres").Run() == nil {
+
+	const (
+		pw   = "pgtest"
+		dbnm = "seed_test"
+	)
+	name := fmt.Sprintf("reboks-seed-pg-%d", time.Now().UnixNano())
+	runOut, err := exec.Command("docker", "run", "-d", "--name", name,
+		"-e", "POSTGRES_PASSWORD="+pw,
+		"-e", "POSTGRES_DB="+dbnm,
+		"-P", "postgres:16-alpine").CombinedOutput()
+	if err != nil {
+		t.Fatalf("docker run: %v\n%s", err, runOut)
+	}
+	t.Cleanup(func() {
+		_ = exec.Command("docker", "rm", "-f", name).Run()
+	})
+
+	// Retry until docker port mapping appears.
+	var hostPort string
+	for try := 0; try < 15; try++ {
+		portOut, perr := exec.Command("docker", "port", name, "5432/tcp").Output()
+		if perr == nil {
+			line := strings.SplitN(strings.TrimSpace(string(portOut)), "\n", 2)[0]
+			if i := strings.LastIndex(line, ":"); i >= 0 {
+				if p := line[i+1:]; p != "" {
+					hostPort = p
+					break
+				}
+			}
+		}
+		time.Sleep(300 * time.Millisecond)
+	}
+	if hostPort == "" {
+		t.Fatalf("docker port: no host port mapping for %s after retries", name)
+	}
+	dsn := fmt.Sprintf("postgres://postgres:%s@127.0.0.1:%s/%s?sslmode=disable", pw, hostPort, dbnm)
+
+	ctx := context.Background()
+	deadline := time.Now().Add(30 * time.Second)
+	var store *db.Store
+	for {
+		store, err = db.New(ctx, dsn)
+		if err == nil {
 			break
 		}
-		time.Sleep(time.Second)
+		if time.Now().After(deadline) {
+			t.Fatalf("postgres not ready: %v", err)
+		}
+		time.Sleep(300 * time.Millisecond)
 	}
-	cmd := exec.Command("docker", "exec", "-i", name, "psql", "-U", "postgres", "-d", "reboks", "-v", "ON_ERROR_STOP=1")
-	cmd.Stdin = stringReader(schema)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		stop()
-		t.Fatalf("apply schema: %v\n%s", err, out)
-	}
-	return "postgres://postgres:pw@127.0.0.1:55441/reboks?sslmode=disable", stop
-}
+	t.Cleanup(store.Close)
 
-func stringReader(s string) *os.File {
-	r, w, _ := os.Pipe()
-	go func() { _, _ = w.WriteString(s); _ = w.Close() }()
-	return r
+	if err := store.ApplySchema(ctx, db.SchemaDDLForTests); err != nil {
+		t.Fatalf("apply schema: %v", err)
+	}
+	return store
 }
 
 func TestRunIdempotent(t *testing.T) {
-	dsn, stop := startPG(t)
-	defer stop()
+	store := startPG(t)
 	ctx := context.Background()
-	store, err := db.New(ctx, dsn)
-	if err != nil {
-		t.Fatalf("db.New: %v", err)
+
+	// Two reboks facilities referenced by sampleYAML (type-safe fixtures).
+	for _, f := range []model.Facility{
+		{Venue: "Kent Ridge - Stadium", SubVenue: "Stadium Field 1", Type: model.FacilityReboks, Active: true},
+		{Venue: "Kent Ridge - Multi-purpose Fields", SubVenue: "Multipurpose Field 2", Type: model.FacilityReboks, Active: true},
+	} {
+		if err := store.InsertFacility(ctx, f); err != nil {
+			t.Fatalf("InsertFacility %+v: %v", f, err)
+		}
 	}
-	defer store.Close()
 
 	yamlPath := filepath.Join("..", "..", "config", "bookings_sample.yaml")
 	if err := os.WriteFile(yamlPath, []byte(sampleYAML), 0o644); err != nil {
@@ -188,18 +170,11 @@ func TestRunIdempotent(t *testing.T) {
 }
 
 func TestRunPreflightNoReboksFacilities(t *testing.T) {
-	if testing.Short() {
-		t.Skip("requires docker")
-	}
-	dsn, stop := startPGSchema(t, schemaNoFacilitiesSQL) // schema applied, zero facilities
-	defer stop()
+	// Schema applied (via db.SchemaDDLForTests) but NO facilities inserted, so
+	// ListReboksFacilities returns empty and the preflight guard trips.
+	store := startPG(t)
 	ctx := context.Background()
-	store, err := db.New(ctx, dsn)
-	if err != nil {
-		t.Fatalf("db.New: %v", err)
-	}
-	defer store.Close()
-	err = Run(ctx, store, writeTempYAML(t, minimalWavesYAML))
+	err := Run(ctx, store, writeTempYAML(t, minimalWavesYAML))
 	if err == nil || !strings.Contains(err.Error(), "no reboks facilities") {
 		t.Fatalf("want 'no reboks facilities' error, got %v", err)
 	}
