@@ -51,3 +51,31 @@ func TestEnumerateDateWindow_rangeOneIsJustTarget(t *testing.T) {
 		t.Fatalf("got %v, want single 2026-07-10", dates)
 	}
 }
+
+func TestFireTimestamp_todaySGTAtHHMMSS(t *testing.T) {
+	loc := sgt()
+	now := time.Date(2026, 6, 22, 3, 14, 59, 123, loc)
+	got := FireTimestamp(now, "09:00:00")
+	want := time.Date(2026, 6, 22, 9, 0, 0, 0, loc)
+	if !got.Equal(want) {
+		t.Fatalf("FireTimestamp = %s, want %s", got.Format(time.RFC3339), want.Format(time.RFC3339))
+	}
+}
+
+func TestFireTimestamp_usesSGTCalendarDayFromUTCNow(t *testing.T) {
+	// 2026-06-22 18:00 UTC == 2026-06-23 02:00 SGT -> fire is the 23rd 09:00 SGT.
+	now := time.Date(2026, 6, 22, 18, 0, 0, 0, time.UTC)
+	got := FireTimestamp(now, "09:00:00")
+	want := time.Date(2026, 6, 23, 9, 0, 0, 0, sgt())
+	if !got.Equal(want) {
+		t.Fatalf("FireTimestamp(UTC) = %s, want %s", got.Format(time.RFC3339), want.Format(time.RFC3339))
+	}
+}
+
+func TestFireTimestamp_handlesNoonString(t *testing.T) {
+	now := time.Date(2026, 6, 22, 1, 0, 0, 0, sgt())
+	got := FireTimestamp(now, "12:00:00")
+	if got.Hour() != 12 || got.Minute() != 0 || got.Second() != 0 {
+		t.Fatalf("got %02d:%02d:%02d, want 12:00:00", got.Hour(), got.Minute(), got.Second())
+	}
+}

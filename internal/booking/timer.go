@@ -1,6 +1,8 @@
 package booking
 
 import (
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -36,4 +38,25 @@ func EnumerateDateWindow(target time.Time, rangeDays int) []time.Time {
 		dates = append(dates, time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, loc))
 	}
 	return dates
+}
+
+// FireTimestamp returns the SGT wall-clock instant of today (the SGT calendar
+// day of now) at fireTime ("HH:MM:SS"). A bad string falls back to 09:00:00.
+func FireTimestamp(now time.Time, fireTime string) time.Time {
+	loc := sgt()
+	n := now.In(loc)
+	h, m, s := 9, 0, 0
+	parts := strings.Split(fireTime, ":")
+	if len(parts) == 3 {
+		if v, err := strconv.Atoi(parts[0]); err == nil {
+			h = v
+		}
+		if v, err := strconv.Atoi(parts[1]); err == nil {
+			m = v
+		}
+		if v, err := strconv.Atoi(parts[2]); err == nil {
+			s = v
+		}
+	}
+	return time.Date(n.Year(), n.Month(), n.Day(), h, m, s, 0, loc)
 }
