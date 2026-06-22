@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"time"
 
 	"github.com/chromedp/cdproto/network"
 	"github.com/chromedp/chromedp"
@@ -57,10 +58,13 @@ func waitURLContains(sub string) chromedp.Action {
 					return nil
 				}
 			}
+			// Cancel-aware poll interval: avoids busy-spinning a CPU core
+			// during the seconds-long cross-origin ADFS redirect waits,
+			// while still failing fast on context cancellation.
 			select {
 			case <-ctx.Done():
 				return ctx.Err()
-			default:
+			case <-time.After(50 * time.Millisecond):
 			}
 		}
 	})
