@@ -1779,13 +1779,15 @@ Steps:
   	"sync"
   )
 
-  // baseURL is overridable via REBOKS_BASE_URL so tests can point at an httptest server.
-  var baseURL = func() string {
+  // reboksBaseURL returns the REBOKS base URL, honoring REBOKS_BASE_URL. Read
+  // PER CALL (not at package init) so tests can point the client at an httptest
+  // server via t.Setenv after the package has already loaded.
+  func reboksBaseURL() string {
   	if v := os.Getenv("REBOKS_BASE_URL"); v != "" {
   		return v
   	}
   	return "https://reboks.nus.edu.sg/nus_public_web/public/index.php"
-  }()
+  }
 
   var csrfRe = regexp.MustCompile(`name="csrf_test_name"\s+value="([^"]+)"`)
 
@@ -1831,7 +1833,7 @@ Steps:
   }
 
   func (c *Client) url(path string) string {
-  	return baseURL + path
+  	return reboksBaseURL() + path
   }
 
   func (c *Client) extractCSRF(html string) {
