@@ -3,6 +3,7 @@ package booking
 import (
 	"context"
 	"net/url"
+	"sync"
 	"time"
 
 	"github.com/ShearesWeb/reboks-booking/internal/model"
@@ -45,11 +46,8 @@ func startKeepalive(ctx context.Context, c *reboks.Client, intervalSeconds int) 
 			}
 		}
 	}()
-	var once bool
+	var once sync.Once
 	return func() {
-		if !once {
-			once = true
-			close(done)
-		}
+		once.Do(func() { close(done) })
 	}
 }

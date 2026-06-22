@@ -20,12 +20,24 @@ const (
 
 // lastSearchHTML holds the most recent search/captcha page HTML so the captcha
 // solver's fetchImage closure can resolve the per-challenge image URL from the
-// live page (the image is never a static path). htmlMu guards it.
+// live page (the image is never a static path). htmlMu guards the read/write.
+//
+// SAFETY INVARIANT (single-tenant captcha solving): Captcha must be solved
+// during the solo prime (single-tenant) before any concurrent fireGroup calls;
+// concurrent burst relies on the cached solved code, not on lastSearchHTML.
+// The live-fire (Task 8) solves the captcha during a SOLO prime search run
+// sequentially BEFORE the concurrent burst, and the single-flight solver then
+// returns the cached code without re-reading lastSearchHTML — so the burst
+// never races on this global for a fresh challenge. htmlMu still guards every
+// access so the value is never read/written under a torn write.
 var (
 	lastSearchHTML string
 	htmlMu         sync.Mutex
 )
 
+// setLastSearchHTML records the latest search/captcha page. Safe to call from
+// the solo prime (see SAFETY INVARIANT above); the concurrent burst does not
+// rely on the value it writes because the captcha code is already cached.
 func setLastSearchHTML(h string) {
 	htmlMu.Lock()
 	lastSearchHTML = h
@@ -33,7 +45,9 @@ func setLastSearchHTML(h string) {
 }
 
 // LastSearchHTML returns the most recent search/captcha page HTML, for the
-// captcha solver's fetchImage closure (bound in cmd/reboks).
+// captcha solver's fetchImage closure (bound in cmd/reboks). It is only read
+// for a live captcha challenge, which by the SAFETY INVARIANT above happens
+// during the single-tenant solo prime — never concurrently across the burst.
 func LastSearchHTML() string {
 	htmlMu.Lock()
 	h := lastSearchHTML

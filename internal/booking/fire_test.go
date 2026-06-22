@@ -62,8 +62,17 @@ func TestFireGroup_dryRunDoesNotAddToCart(t *testing.T) {
 	if added {
 		t.Fatal("dry-run reported a booking added")
 	}
+	// SAFETY CONTRACT: dry-run must perform ZERO mutating calls. Assert every
+	// mutating method count is 0 so a future refactor that slips a ClearCart or
+	// Checkout in before the dry-run guard fails this test.
 	if n := atomic.LoadInt32(&f.addCalls); n != 0 {
 		t.Fatalf("dry-run called AddToCart %d times, want 0", n)
+	}
+	if n := atomic.LoadInt32(&f.clearCalls); n != 0 {
+		t.Fatalf("dry-run called ClearCart %d times, want 0", n)
+	}
+	if n := atomic.LoadInt32(&f.checkoutN); n != 0 {
+		t.Fatalf("dry-run called Checkout %d times, want 0", n)
 	}
 }
 
