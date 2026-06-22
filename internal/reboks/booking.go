@@ -1,9 +1,13 @@
 package reboks
 
 import (
+	"net/url"
 	"regexp"
 	"strconv"
 	"time"
+
+	"github.com/ShearesWeb/reboks-booking/internal/config"
+	"github.com/ShearesWeb/reboks-booking/internal/model"
 )
 
 var hourRe = regexp.MustCompile(`(?i)(\d{1,2}):(\d{2})\s*(am|pm)?`)
@@ -33,4 +37,30 @@ func NormalizeHour(timeStr string) string {
 // FormatDateHuman renders t as the REBOKS search date format "Mon, 25 Aug 2026".
 func FormatDateHuman(t time.Time) string {
 	return t.Format("Mon, 02 Jan 2006")
+}
+
+const groupBookingPath = "/facilities/group_booking"
+const groupExclusivePath = "/facilities/group_exclusive_booking"
+
+// groupOneID is the locked constant for "NUS Halls & Residential Colleges".
+const groupOneID = "94"
+
+// BuildSearchURL ports buildSearchUrl: an ordered query against group_booking.
+// group_filter_one is the locked constant 94; group_filter_two is the resolved
+// category id carried in s.GroupTwo.
+func BuildSearchURL(s config.Settings, ids model.ReboksIDs, fromHuman, toHuman, csrf string) string {
+	q := url.Values{}
+	q.Set("csrf_test_name", csrf)
+	q.Set("group_filter_one", groupOneID)
+	q.Set("group_filter_two", s.GroupTwo)
+	q.Set("group_activity_filter", ids.ActivityID)
+	q.Set("group_venue_filter", ids.VenueID)
+	q.Set("group_subvenue_filter", ids.SubVenueID)
+	q.Set("day_filter", "")
+	q.Set("date_filter_from", fromHuman)
+	q.Set("date_filter_to", toHuman)
+	q.Set("time_filter_from", "")
+	q.Set("time_filter_to", "")
+	q.Set("search", "Search")
+	return groupBookingPath + "?" + q.Encode()
 }
