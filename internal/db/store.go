@@ -36,6 +36,16 @@ func (s *Store) Close() {
 	}
 }
 
+// ApplySchema executes arbitrary DDL against the pool. It is intended for test
+// helpers that need to bootstrap a throwaway database (e.g. integration tests
+// in other packages that cannot access the unexported testSchemaDDL constant).
+func (s *Store) ApplySchema(ctx context.Context, ddl string) error {
+	if _, err := s.pool.Exec(ctx, ddl); err != nil {
+		return fmt.Errorf("apply schema: %w", err)
+	}
+	return nil
+}
+
 // ListReboksFacilities returns every type='reboks' facility (active or not).
 func (s *Store) ListReboksFacilities(ctx context.Context) ([]model.Facility, error) {
 	rows, err := s.pool.Query(ctx,
