@@ -61,6 +61,20 @@ func TestBookingRowsFromCart_unknownSubVenueIsError(t *testing.T) {
 	}
 }
 
+func TestBookingRowsFromCart_unparseableTimeFromIsError(t *testing.T) {
+	idByVenueSub := map[string]int{"Stadium Field 1": 1}
+	for _, bad := range []string{"", "bogus", "noon"} {
+		items := []cartFixture{{SubVenue: "Stadium Field 1", Date: "2026-08-25", From: bad, To: "20:00"}}
+		got, err := bookingRowsFromCart(toModelCart(items), idByVenueSub)
+		if err == nil {
+			t.Fatalf("From=%q: expected error for unparseable time, got nil (rows=%+v)", bad, got)
+		}
+		if got != nil {
+			t.Fatalf("From=%q: expected nil rows on error, got %+v", bad, got)
+		}
+	}
+}
+
 type slotFixture struct {
 	Row      int
 	From, To string

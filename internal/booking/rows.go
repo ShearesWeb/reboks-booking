@@ -13,21 +13,29 @@ import (
 type slot = model.Slot
 type cartItem = model.CartItem
 
-// startHour parses a normalized "H:MM" (reboks.NormalizeHour output, NOT
-// zero-padded) into its integer start hour, and reports whether the slot starts
-// exactly on the hour (MM == 00). Off-the-hour slots (e.g. 21:30 after-hours)
-// are not bookable on the hour grid and are dropped by inWindowRows.
-func startHour(timeStr string) (hour int, onHour bool) {
+// hourOf parses a normalized "H:MM" (reboks.NormalizeHour output, NOT
+// zero-padded) into its integer start hour. It returns whether the slot starts
+// exactly on the hour (MM == 00) and a non-nil error only when the input is
+// truly unparseable (no colon, non-numeric hour, or hour outside 0..23). An
+// off-the-hour-but-valid time (e.g. "9:30 PM" -> 21, onHour=false, err=nil) is
+// NOT an error: it carries a real hour, it just is not on the bookable grid.
+// Distinguishing these two cases matters: bookingRowsFromCart records a row
+// from the hour, so an unparseable TimeFrom must error rather than silently
+// insert Hour=0 (DB corruption), while an off-the-hour slot is recorded fine.
+func hourOf(timeStr string) (hour int, onHour bool, err error) {
 	norm := reboks.NormalizeHour(timeStr)
 	parts := strings.SplitN(norm, ":", 2)
 	if len(parts) != 2 {
-		return 0, false
+		return 0, false, fmt.Errorf("unparseable time %q", timeStr)
 	}
-	h, err := strconv.Atoi(parts[0])
-	if err != nil {
-		return 0, false
+	h, convErr := strconv.Atoi(parts[0])
+	if convErr != nil {
+		return 0, false, fmt.Errorf("unparseable hour in %q: %w", timeStr, convErr)
 	}
-	return h, parts[1] == "00"
+	if h < 0 || h > 23 {
+		return 0, false, fmt.Errorf("hour %d out of range in %q", h, timeStr)
+	}
+	return h, parts[1] == "00", nil
 }
 
 // inWindowRows keeps only slots whose real start hour is on the hour AND is in
@@ -37,8 +45,10 @@ func startHour(timeStr string) (hour int, onHour bool) {
 func inWindowRows(slots []model.Slot, wantedHours map[int]bool) []model.Slot {
 	out := make([]model.Slot, 0, len(slots))
 	for _, s := range slots {
-		h, onHour := startHour(s.TimeFrom)
-		if onHour && wantedHours[h] {
+		// Selection, not recording: an unparseable TimeFrom is simply not in
+		// the window, so drop it silently (err -> onHour stays false).
+		h, onHour, err := hourOf(s.TimeFrom)
+		if err == nil && onHour && wantedHours[h] {
 			out = append(out, s)
 		}
 	}
@@ -61,7 +71,12 @@ func bookingRowsFromCart(items []model.CartItem, facilityIDByVenueSub map[string
 		if err != nil {
 			return nil, fmt.Errorf("bookingRowsFromCart: bad date %q: %w", it.Date, err)
 		}
-		h, _ := startHour(it.TimeFrom)
+		// Recording: an unparseable TimeFrom must error, never silently insert
+		// Hour=0. Off-the-hour-but-valid ("9:30 PM" -> 21) succeeds.
+		h, _, err := hourOf(it.TimeFrom)
+		if err != nil {
+			return nil, fmt.Errorf("bookingRowsFromCart: %w", err)
+		}
 		out = append(out, model.FacilityBooking{FacilityID: fid, BookedDate: d, Hour: h})
 	}
 	return out, nil
