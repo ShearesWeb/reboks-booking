@@ -1,4 +1,5 @@
 node_modules
+src/node_modules
 dist
 .git
 .github
@@ -10,3 +11,9 @@ auth-failure-*.png
 .playwright-cli
 session-actions.log
 record-session.mjs
+
+# TS sources (deleted at cutover; ignore now so they never enter the Go image)
+*.ts
+src/**/*.ts
+package*.json
+tsconfig.json

@@ -1,26 +1,45 @@
-FROM node:22-slim
+# syntax=docker/dockerfile:1
+
+# ---- build stage ----
+FROM golang:1.26-bookworm AS build
+WORKDIR /src
+
+# Cache module downloads.
+COPY go.mod go.sum ./
+RUN go mod download
+
+# Build the static binary.
+COPY . .
+ENV CGO_ENABLED=0 GOOS=linux GOARCH=amd64
+RUN go build -trimpath -ldflags="-s -w" -o /out/reboks ./cmd/reboks
+
+# ---- runtime stage ----
+FROM debian:bookworm-slim AS runtime
+
+# Headless Chrome for chromedp (internal/auth), plus CA certs, fonts, tzdata.
+RUN apt-get update && apt-get install --no-install-recommends -y \
+      chromium \
+      ca-certificates \
+      fonts-liberation \
+      tzdata \
+    && rm -rf /var/lib/apt/lists/*
+
+ENV TZ=Asia/Singapore
+ENV CHROME_BIN=/usr/bin/chromium
+
+# chromedp default exec path discovery also checks these:
+ENV CHROMEDP_NO_SANDBOX=true
 
 WORKDIR /app
+COPY --from=build /out/reboks /usr/local/bin/reboks
 
-ENV PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers
-ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
+# Baked-in config (catalog JSON + settings.yaml) produced by earlier phases.
+COPY config/ ./config/
 
-COPY package*.json ./
-RUN npm ci
-
-RUN npx playwright install --with-deps chromium && \
-    chmod -R 755 /opt/pw-browsers
-
-COPY tsconfig.json ./
-COPY cli.ts bot.ts check-slots.ts seed.ts ./
-COPY src/ src/
-
-ENV NODE_ENV=production
-
-RUN chown node:node /app
-
-USER node
+# Non-root.
+RUN useradd --create-home --uid 10001 app && chown -R app:app /app
+USER app
 
 # Hard wall-clock cap: SIGTERM at 600s, SIGKILL 30s later if it ignores it.
-ENTRYPOINT ["timeout", "-k", "30", "600", "npx", "tsx", "cli.ts"]
+ENTRYPOINT ["timeout", "-k", "30", "600", "/usr/local/bin/reboks"]
 CMD ["book"]
