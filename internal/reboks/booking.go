@@ -1,6 +1,7 @@
 package reboks
 
 import (
+	"fmt"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -104,4 +105,80 @@ func ParseSearchResults(html string) ([]model.Slot, string) {
 		params = pm[1]
 	}
 	return slots, params
+}
+
+var captchaRe = regexp.MustCompile(`(?i)Solving Captcha|captcha_setup|captcha_response`)
+var captchaImgRe = regexp.MustCompile(`src="([^"]*captcha_setup[^"]*)"`)
+
+// IsCaptchaPage reports whether html is the securimage challenge page.
+func IsCaptchaPage(html string) bool {
+	return captchaRe.MatchString(html)
+}
+
+// ExtractCaptchaImageURL returns the per-challenge captcha image URL from html,
+// or "" if absent.
+func ExtractCaptchaImageURL(html string) string {
+	m := captchaImgRe.FindStringSubmatch(html)
+	if m == nil {
+		return ""
+	}
+	return m[1]
+}
+
+// ExtractCaptchaFormCSRF returns the csrf_test_name value from the captcha
+// page form, or "" if absent.
+func ExtractCaptchaFormCSRF(html string) string {
+	m := csrfRe.FindStringSubmatch(html)
+	if m == nil {
+		return ""
+	}
+	return m[1]
+}
+
+// FetchCaptchaImage extracts the per-challenge captcha image URL from the page
+// HTML, resolves it against the REBOKS origin, and downloads the bytes.
+func FetchCaptchaImage(c *Client, pageHTML string) ([]byte, error) {
+	ref := ExtractCaptchaImageURL(pageHTML)
+	if ref == "" {
+		return nil, fmt.Errorf("reboks: no captcha image url in page")
+	}
+	base, err := url.Parse(reboksBaseURL())
+	if err != nil {
+		return nil, err
+	}
+	rel, err := url.Parse(ref)
+	if err != nil {
+		return nil, err
+	}
+	abs := base.ResolveReference(rel).String()
+	return c.GetFullURL(abs)
+}
+
+// BuildParams constructs the add-to-cart params token from IDs and ISO dates.
+// Format: 732|{activityId}|{venueId}|{isoFrom}|{isoTo}||5|{subVenueId}|| (732,5 constant).
+func BuildParams(ids model.ReboksIDs, isoFrom, isoTo string) string {
+	return "732|" + ids.ActivityID + "|" + ids.VenueID + "|" + isoFrom + "|" + isoTo + "||5|" + ids.SubVenueID + "||"
+}
+
+// BuildAddToCartURL ports buildAddToCartUrl. Param order is INSERTION order
+// (matching TS URLSearchParams), NOT alphabetical.
+func BuildAddToCartURL(csrf, resultRows, params string) string {
+	kv := []struct{ k, v string }{
+		{"csrf_test_name", csrf},
+		{"result", resultRows},
+		{"params", params},
+		{"add_cart", "Add to shopping cart"},
+	}
+	var b strings.Builder
+	b.WriteString(groupBookingPath)
+	b.WriteByte('?')
+	for i, p := range kv {
+		if i > 0 {
+			b.WriteByte('&')
+		}
+		b.WriteString(url.QueryEscape(p.k))
+		b.WriteByte('=')
+		b.WriteString(url.QueryEscape(p.v))
+	}
+	return b.String()
 }

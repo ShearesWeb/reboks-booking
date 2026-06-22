@@ -1,6 +1,8 @@
 package reboks
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -135,5 +137,85 @@ func TestParseSearchResultsEmpty(t *testing.T) {
 	}
 	if params != "" {
 		t.Fatalf("params = %q, want empty", params)
+	}
+}
+
+func TestIsCaptchaPage(t *testing.T) {
+	for _, h := range []string{
+		"<h1>Solving Captcha</h1>",
+		`<img src="x/captcha_setup?t=1">`,
+		`<input name="captcha_response">`,
+	} {
+		if !IsCaptchaPage(h) {
+			t.Errorf("IsCaptchaPage(%q) = false, want true", h)
+		}
+	}
+	if IsCaptchaPage(`<table id="table_exclusive"></table>`) {
+		t.Error("IsCaptchaPage(results) = true, want false")
+	}
+}
+
+func TestExtractCaptchaImageURL(t *testing.T) {
+	got := ExtractCaptchaImageURL(`<img src="/securimage/captcha_setup?abc=1">`)
+	if got != "/securimage/captcha_setup?abc=1" {
+		t.Fatalf("imageURL = %q", got)
+	}
+	if ExtractCaptchaImageURL(`<div>no image</div>`) != "" {
+		t.Fatal("imageURL should be empty when absent")
+	}
+}
+
+func TestExtractCaptchaFormCSRF(t *testing.T) {
+	got := ExtractCaptchaFormCSRF(`<input name="csrf_test_name" value="freshtok">`)
+	if got != "freshtok" {
+		t.Fatalf("formCSRF = %q", got)
+	}
+	if ExtractCaptchaFormCSRF("<div></div>") != "" {
+		t.Fatal("formCSRF should be empty when absent")
+	}
+}
+
+func TestFetchCaptchaImageDownloadsPerChallengeBytes(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte("PNGBYTES"))
+	}))
+	defer srv.Close()
+	t.Setenv("REBOKS_BASE_URL", srv.URL)
+	c := newTestClient(t, srv)
+	b, err := FetchCaptchaImage(c, `<img src="/securimage/captcha_setup?x=1">`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(b) != "PNGBYTES" {
+		t.Fatalf("body = %q", b)
+	}
+	if _, err := FetchCaptchaImage(c, `<div>no image</div>`); err == nil {
+		t.Fatal("want error when page has no captcha image url")
+	}
+}
+
+func TestBuildParams(t *testing.T) {
+	ids := model.ReboksIDs{ActivityID: "284", VenueID: "9", SubVenueID: "73"}
+	got := BuildParams(ids, "2026-07-25", "2026-07-25")
+	want := "732|284|9|2026-07-25|2026-07-25||5|73||"
+	if got != want {
+		t.Fatalf("BuildParams = %q, want %q", got, want)
+	}
+}
+
+func TestBuildAddToCartURL(t *testing.T) {
+	got := BuildAddToCartURL("abc123", "1|2", "732|284|9|2026-07-25|2026-07-25||5|73||")
+	for _, want := range []string{
+		"csrf_test_name=abc123",
+		"add_cart=Add+to+shopping+cart",
+		"result=1%7C2",
+		"params=732%7C284%7C9",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in %q", want, got)
+		}
+	}
+	if !strings.HasPrefix(got, "/facilities/group_booking?") {
+		t.Errorf("bad path: %q", got)
 	}
 }
