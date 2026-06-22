@@ -78,3 +78,33 @@ func (c *checkoutSearcher) Checkout(remark string) (bool, error) {
 	atomic.AddInt32(&c.checkoutN, 1)
 	return c.ok, nil
 }
+
+func TestDryRunFireThenFinalize_zeroMutations(t *testing.T) {
+	f := &checkoutSearcher{fakeSearcher: fakeSearcher{searchHTML: oneRowSearchHTML}, ok: true}
+	groups := []bookingGroup{
+		{FacilityID: 1, SubVenue: "Stadium Field 1", ReboksActivity: "Stadium Field No 1 (Halls/RCs)", Priority: 0, Hours: map[int]bool{19: true}},
+	}
+	// Simulate the per-date fire over a 2-date window in dry-run.
+	for di := 0; di < 2; di++ {
+		for _, g := range groups {
+			added, err := fireGroup(context.Background(), f, noopSolver{}, "/search", "fallback", g.Hours, true)
+			if err != nil {
+				t.Fatalf("fireGroup err: %v", err)
+			}
+			if added {
+				t.Fatal("dry-run fireGroup reported added")
+			}
+		}
+	}
+	rows, err := finalize(context.Background(), f, true, "remark", map[string]int{"Stadium Field 1": 1})
+	if err != nil {
+		t.Fatalf("finalize err: %v", err)
+	}
+	if rows != nil {
+		t.Fatalf("dry-run produced %d rows", len(rows))
+	}
+	if atomic.LoadInt32(&f.addCalls)+atomic.LoadInt32(&f.cartCalls)+atomic.LoadInt32(&f.clearCalls)+atomic.LoadInt32(&f.checkoutN) != 0 {
+		t.Fatalf("dry-run mutated server state: add=%d cart=%d clear=%d checkout=%d",
+			f.addCalls, f.cartCalls, f.clearCalls, f.checkoutN)
+	}
+}
