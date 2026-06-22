@@ -84,14 +84,16 @@ jobs:
           }
           put NUS_USERNAME       "$NUS_USERNAME"       SecureString
           put NUS_PASSWORD       "$NUS_PASSWORD"       SecureString
-          put DATABASE_URL       "$DATABASE_URL"       SecureString
+          put DB_PASSWORD        "$DB_PASSWORD"        SecureString
+          put PROJECT_REF        "$PROJECT_REF"        String
           put TELEGRAM_BOT_TOKEN "$TELEGRAM_BOT_TOKEN" SecureString
           put TELEGRAM_CHAT_ID   "$TELEGRAM_CHAT_ID"   String
           put TELEGRAM_LINKED_CHAT_ID "$TELEGRAM_LINKED_CHAT_ID" String
         env:
           NUS_USERNAME: ${{ secrets.NUS_USERNAME }}
           NUS_PASSWORD: ${{ secrets.NUS_PASSWORD }}
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          PROJECT_REF: ${{ vars.PROJECT_REF }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ vars.TELEGRAM_CHAT_ID }}
           TELEGRAM_LINKED_CHAT_ID: ${{ vars.TELEGRAM_LINKED_CHAT_ID }}

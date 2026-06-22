@@ -2,13 +2,27 @@ package config
 
 import (
 	"fmt"
+	"net"
+	"net/url"
 	"os"
 
 	"github.com/joho/godotenv"
 )
 
-// Env holds runtime secrets. DatabaseURL + reboks creds are required;
-// the Telegram fields are optional (captcha-assist only).
+// Supabase connection defaults, mirroring the intranet project's DB wiring
+// (see intranet .github/workflows/4-prd-release.yml + src/internal/config).
+// The pooler user is "postgres.<PROJECT_REF>" and the DSN carries the same
+// sslmode + multi-schema search_path the intranet uses.
+const (
+	defaultDBHost = "aws-1-ap-southeast-1.pooler.supabase.com"
+	defaultDBPort = "5432"
+	defaultDBName = "postgres"
+	dbSearchPath  = "public,internal,enum"
+)
+
+// Env holds runtime secrets. DatabaseURL (built from DB_PASSWORD + PROJECT_REF,
+// mirroring intranet) + the NUS creds are required; the Telegram fields are
+// optional (captcha-assist only).
 type Env struct {
 	DatabaseURL          string
 	ReboksUser           string
@@ -20,21 +34,68 @@ type Env struct {
 
 // LoadEnv reads process env (best-effort sourcing a local .env first).
 // A missing .env is fine; a missing required var is an error.
+//
+// The Postgres DSN is assembled from the same inputs the intranet project
+// uses: DB_PASSWORD (secret) + PROJECT_REF (the Supabase project ref). Host,
+// port, db name and user can be overridden via DB_HOST/DB_PORT/DB_NAME/DB_USER
+// (DB_USER defaults to "postgres.<PROJECT_REF>", the Supabase pooler format).
 func LoadEnv() (Env, error) {
 	_ = godotenv.Load() // optional; ignore "no such file"
+
 	e := Env{
-		DatabaseURL:          os.Getenv("DATABASE_URL"),
 		ReboksUser:           os.Getenv("NUS_USERNAME"),
 		ReboksPass:           os.Getenv("NUS_PASSWORD"),
 		TelegramBotToken:     os.Getenv("TELEGRAM_BOT_TOKEN"),
 		TelegramChatID:       os.Getenv("TELEGRAM_CHAT_ID"),
 		TelegramLinkedChatID: os.Getenv("TELEGRAM_LINKED_CHAT_ID"),
 	}
-	if e.DatabaseURL == "" {
-		return e, fmt.Errorf("DATABASE_URL is required")
+
+	dsn, err := buildDatabaseURL()
+	if err != nil {
+		return e, err
 	}
+	e.DatabaseURL = dsn
+
 	if e.ReboksUser == "" || e.ReboksPass == "" {
 		return e, fmt.Errorf("NUS_USERNAME and NUS_PASSWORD are required")
 	}
 	return e, nil
+}
+
+// buildDatabaseURL assembles the pgx DSN from discrete Supabase components,
+// mirroring intranet's postgres://user:pass@host:port/db?sslmode=disable&search_path=...
+func buildDatabaseURL() (string, error) {
+	password := os.Getenv("DB_PASSWORD")
+	if password == "" {
+		return "", fmt.Errorf("DB_PASSWORD is required")
+	}
+	projectRef := os.Getenv("PROJECT_REF")
+
+	user := os.Getenv("DB_USER")
+	if user == "" {
+		if projectRef == "" {
+			return "", fmt.Errorf("PROJECT_REF is required (used to derive the DB user postgres.<ref>), or set DB_USER explicitly")
+		}
+		user = "postgres." + projectRef
+	}
+
+	host := orDefault(os.Getenv("DB_HOST"), defaultDBHost)
+	port := orDefault(os.Getenv("DB_PORT"), defaultDBPort)
+	dbname := orDefault(os.Getenv("DB_NAME"), defaultDBName)
+
+	u := url.URL{
+		Scheme:   "postgres",
+		User:     url.UserPassword(user, password),
+		Host:     net.JoinHostPort(host, port),
+		Path:     "/" + dbname,
+		RawQuery: "sslmode=disable&search_path=" + url.QueryEscape(dbSearchPath),
+	}
+	return u.String(), nil
+}
+
+func orDefault(v, def string) string {
+	if v == "" {
+		return def
+	}
+	return v
 }

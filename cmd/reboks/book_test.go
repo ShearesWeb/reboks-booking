@@ -7,9 +7,11 @@ import (
 )
 
 func TestRunBook_parsesDryRunFlag(t *testing.T) {
-	// No DATABASE_URL/creds in the test env -> runBook must fail at config load,
-	// proving the flag parse happened and we did not attempt auth/network first.
-	t.Setenv("DATABASE_URL", "")
+	// No DB creds in the test env -> runBook must fail at config load, proving the
+	// flag parse happened and we did not attempt auth/network first.
+	t.Setenv("DB_PASSWORD", "")
+	t.Setenv("PROJECT_REF", "")
+	t.Setenv("DB_USER", "")
 	t.Setenv("NUS_USERNAME", "")
 	t.Setenv("NUS_PASSWORD", "")
 	err := runBook(context.Background(), []string{"--dry-run"})

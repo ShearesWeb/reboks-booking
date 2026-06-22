@@ -25,8 +25,12 @@ jobs:
           --health-retries 10
 
     env:
+      # DB integration tests (internal/db, and the dbtest-tagged reconcile/seed
+      # tests) spin their own throwaway postgres:16 container via docker run, so
+      # no DATABASE_URL is needed here. The bot's runtime DSN is built from
+      # DB_PASSWORD + PROJECT_REF (see internal/config/env.go), provisioned at
+      # deploy time — never in CI.
       TZ: Asia/Singapore
-      DATABASE_URL: postgres://postgres:postgres@localhost:5432/reboks_test?sslmode=disable
 
     steps:
       - uses: actions/checkout@v4

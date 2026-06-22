@@ -10,11 +10,12 @@ locals {
   ssm_secrets = toset([
     "NUS_USERNAME",
     "NUS_PASSWORD",
-    "DATABASE_URL",
+    "DB_PASSWORD",
     "TELEGRAM_BOT_TOKEN",
   ])
 
   ssm_params = toset([
+    "PROJECT_REF",
     "TELEGRAM_CHAT_ID",
     "TELEGRAM_LINKED_CHAT_ID",
   ])
