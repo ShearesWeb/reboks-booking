@@ -130,6 +130,37 @@ waves:
 	}
 }
 
+// TestExpandCollisionGuard_PriorityOnly isolates the priority half of the
+// guard: the SAME activity string appears in two different waves, so
+// reboks_activity is identical but the priority (= wave index) differs. A bug
+// that only compared reboks_activity would miss this; expand must still error.
+func TestExpandCollisionGuard_PriorityOnly(t *testing.T) {
+	const collidePriority = `
+waves:
+  - name: "Wave 1"
+    bookings:
+      - activity: "Activity A"
+        venue: "V"
+        sub_venue: "S"
+        hours: ["19:00"]
+        remark: "r"
+  - name: "Wave 2"
+    bookings:
+      - activity: "Activity A"
+        venue: "V"
+        sub_venue: "S"
+        hours: ["19:00"]
+        remark: "r"
+`
+	cfg, err := parseConfig([]byte(collidePriority))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := expand(cfg); err == nil {
+		t.Fatal("expected collision error on priority difference alone, got nil")
+	}
+}
+
 func TestExpandIdenticalDuplicateOK(t *testing.T) {
 	const dup = `
 waves:
