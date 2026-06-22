@@ -4,6 +4,7 @@ package reconcile
 
 import (
 	"context"
+	"errors"
 
 	"github.com/ShearesWeb/reboks-booking/internal/db"
 	"github.com/ShearesWeb/reboks-booking/internal/model"
@@ -11,6 +12,10 @@ import (
 	"github.com/algebananazzzzz/planear/pkg/core/diff"
 	"github.com/algebananazzzzz/planear/pkg/types"
 )
+
+// ErrPartialFailure is returned by Run (apply mode) when one or more per-op
+// failures occurred. The Report is still populated with partial success counts.
+var ErrPartialFailure = errors.New("reconcile: one or more operations failed")
 
 // Report summarizes a reconcile run.
 type Report struct {
@@ -117,7 +122,11 @@ func applyPlan(ctx context.Context, store storeIface, actual []model.Facility, p
 		return nil, err
 	}
 
-	// GOTCHA: per-op failures do NOT surface in err; they live in report.Failure.
+	// GOTCHA: planear's ExecuteOperations returns nil on per-op failures; they
+	// live in report.Failure, not err. We inspect report.Failure and convert to
+	// ErrPartialFailure so callers checking `if err != nil` are not silently
+	// misled. The populated Report is still returned alongside the error so
+	// callers can read rep.Added/Updated/Deactivated/Failed for partial results.
 	rep := &Report{
 		Added:       len(report.Success.Additions),
 		Updated:     len(report.Success.Updates),
@@ -125,6 +134,9 @@ func applyPlan(ctx context.Context, store storeIface, actual []model.Facility, p
 		Failed: len(report.Failure.Additions) +
 			len(report.Failure.Updates) +
 			len(report.Failure.Deletions),
+	}
+	if rep.Failed > 0 {
+		return rep, ErrPartialFailure
 	}
 	return rep, nil
 }

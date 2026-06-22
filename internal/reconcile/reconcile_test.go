@@ -2,6 +2,7 @@ package reconcile
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/ShearesWeb/reboks-booking/internal/model"
@@ -106,10 +107,10 @@ func TestRun_Apply_SurfacesFailure(t *testing.T) {
 		reboksFac(0, "BAD", "S", true),
 	}
 	rep, err := run(context.Background(), fs, desired, true)
-	if err != nil {
-		// planear returns nil err even on per-op failure; Run must too.
-		t.Fatalf("run returned err, want nil (failure must be in Report): %v", err)
+	if !errors.Is(err, ErrPartialFailure) {
+		t.Fatalf("run returned err = %v, want ErrPartialFailure", err)
 	}
+	// rep is still non-nil even when err is non-nil (partial success + failure).
 	if rep.Failed != 1 {
 		t.Fatalf("Failed = %d, want 1 (the BAD insert)", rep.Failed)
 	}
