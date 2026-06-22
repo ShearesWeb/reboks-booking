@@ -1,4 +1,3 @@
-// /Users/bytedance/shearesweb/reboks-booking/internal/reboks/client_test.go
 package reboks
 
 import (
