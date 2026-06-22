@@ -4,6 +4,7 @@ import (
 	"net/url"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/ShearesWeb/reboks-booking/internal/config"
@@ -45,6 +46,10 @@ const groupExclusivePath = "/facilities/group_exclusive_booking"
 // groupOneID is the locked constant for "NUS Halls & Residential Colleges".
 const groupOneID = "94"
 
+var rowRe = regexp.MustCompile(`<tr>\s*<td>(\d+)</td>\s*<td>([^<]+)</td>\s*<td>([^<]+)</td>\s*<td>([^<]+)</td>\s*<td>([^<]+)</td>\s*<td>([^<]+)</td>\s*</tr>`)
+var paramsRe = regexp.MustCompile(`id="params"[^>]*value="([^"]*)"`)
+
+
 // BuildSearchURL ports buildSearchUrl: an ordered query against group_booking.
 // group_filter_one is the locked constant 94; group_filter_two is the resolved
 // category id carried in s.GroupTwo.
@@ -63,4 +68,26 @@ func BuildSearchURL(s config.Settings, ids model.ReboksIDs, fromHuman, toHuman, 
 	q.Set("time_filter_to", "")
 	q.Set("search", "Search")
 	return groupBookingPath + "?" + q.Encode()
+}
+
+// ParseSearchResults ports parseSearchResults: extract result rows and the
+// hidden #params add-to-cart token. Fields are trimmed.
+func ParseSearchResults(html string) ([]model.Slot, string) {
+	var slots []model.Slot
+	for _, m := range rowRe.FindAllStringSubmatch(html, -1) {
+		n, _ := strconv.Atoi(strings.TrimSpace(m[1]))
+		slots = append(slots, model.Slot{
+			RowNum:   n,
+			Venue:    strings.TrimSpace(m[2]),
+			SubVenue: strings.TrimSpace(m[3]),
+			Date:     strings.TrimSpace(m[4]),
+			TimeFrom: strings.TrimSpace(m[5]),
+			TimeTo:   strings.TrimSpace(m[6]),
+		})
+	}
+	params := ""
+	if pm := paramsRe.FindStringSubmatch(html); pm != nil {
+		params = pm[1]
+	}
+	return slots, params
 }

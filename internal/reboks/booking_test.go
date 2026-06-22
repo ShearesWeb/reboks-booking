@@ -64,3 +64,53 @@ func TestBuildSearchURL(t *testing.T) {
 		t.Errorf("date_filter_from not encoded: %q", got)
 	}
 }
+
+func TestParseSearchResults(t *testing.T) {
+	html := `
+        <table id="table_exclusive">
+          <thead><tr><th>No</th><th>Venue</th><th>Sub</th><th>Date</th><th>From</th><th>To</th></tr></thead>
+          <tbody>
+            <tr>
+              <td>1</td>
+              <td>Swimming Pool</td>
+              <td>Lane 5</td>
+              <td>2026-07-25</td>
+              <td>9:00 am</td>
+              <td>10:00 am</td>
+            </tr>
+            <tr>
+              <td>2</td>
+              <td>Swimming Pool</td>
+              <td>Lane 5</td>
+              <td>2026-07-25</td>
+              <td>10:00 am</td>
+              <td>11:00 am</td>
+            </tr>
+          </tbody>
+        </table>
+        <input id="params" name="params" value="732|284|9|2026-07-25|2026-07-25||5|73||" />
+      `
+	slots, params := ParseSearchResults(html)
+	if len(slots) != 2 {
+		t.Fatalf("len(slots) = %d, want 2", len(slots))
+	}
+	if slots[0].RowNum != 1 || slots[0].SubVenue != "Lane 5" || slots[0].TimeFrom != "9:00 am" {
+		t.Fatalf("slots[0] = %+v", slots[0])
+	}
+	if slots[1].RowNum != 2 || slots[1].TimeTo != "11:00 am" {
+		t.Fatalf("slots[1] = %+v", slots[1])
+	}
+	if params != "732|284|9|2026-07-25|2026-07-25||5|73||" {
+		t.Fatalf("params = %q", params)
+	}
+}
+
+func TestParseSearchResultsEmpty(t *testing.T) {
+	slots, params := ParseSearchResults("<div>No facility found</div>")
+	if len(slots) != 0 {
+		t.Fatalf("len(slots) = %d, want 0", len(slots))
+	}
+	if params != "" {
+		t.Fatalf("params = %q, want empty", params)
+	}
+}
