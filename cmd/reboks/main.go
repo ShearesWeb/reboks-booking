@@ -22,7 +22,7 @@ const baseURL = "https://reboks.nus.edu.sg/nus_public_web/public/index.php"
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: reboks <catalog|reconcile|seed-schedules> [flags]")
+		fmt.Fprintln(os.Stderr, "usage: reboks <catalog|reconcile|seed-schedules|book> [flags]")
 		os.Exit(2)
 	}
 	if _, err := time.LoadLocation("Asia/Singapore"); err != nil {
@@ -37,6 +37,8 @@ func main() {
 		err = runReconcile(ctx, os.Args[2:])
 	case "seed-schedules":
 		err = runSeedSchedules(ctx, os.Args[2:])
+	case "book":
+		err = runBook(ctx, os.Args[2:])
 	default:
 		fmt.Fprintf(os.Stderr, "unknown command %q\n", os.Args[1])
 		os.Exit(2)
