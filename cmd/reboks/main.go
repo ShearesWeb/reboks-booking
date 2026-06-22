@@ -14,6 +14,7 @@ import (
 	"github.com/ShearesWeb/reboks-booking/internal/db"
 	"github.com/ShearesWeb/reboks-booking/internal/reboks"
 	"github.com/ShearesWeb/reboks-booking/internal/reconcile"
+	"github.com/ShearesWeb/reboks-booking/internal/seed"
 )
 
 // baseURL is the REBOKS CodeIgniter entrypoint; paths are concatenated onto it.
@@ -21,7 +22,7 @@ const baseURL = "https://reboks.nus.edu.sg/nus_public_web/public/index.php"
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: reboks <catalog|reconcile|seed-schedules|book> [flags]")
+		fmt.Fprintln(os.Stderr, "usage: reboks <catalog|reconcile|seed-schedules> [flags]")
 		os.Exit(2)
 	}
 	if _, err := time.LoadLocation("Asia/Singapore"); err != nil {
@@ -34,6 +35,8 @@ func main() {
 		err = runCatalog(ctx, os.Args[2:])
 	case "reconcile":
 		err = runReconcile(ctx, os.Args[2:])
+	case "seed-schedules":
+		err = runSeedSchedules(ctx, os.Args[2:])
 	default:
 		fmt.Fprintf(os.Stderr, "unknown command %q\n", os.Args[1])
 		os.Exit(2)
@@ -149,5 +152,31 @@ func runReconcile(ctx context.Context, args []string) error {
 	if rep.Failed > 0 {
 		return fmt.Errorf("reconcile completed with %d failed operations", rep.Failed)
 	}
+	return nil
+}
+
+// ---------------------------------------------------------------------------
+// seed-schedules subcommand
+// ---------------------------------------------------------------------------
+
+func runSeedSchedules(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("seed-schedules", flag.ContinueOnError)
+	file := fs.String("file", "config/bookings.yaml", "path to bookings.yaml")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	env, err := config.LoadEnv()
+	if err != nil {
+		return err
+	}
+	store, err := db.New(ctx, env.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer store.Close()
+	if err := seed.Run(ctx, store, *file); err != nil {
+		return err
+	}
+	log.Println("seed-schedules: booking_schedules seeded from", *file)
 	return nil
 }
