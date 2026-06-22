@@ -52,22 +52,36 @@ var paramsRe = regexp.MustCompile(`id="params"[^>]*value="([^"]*)"`)
 
 // BuildSearchURL ports buildSearchUrl: an ordered query against group_booking.
 // group_filter_one is the locked constant 94; group_filter_two is the resolved
-// category id carried in s.GroupTwo.
+// category id carried in s.GroupTwo. Param order is INSERTION order (matching
+// the TS URLSearchParams in booking.ts), NOT alphabetical: url.Values.Encode
+// would sort keys, which must not happen against this live anti-bot target.
 func BuildSearchURL(s config.Settings, ids model.ReboksIDs, fromHuman, toHuman, csrf string) string {
-	q := url.Values{}
-	q.Set("csrf_test_name", csrf)
-	q.Set("group_filter_one", groupOneID)
-	q.Set("group_filter_two", s.GroupTwo)
-	q.Set("group_activity_filter", ids.ActivityID)
-	q.Set("group_venue_filter", ids.VenueID)
-	q.Set("group_subvenue_filter", ids.SubVenueID)
-	q.Set("day_filter", "")
-	q.Set("date_filter_from", fromHuman)
-	q.Set("date_filter_to", toHuman)
-	q.Set("time_filter_from", "")
-	q.Set("time_filter_to", "")
-	q.Set("search", "Search")
-	return groupBookingPath + "?" + q.Encode()
+	params := []struct{ k, v string }{
+		{"csrf_test_name", csrf},
+		{"group_filter_one", groupOneID},
+		{"group_filter_two", s.GroupTwo},
+		{"group_activity_filter", ids.ActivityID},
+		{"group_venue_filter", ids.VenueID},
+		{"group_subvenue_filter", ids.SubVenueID},
+		{"day_filter", ""},
+		{"date_filter_from", fromHuman},
+		{"date_filter_to", toHuman},
+		{"time_filter_from", ""},
+		{"time_filter_to", ""},
+		{"search", "Search"},
+	}
+	var b strings.Builder
+	b.WriteString(groupBookingPath)
+	b.WriteByte('?')
+	for i, p := range params {
+		if i > 0 {
+			b.WriteByte('&')
+		}
+		b.WriteString(url.QueryEscape(p.k))
+		b.WriteByte('=')
+		b.WriteString(url.QueryEscape(p.v))
+	}
+	return b.String()
 }
 
 // ParseSearchResults ports parseSearchResults: extract result rows and the

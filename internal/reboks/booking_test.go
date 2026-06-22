@@ -51,6 +51,10 @@ func TestBuildSearchURL(t *testing.T) {
 		"group_venue_filter=9",
 		"group_subvenue_filter=73",
 		"search=Search",
+		// empty-valued params must still be present as key=
+		"day_filter=",
+		"time_filter_from=",
+		"time_filter_to=",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in %q", want, got)
@@ -62,6 +66,25 @@ func TestBuildSearchURL(t *testing.T) {
 	// human dates must be URL-encoded into date_filter_from/to
 	if !strings.Contains(got, "date_filter_from="+url.QueryEscape("Sat, 25 Jul 2026")) {
 		t.Errorf("date_filter_from not encoded: %q", got)
+	}
+	// Param order is INSERTION order (matching TS URLSearchParams), NOT
+	// alphabetical. Lock the exact ordered query so a future refactor cannot
+	// silently re-alphabetize (e.g. by reverting to url.Values.Encode).
+	wantURL := "/facilities/group_booking?" +
+		"csrf_test_name=abc123" +
+		"&group_filter_one=94" +
+		"&group_filter_two=108" +
+		"&group_activity_filter=284" +
+		"&group_venue_filter=9" +
+		"&group_subvenue_filter=73" +
+		"&day_filter=" +
+		"&date_filter_from=" + url.QueryEscape("Sat, 25 Jul 2026") +
+		"&date_filter_to=" + url.QueryEscape("Sat, 25 Jul 2026") +
+		"&time_filter_from=" +
+		"&time_filter_to=" +
+		"&search=Search"
+	if got != wantURL {
+		t.Errorf("ordered URL mismatch:\n got  %q\n want %q", got, wantURL)
 	}
 }
 
