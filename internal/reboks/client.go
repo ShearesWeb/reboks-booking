@@ -1,7 +1,10 @@
 package reboks
 
 import (
+	"encoding/json"
+	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"regexp"
 	"sort"
@@ -72,6 +75,148 @@ func (c *Client) extractCSRF(html string) {
 		c.csrf = m[1]
 		c.mu.Unlock()
 	}
+}
+
+// doGet issues a GET request, merges Set-Cookie, and returns the response.
+func (c *Client) doGet(rawurl string) (*http.Response, error) {
+	req, err := http.NewRequest(http.MethodGet, rawurl, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Cookie", c.cookieHeader())
+	res, err := c.httpc.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	c.updateCookies(res)
+	return res, nil
+}
+
+// Get fetches path (following redirects) and reports res.ok (2xx). Matches
+// client.ts get + addToCart's res.ok check.
+func (c *Client) Get(path string) (bool, error) {
+	res, err := c.doGet(c.url(path))
+	if err != nil {
+		return false, err
+	}
+	defer res.Body.Close()
+	io.Copy(io.Discard, res.Body)
+	return res.StatusCode >= 200 && res.StatusCode < 300, nil
+}
+
+// GetHTML fetches path, returns the body, and re-scrapes csrf_test_name.
+func (c *Client) GetHTML(path string) (string, error) {
+	res, err := c.doGet(c.url(path))
+	if err != nil {
+		return "", err
+	}
+	defer res.Body.Close()
+	body, err := io.ReadAll(res.Body)
+	if err != nil {
+		return "", err
+	}
+	html := string(body)
+	c.extractCSRF(html)
+	return html, nil
+}
+
+// GetJSON fetches path and decodes the JSON body into out.
+func (c *Client) GetJSON(path string, out any) error {
+	res, err := c.doGet(c.url(path))
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	return json.NewDecoder(res.Body).Decode(out)
+}
+
+// post sends an x-www-form-urlencoded body and returns the response + body bytes.
+func (c *Client) post(path string, form url.Values) (*http.Response, []byte, error) {
+	req, err := http.NewRequest(http.MethodPost, c.url(path), strings.NewReader(form.Encode()))
+	if err != nil {
+		return nil, nil, err
+	}
+	req.Header.Set("Cookie", c.cookieHeader())
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	res, err := c.httpc.Do(req)
+	if err != nil {
+		return nil, nil, err
+	}
+	c.updateCookies(res)
+	body, err := io.ReadAll(res.Body)
+	res.Body.Close()
+	return res, body, err
+}
+
+// PostHTML POSTs form, returns the body, and re-scrapes csrf_test_name.
+func (c *Client) PostHTML(path string, form url.Values) (string, error) {
+	_, body, err := c.post(path, form)
+	if err != nil {
+		return "", err
+	}
+	html := string(body)
+	c.extractCSRF(html)
+	return html, nil
+}
+
+// PostFollowRedirect POSTs form then manually follows up to 5 redirect hops as
+// GET, returning the final URL. Matches client.ts postFollowRedirect.
+func (c *Client) PostFollowRedirect(path string, form url.Values) (string, error) {
+	noRedir := &http.Client{
+		Transport: c.httpc.Transport,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	req, err := http.NewRequest(http.MethodPost, c.url(path), strings.NewReader(form.Encode()))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Cookie", c.cookieHeader())
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	res, err := noRedir.Do(req)
+	if err != nil {
+		return "", err
+	}
+	c.updateCookies(res)
+	current := res.Request.URL
+	for redirects := 0; (res.StatusCode == 301 || res.StatusCode == 302 || res.StatusCode == 303) && redirects < 5; redirects++ {
+		loc := res.Header.Get("Location")
+		io.Copy(io.Discard, res.Body)
+		res.Body.Close()
+		if loc == "" {
+			break
+		}
+		next, err := current.Parse(loc)
+		if err != nil {
+			return "", err
+		}
+		greq, err := http.NewRequest(http.MethodGet, next.String(), nil)
+		if err != nil {
+			return "", err
+		}
+		greq.Header.Set("Cookie", c.cookieHeader())
+		res, err = noRedir.Do(greq)
+		if err != nil {
+			return "", err
+		}
+		c.updateCookies(res)
+		current = next
+	}
+	final := current.String()
+	io.Copy(io.Discard, res.Body)
+	res.Body.Close()
+	return final, nil
+}
+
+// GetFullURL fetches an absolute URL with the cookie header (captcha image).
+func (c *Client) GetFullURL(rawurl string) ([]byte, error) {
+	res, err := c.doGet(rawurl)
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+	return io.ReadAll(res.Body)
 }
 
 // updateCookies merges Set-Cookie headers into the jar (name=value, first segment).
