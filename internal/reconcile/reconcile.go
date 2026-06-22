@@ -12,8 +12,6 @@ import (
 	"github.com/algebananazzzzz/planear/pkg/types"
 )
 
-var _ = apply.ExecuteOperations[model.Facility]
-
 // Report summarizes a reconcile run.
 type Report struct {
 	Added       int
@@ -83,5 +81,50 @@ func run(ctx context.Context, store storeIface, desired []model.Facility, applyC
 }
 
 func applyPlan(ctx context.Context, store storeIface, actual []model.Facility, plan types.Plan[model.Facility]) (*Report, error) {
-	return &Report{}, nil
+	// actualByKey lets OnDelete and OnUpdate find the DB id for a key (the diff
+	// record has id zeroed in run(); look it up by key).
+	actualByKey := make(map[string]model.Facility, len(actual))
+	for _, f := range actual {
+		actualByKey[facilityKey(f.Venue, f.SubVenue)] = f
+	}
+
+	report, err := apply.ExecuteOperations(apply.ExecuteOperationsParams[model.Facility]{
+		Plan:         plan,
+		FormatRecord: func(f model.Facility) string { return f.Venue + " / " + f.SubVenue },
+		FormatKey:    func(k string) string { return k },
+		OnAdd: func(a types.RecordAddition[model.Facility]) error {
+			f := a.New
+			f.Type = model.FacilityReboks
+			f.Active = true
+			return store.InsertFacility(ctx, f)
+		},
+		OnUpdate: func(u types.RecordUpdate[model.Facility]) error {
+			// u.Old.ID was zeroed in run(); recover the real id by key.
+			real := actualByKey[u.Key]
+			f := u.New
+			f.ID = real.ID
+			f.Type = model.FacilityReboks
+			return store.UpdateFacility(ctx, f)
+		},
+		OnDelete: func(d types.RecordDeletion[model.Facility]) error {
+			// SOFT delete only: FK cascades make a hard delete destructive.
+			real := actualByKey[d.Key]
+			return store.DeactivateFacility(ctx, real.ID)
+		},
+		FinalizeOn: types.FinalizeOnAnySuccess,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	// GOTCHA: per-op failures do NOT surface in err; they live in report.Failure.
+	rep := &Report{
+		Added:       len(report.Success.Additions),
+		Updated:     len(report.Success.Updates),
+		Deactivated: len(report.Success.Deletions),
+		Failed: len(report.Failure.Additions) +
+			len(report.Failure.Updates) +
+			len(report.Failure.Deletions),
+	}
+	return rep, nil
 }

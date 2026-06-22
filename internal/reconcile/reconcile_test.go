@@ -53,3 +53,67 @@ func TestRun_PlanOnly_NoWrites(t *testing.T) {
 			len(fs.inserted), len(fs.updated), len(fs.deactivated))
 	}
 }
+
+func TestRun_Apply_AddUpdateDeactivate(t *testing.T) {
+	fs := &fakeStore{
+		existing: []model.Facility{
+			reboksFac(1, "V1", "S1", true),  // will be updated (active flips)
+			reboksFac(2, "Gone", "X", true), // not in desired -> deactivate
+		},
+	}
+	desired := []model.Facility{
+		reboksFac(0, "V1", "S1", true),  // present; but actual is active=true too...
+		reboksFac(0, "V3", "S3", true),  // add
+	}
+	// Force an update: make actual V1 differ (active=false) so the diff fires.
+	fs.existing[0].Active = false
+
+	rep, err := run(context.Background(), fs, desired, true /* apply */)
+	if err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	if rep.Added != 1 {
+		t.Errorf("Added = %d, want 1", rep.Added)
+	}
+	if rep.Updated != 1 {
+		t.Errorf("Updated = %d, want 1", rep.Updated)
+	}
+	if rep.Deactivated != 1 {
+		t.Errorf("Deactivated = %d, want 1", rep.Deactivated)
+	}
+	if rep.Failed != 0 {
+		t.Errorf("Failed = %d, want 0", rep.Failed)
+	}
+	// Verify the right DB calls happened.
+	if len(fs.inserted) != 1 || fs.inserted[0].Venue != "V3" || !fs.inserted[0].Active || fs.inserted[0].Type != model.FacilityReboks {
+		t.Errorf("inserted = %+v", fs.inserted)
+	}
+	if len(fs.updated) != 1 || fs.updated[0].ID != 1 || !fs.updated[0].Active {
+		t.Errorf("updated = %+v (want id=1 active=true)", fs.updated)
+	}
+	if len(fs.deactivated) != 1 || fs.deactivated[0] != 2 {
+		t.Errorf("deactivated = %+v (want [2])", fs.deactivated)
+	}
+}
+
+func TestRun_Apply_SurfacesFailure(t *testing.T) {
+	fs := &fakeStore{
+		existing:          nil,
+		failOnInsertVenue: "BAD",
+	}
+	desired := []model.Facility{
+		reboksFac(0, "GOOD", "S", true),
+		reboksFac(0, "BAD", "S", true),
+	}
+	rep, err := run(context.Background(), fs, desired, true)
+	if err != nil {
+		// planear returns nil err even on per-op failure; Run must too.
+		t.Fatalf("run returned err, want nil (failure must be in Report): %v", err)
+	}
+	if rep.Failed != 1 {
+		t.Fatalf("Failed = %d, want 1 (the BAD insert)", rep.Failed)
+	}
+	if rep.Added != 1 {
+		t.Fatalf("Added = %d, want 1 (the GOOD insert)", rep.Added)
+	}
+}
