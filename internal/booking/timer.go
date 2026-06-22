@@ -1,6 +1,7 @@
 package booking
 
 import (
+	"context"
 	"strconv"
 	"strings"
 	"time"
@@ -59,4 +60,29 @@ func FireTimestamp(now time.Time, fireTime string) time.Time {
 		}
 	}
 	return time.Date(n.Year(), n.Month(), n.Day(), h, m, s, 0, loc)
+}
+
+// WaitUntil blocks until target, or until ctx is cancelled, whichever first.
+// It coarse-sleeps to T-200ms, then CPU busy-spins the final stretch for
+// millisecond fire precision (the slot race is won on milliseconds).
+func WaitUntil(ctx context.Context, target time.Time) {
+	const spin = 200 * time.Millisecond
+	remaining := time.Until(target)
+	if remaining <= 0 {
+		return
+	}
+	if remaining > spin {
+		select {
+		case <-time.After(remaining - spin):
+		case <-ctx.Done():
+			return
+		}
+	}
+	for time.Now().Before(target) {
+		select {
+		case <-ctx.Done():
+			return
+		default:
+		}
+	}
 }

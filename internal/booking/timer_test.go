@@ -1,6 +1,7 @@
 package booking
 
 import (
+	"context"
 	"testing"
 	"time"
 )
@@ -77,5 +78,39 @@ func TestFireTimestamp_handlesNoonString(t *testing.T) {
 	got := FireTimestamp(now, "12:00:00")
 	if got.Hour() != 12 || got.Minute() != 0 || got.Second() != 0 {
 		t.Fatalf("got %02d:%02d:%02d, want 12:00:00", got.Hour(), got.Minute(), got.Second())
+	}
+}
+
+func TestWaitUntil_returnsImmediatelyWhenPast(t *testing.T) {
+	start := time.Now()
+	WaitUntil(context.Background(), start.Add(-time.Second))
+	if elapsed := time.Since(start); elapsed > 50*time.Millisecond {
+		t.Fatalf("returned in %s, want immediate for past target", elapsed)
+	}
+}
+
+func TestWaitUntil_blocksUntilTarget(t *testing.T) {
+	start := time.Now()
+	target := start.Add(150 * time.Millisecond)
+	WaitUntil(context.Background(), target)
+	elapsed := time.Since(start)
+	if elapsed < 140*time.Millisecond {
+		t.Fatalf("returned too early after %s, want >= ~150ms", elapsed)
+	}
+	if elapsed > 400*time.Millisecond {
+		t.Fatalf("returned too late after %s", elapsed)
+	}
+}
+
+func TestWaitUntil_returnsOnContextCancel(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		time.Sleep(50 * time.Millisecond)
+		cancel()
+	}()
+	start := time.Now()
+	WaitUntil(ctx, start.Add(10*time.Second))
+	if elapsed := time.Since(start); elapsed > 500*time.Millisecond {
+		t.Fatalf("did not honor cancel; waited %s", elapsed)
 	}
 }
