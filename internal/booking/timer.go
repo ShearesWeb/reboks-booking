@@ -62,6 +62,11 @@ func FireTimestamp(now time.Time, fireTime string) time.Time {
 	return time.Date(n.Year(), n.Month(), n.Day(), h, m, s, 0, loc)
 }
 
+// parseISODate parses "YYYY-MM-DD" as SGT midnight.
+func parseISODate(iso string, loc *time.Location) (time.Time, error) {
+	return time.ParseInLocation("2006-01-02", iso, loc)
+}
+
 // WaitUntil blocks until target, or until ctx is cancelled, whichever first.
 // It coarse-sleeps to T-200ms, then CPU busy-spins the final stretch for
 // millisecond fire precision (the slot race is won on milliseconds).
