@@ -1,0 +1,269 @@
+settings:
+  booking_window_days: 62
+  booking_range_days: 7
+  fire_time: "09:00:00"
+  pre_warm_minutes: 5
+  keepalive_interval_seconds: 30
+  group_sid: "5456-104358"
+  group_one: "NUS Halls & Residential Colleges"
+  group_two: "Other Sports Activity"
+
+# Day-agnostic: the bot searches every booking across the whole date window and
+# books any available in-window slot, so one entry per (activity, venue,
+# sub-venue) covers every day that activity runs. `hours` lists the START hour of
+# each 1-hour slot to grab (e.g. a 19:00-21:00 session => ["19:00","20:00"]).
+# Superset selection. Wave order = priority (Wave 1 primes/fires first); Wave 4
+# holds lower-priority overflow courts.
+
+waves:
+  # Field 1 is the priority — listed first so it primes/fires ahead of the rest.
+  - name: "Wave 1 - Stadium Field 1 + USC"
+    bookings:
+      # Stadium Field 1 — daytime (19:00-21:00)
+      - activity: "Stadium Field No 1 (Halls/RCs)"
+        venue: "Kent Ridge - Stadium"
+        sub_venue: "Stadium Field 1"
+        hours: ["19:00", "20:00"]
+        remark: "Sheares IHG Training"
+
+      # Stadium Field 1 — after hours (Football M/F, Ultimate Frisbee)
+      - activity: "Field No 1 (Halls/RCs) - After Hours (Start 9.30pm"
+        venue: "Kent Ridge - Stadium"
+        sub_venue: "Stadium Field 1"
+        hours: ["21:00", "22:00"]
+        remark: "Sheares IHG Training"
+
+      # USC whole hall — after hours (Basketball M Wed)
+      - activity: "USC Hall (Halls/RCs) - After Hours (Start 9.30pm)"
+        venue: "University Sports Centre - Sports Hall"
+        sub_venue: "Whole USC Sport Halls"
+        hours: ["21:00", "22:00"]
+        remark: "Sheares IHG Training"
+
+      # UTown Sports Hall 2 whole hall — after hours (Basketball M Wed, UTSH2)
+      - activity: "UTSH 2 (Halls/RCs) - After Hours (Start 9.30pm)"
+        venue: "University Town - Sports Hall 2"
+        sub_venue: "Whole Sports Hall 2"
+        hours: ["21:00", "22:00"]
+        remark: "Sheares IHG Training"
+
+      # USC daytime (19:00-21:00) — specific activities only. The generic "Other
+      # Sports Activity" resolves but never returns bookable slots, so each court
+      # must use its own named activity. Only USC Floorball has one we can use;
+      # USC Netball is only offered via "Netball (VH)" (Valor House entitlement —
+      # not ours), and USC Basketball 1/2, Handball and Mezzanine have none.
+      - activity: "USC Floorball (Halls/RCs)"
+        venue: "University Sports Centre - Sports Hall"
+        sub_venue: "USC - Floorball Court"
+        hours: ["19:00", "20:00"]
+        remark: "Sheares IHG Training"
+
+  - name: "Wave 2 - Multi-purpose Fields"
+    bookings:
+      # Multi-purpose Fields — after hours (Touch Rugby M/F + Football/Frisbee backup)
+      - activity: "Field (Halls/RCs) - After Hours (Start 9.30pm)"
+        venue: "Kent Ridge - Multi-purpose Fields"
+        sub_venue: "Multipurpose Field 2"
+        hours: ["21:00", "22:00"]
+        remark: "Sheares IHG Training"
+      - activity: "Field (Halls/RCs) - After Hours (Start 9.30pm)"
+        venue: "Kent Ridge - Multi-purpose Fields"
+        sub_venue: "Multipurpose Field 3"
+        hours: ["21:00", "22:00"]
+        remark: "Sheares IHG Training"
+
+      # Multi-purpose Fields — daytime (Softball Fri 17-19 + Sat 09-12, plus 19-21)
+      - activity: "Multipurpose Field 2-3 (Halls/RCs)"
+        venue: "Kent Ridge - Multi-purpose Fields"
+        sub_venue: "Multipurpose Field 2"
+        hours: ["09:00", "10:00", "11:00", "17:00", "18:00", "19:00", "20:00"]
+        remark: "Sheares IHG Training"
+      - activity: "Multipurpose Field 2-3 (Halls/RCs)"
+        venue: "Kent Ridge - Multi-purpose Fields"
+        sub_venue: "Multipurpose Field 3"
+        hours: ["09:00", "10:00", "11:00", "17:00", "18:00", "19:00", "20:00"]
+        remark: "Sheares IHG Training"
+
+  - name: "Wave 3 - Outdoor Basketball (22-23) + Handball + Tennis + Squash 1-2"
+    bookings:
+      # Basketball (Halls/RCs) — daytime, courts 22-23 (Basketball M Mon)
+      - activity: "Basketball (Halls/RCs)"
+        venue: "Kent Ridge - Outdoor Basketball Courts"
+        sub_venue: "Basketball Court 22"
+        hours: ["19:00", "20:00"]
+        remark: "Sheares IHG Training"
+      - activity: "Basketball (Halls/RCs)"
+        venue: "Kent Ridge - Outdoor Basketball Courts"
+        sub_venue: "Basketball Court 23"
+        hours: ["19:00", "20:00"]
+        remark: "Sheares IHG Training"
+
+      # Basketball — after hours, courts 22-23 (Basketball F Wed/Fri)
+      - activity: "Basketball (Halls/RCs) - After Hours(Start 9.30pm)"
+        venue: "Kent Ridge - Outdoor Basketball Courts"
+        sub_venue: "Basketball Court 22"
+        hours: ["21:00", "22:00"]
+        remark: "Sheares IHG Training"
+      - activity: "Basketball (Halls/RCs) - After Hours(Start 9.30pm)"
+        venue: "Kent Ridge - Outdoor Basketball Courts"
+        sub_venue: "Basketball Court 23"
+        hours: ["21:00", "22:00"]
+        remark: "Sheares IHG Training"
+
+      # Handball — after hours (Handball M Mon/Thu)
+      - activity: "Handball (Halls/RCs) - After Hours (Start 9.30pm)"
+        venue: "Kent Ridge - Outdoor Handball/Netball Courts"
+        sub_venue: "Outdoor Handball Court 1"
+        hours: ["21:00", "22:00"]
+        remark: "Sheares IHG Training"
+      - activity: "Handball (Halls/RCs) - After Hours (Start 9.30pm)"
+        venue: "Kent Ridge - Outdoor Handball/Netball Courts"
+        sub_venue: "Outdoor Handball Court 2"
+        hours: ["21:00", "22:00"]
+        remark: "Sheares IHG Training"
+
+      # Handball — daytime (Handball F Mon/Wed/Fri)
+      - activity: "Handball Court 1-2 (Halls/RCs)"
+        venue: "Kent Ridge - Outdoor Handball/Netball Courts"
+        sub_venue: "Outdoor Handball Court 1"
+        hours: ["19:00", "20:00"]
+        remark: "Sheares IHG Training"
+      - activity: "Handball Court 1-2 (Halls/RCs)"
+        venue: "Kent Ridge - Outdoor Handball/Netball Courts"
+        sub_venue: "Outdoor Handball Court 2"
+        hours: ["19:00", "20:00"]
+        remark: "Sheares IHG Training"
+
+      # Tennis — all 13 courts (Tennis M/F Mon/Wed)
+      - activity: "Tennis Court 1 to 13 (Halls/RCs)"
+        venue: "Kent Ridge - Outdoor Tennis Courts"
+        sub_venue: "Tennis Court 1"
+        hours: ["19:00", "20:00"]
+        remark: "Sheares IHG Training"
+      - activity: "Tennis Court 1 to 13 (Halls/RCs)"
+        venue: "Kent Ridge - Outdoor Tennis Courts"
+        sub_venue: "Tennis Court 2"
+        hours: ["19:00", "20:00"]
+        remark: "Sheares IHG Training"
+      - activity: "Tennis Court 1 to 13 (Halls/RCs)"
+        venue: "Kent Ridge - Outdoor Tennis Courts"
+        sub_venue: "Tennis Court 3"
+        hours: ["19:00", "20:00"]
+        remark: "Sheares IHG Training"
+      - activity: "Tennis Court 1 to 13 (Halls/RCs)"
+        venue: "Kent Ridge - Outdoor Tennis Courts"
+        sub_venue: "Tennis Court 4"
+        hours: ["19:00", "20:00"]
+        remark: "Sheares IHG Training"
+      - activity: "Tennis Court 1 to 13 (Halls/RCs)"
+        venue: "Kent Ridge - Outdoor Tennis Courts"
+        sub_venue: "Tennis Court 5"
+        hours: ["19:00", "20:00"]
+        remark: "Sheares IHG Training"
+      - activity: "Tennis Court 1 to 13 (Halls/RCs)"
+        venue: "Kent Ridge - Outdoor Tennis Courts"
+        sub_venue: "Tennis Court 6"
+        hours: ["19:00", "20:00"]
+        remark: "Sheares IHG Training"
+      - activity: "Tennis Court 1 to 13 (Halls/RCs)"
+        venue: "Kent Ridge - Outdoor Tennis Courts"
+        sub_venue: "Tennis Court 7"
+        hours: ["19:00", "20:00"]
+        remark: "Sheares IHG Training"
+      - activity: "Tennis Court 1 to 13 (Halls/RCs)"
+        venue: "Kent Ridge - Outdoor Tennis Courts"
+        sub_venue: "Tennis Court 8"
+        hours: ["19:00", "20:00"]
+        remark: "Sheares IHG Training"
+      - activity: "Tennis Court 1 to 13 (Halls/RCs)"
+        venue: "Kent Ridge - Outdoor Tennis Courts"
+        sub_venue: "Tennis Court 9"
+        hours: ["19:00", "20:00"]
+        remark: "Sheares IHG Training"
+      - activity: "Tennis Court 1 to 13 (Halls/RCs)"
+        venue: "Kent Ridge - Outdoor Tennis Courts"
+        sub_venue: "Tennis Court 10"
+        hours: ["19:00", "20:00"]
+        remark: "Sheares IHG Training"
+      - activity: "Tennis Court 1 to 13 (Halls/RCs)"
+        venue: "Kent Ridge - Outdoor Tennis Courts"
+        sub_venue: "Tennis Court 11"
+        hours: ["19:00", "20:00"]
+        remark: "Sheares IHG Training"
+      - activity: "Tennis Court 1 to 13 (Halls/RCs)"
+        venue: "Kent Ridge - Outdoor Tennis Courts"
+        sub_venue: "Tennis Court 12"
+        hours: ["19:00", "20:00"]
+        remark: "Sheares IHG Training"
+      - activity: "Tennis Court 1 to 13 (Halls/RCs)"
+        venue: "Kent Ridge - Outdoor Tennis Courts"
+        sub_venue: "Tennis Court 13"
+        hours: ["19:00", "20:00"]
+        remark: "Sheares IHG Training"
+
+      # Squash — primary courts 1-2 (Squash M/F Mon/Thu)
+      - activity: "Squash Court 1-4 (Halls/RCs)"
+        venue: "Kent Ridge - Squash Courts"
+        sub_venue: "Squash Court 1"
+        hours: ["17:00", "18:00"]
+        remark: "Sheares IHG Training"
+      - activity: "Squash Court 1-4 (Halls/RCs)"
+        venue: "Kent Ridge - Squash Courts"
+        sub_venue: "Squash Court 2"
+        hours: ["17:00", "18:00"]
+        remark: "Sheares IHG Training"
+
+  - name: "Wave 4 - Overflow courts (Basketball 24-25, Squash 3-4) + Swimming"
+    bookings:
+      # Basketball overflow courts 24-25 — daytime
+      - activity: "Basketball (Halls/RCs)"
+        venue: "Kent Ridge - Outdoor Basketball Courts"
+        sub_venue: "Basketball Court 24"
+        hours: ["19:00", "20:00"]
+        remark: "Sheares IHG Training"
+      - activity: "Basketball (Halls/RCs)"
+        venue: "Kent Ridge - Outdoor Basketball Courts"
+        sub_venue: "Basketball Court 25"
+        hours: ["19:00", "20:00"]
+        remark: "Sheares IHG Training"
+
+      # Basketball overflow courts 24-25 — after hours
+      - activity: "Basketball (Halls/RCs) - After Hours(Start 9.30pm)"
+        venue: "Kent Ridge - Outdoor Basketball Courts"
+        sub_venue: "Basketball Court 24"
+        hours: ["21:00", "22:00"]
+        remark: "Sheares IHG Training"
+      - activity: "Basketball (Halls/RCs) - After Hours(Start 9.30pm)"
+        venue: "Kent Ridge - Outdoor Basketball Courts"
+        sub_venue: "Basketball Court 25"
+        hours: ["21:00", "22:00"]
+        remark: "Sheares IHG Training"
+
+      # Squash overflow courts 3-4
+      - activity: "Squash Court 1-4 (Halls/RCs)"
+        venue: "Kent Ridge - Squash Courts"
+        sub_venue: "Squash Court 3"
+        hours: ["17:00", "18:00"]
+        remark: "Sheares IHG Training"
+      - activity: "Squash Court 1-4 (Halls/RCs)"
+        venue: "Kent Ridge - Squash Courts"
+        sub_venue: "Squash Court 4"
+        hours: ["17:00", "18:00"]
+        remark: "Sheares IHG Training"
+
+      # Swimming — lanes 4-6 (Swimming Mon/Wed)
+      - activity: "Swimming (Halls/RCs)"
+        venue: "Kent Ridge - Indoor Olympic-size Swimming Pool"
+        sub_venue: "Swimming Lane 4"
+        hours: ["16:00", "17:00"]
+        remark: "Sheares IHG Training"
+      - activity: "Swimming (Halls/RCs)"
+        venue: "Kent Ridge - Indoor Olympic-size Swimming Pool"
+        sub_venue: "Swimming Lane 5"
+        hours: ["16:00", "17:00"]
+        remark: "Sheares IHG Training"
+      - activity: "Swimming (Halls/RCs)"
+        venue: "Kent Ridge - Indoor Olympic-size Swimming Pool"
+        sub_venue: "Swimming Lane 6"
+        hours: ["16:00", "17:00"]
+        remark: "Sheares IHG Training"

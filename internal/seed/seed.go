@@ -3,10 +3,14 @@
 package seed
 
 import (
+	"context"
 	"fmt"
+	"os"
 	"strconv"
 	"strings"
 
+	"github.com/ShearesWeb/reboks-booking/internal/db"
+	"github.com/ShearesWeb/reboks-booking/internal/model"
 	"gopkg.in/yaml.v3"
 )
 
@@ -112,4 +116,66 @@ func parseHour(s string) (int, error) {
 		return 0, fmt.Errorf("hour %d out of range 0..23", h)
 	}
 	return h, nil
+}
+
+// Run performs the one-time seed: bookings.yaml -> booking_schedules.
+// It preflights the schema (priority/reboks_activity columns + reboks
+// facilities must exist), resolves facility ids, and upserts every expanded
+// row. Safe to re-run (upsert DO UPDATE).
+func Run(ctx context.Context, store *db.Store, yamlPath string) error {
+	data, err := os.ReadFile(yamlPath)
+	if err != nil {
+		return fmt.Errorf("read %s: %w", yamlPath, err)
+	}
+	cfg, err := parseConfig(data)
+	if err != nil {
+		return err
+	}
+	rows, err := expand(cfg)
+	if err != nil {
+		return err
+	}
+
+	// Preflight: migration columns present.
+	for _, col := range []string{"priority", "reboks_activity"} {
+		ok, err := store.HasColumn(ctx, "booking_schedules", col)
+		if err != nil {
+			return fmt.Errorf("preflight HasColumn %s: %w", col, err)
+		}
+		if !ok {
+			return fmt.Errorf("preflight: booking_schedules.%s missing — run the intranet migration first", col)
+		}
+	}
+	// Preflight: reboks facilities populated (run catalog + reconcile first).
+	facs, err := store.ListReboksFacilities(ctx)
+	if err != nil {
+		return fmt.Errorf("preflight ListReboksFacilities: %w", err)
+	}
+	if len(facs) == 0 {
+		return fmt.Errorf("preflight: no reboks facilities — run catalog + reconcile first")
+	}
+
+	// Resolve facility ids (cache lookups) then upsert.
+	idCache := make(map[string]int)
+	for _, r := range rows {
+		ck := r.Venue + "\x00" + r.SubVenue
+		fid, ok := idCache[ck]
+		if !ok {
+			fid, err = store.FacilityIDByVenue(ctx, r.Venue, r.SubVenue)
+			if err != nil {
+				return fmt.Errorf("resolve facility (%q / %q): %w", r.Venue, r.SubVenue, err)
+			}
+			idCache[ck] = fid
+		}
+		if err := store.UpsertSchedule(ctx, model.BookingSchedule{
+			FacilityID:     fid,
+			DayOfWeek:      r.DayOfWeek,
+			Hour:           r.Hour,
+			Priority:       r.Priority,
+			ReboksActivity: r.ReboksActivity,
+		}); err != nil {
+			return fmt.Errorf("upsert (%q / %q day=%d hour=%d): %w", r.Venue, r.SubVenue, r.DayOfWeek, r.Hour, err)
+		}
+	}
+	return nil
 }
