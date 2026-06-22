@@ -1,0 +1,144 @@
+package booking
+
+import (
+	"context"
+	"net/url"
+	"sync/atomic"
+	"testing"
+
+	"github.com/ShearesWeb/reboks-booking/internal/model"
+)
+
+// fakeSearcher records mutating calls; GetHTML returns a canned search page.
+type fakeSearcher struct {
+	searchHTML  string
+	addCalls    int32
+	cartCalls   int32
+	clearCalls  int32
+	checkoutN   int32
+}
+
+func (f *fakeSearcher) GetHTML(path string) (string, error) { return f.searchHTML, nil }
+func (f *fakeSearcher) PostHTML(path string, form url.Values) (string, error) {
+	return f.searchHTML, nil
+}
+func (f *fakeSearcher) GetFullURL(rawurl string) ([]byte, error) { return []byte{}, nil }
+func (f *fakeSearcher) AddToCart(result, params string) (bool, error) {
+	atomic.AddInt32(&f.addCalls, 1)
+	return true, nil
+}
+func (f *fakeSearcher) GetCart() ([]model.CartItem, error) {
+	atomic.AddInt32(&f.cartCalls, 1)
+	return nil, nil
+}
+func (f *fakeSearcher) ClearCart() (int, error) {
+	atomic.AddInt32(&f.clearCalls, 1)
+	return 0, nil
+}
+func (f *fakeSearcher) Checkout(remark string) (bool, error) {
+	atomic.AddInt32(&f.checkoutN, 1)
+	return true, nil
+}
+
+// noopSolver satisfies notify.CaptchaSolver; never invoked when no captcha page.
+type noopSolver struct{}
+
+func (noopSolver) Solve(ctx context.Context) (string, error) { return "", nil }
+func (noopSolver) Invalidate(code string)                    {}
+func (noopSolver) Confirm(code string)                       {}
+
+// A search page with one bookable 19:00 row (RowNum 1) and the params hidden field.
+const oneRowSearchHTML = `<html><body>
+<input type="hidden" id="params" value="732|260|9|2026-08-25|2026-08-25||5|73||"/>
+<table><tr><td>1</td><td>Kent Ridge - Stadium</td><td>Stadium Field 1</td><td>Mon, 25 Aug 2026</td><td>7:00 PM</td><td>8:00 PM</td></tr></table>
+</body></html>`
+
+func TestFireGroup_dryRunDoesNotAddToCart(t *testing.T) {
+	f := &fakeSearcher{searchHTML: oneRowSearchHTML}
+	added, err := fireGroup(context.Background(), f, noopSolver{}, "/search?x=1", "fallback", map[int]bool{19: true}, true)
+	if err != nil {
+		t.Fatalf("err: %v", err)
+	}
+	if added {
+		t.Fatal("dry-run reported a booking added")
+	}
+	if n := atomic.LoadInt32(&f.addCalls); n != 0 {
+		t.Fatalf("dry-run called AddToCart %d times, want 0", n)
+	}
+}
+
+func TestFireGroup_liveAddsInWindowRow(t *testing.T) {
+	f := &fakeSearcher{searchHTML: oneRowSearchHTML}
+	added, err := fireGroup(context.Background(), f, noopSolver{}, "/search?x=1", "fallback", map[int]bool{19: true}, false)
+	if err != nil {
+		t.Fatalf("err: %v", err)
+	}
+	if !added {
+		t.Fatal("live fire did not add the 19:00 row")
+	}
+	if n := atomic.LoadInt32(&f.addCalls); n != 1 {
+		t.Fatalf("AddToCart called %d times, want 1", n)
+	}
+}
+
+func TestFireGroup_noInWindowRowsSkips(t *testing.T) {
+	f := &fakeSearcher{searchHTML: oneRowSearchHTML}
+	// wanted hour 9 is not present in the page (only 19:00) -> nothing to add.
+	added, err := fireGroup(context.Background(), f, noopSolver{}, "/search?x=1", "fallback", map[int]bool{9: true}, false)
+	if err != nil {
+		t.Fatalf("err: %v", err)
+	}
+	if added {
+		t.Fatal("reported added when no in-window rows")
+	}
+	if n := atomic.LoadInt32(&f.addCalls); n != 0 {
+		t.Fatalf("AddToCart called %d times, want 0", n)
+	}
+}
+
+// captchaThenResultsSearcher serves a captcha page (carrying a fresh
+// csrf_test_name) on GET, captures the resubmit POST form, then returns the
+// results page.
+type captchaThenResultsSearcher struct {
+	captchaHTML string
+	resultsHTML string
+	lastForm    url.Values
+}
+
+func (s *captchaThenResultsSearcher) GetHTML(path string) (string, error) { return s.captchaHTML, nil }
+func (s *captchaThenResultsSearcher) PostHTML(path string, form url.Values) (string, error) {
+	s.lastForm = form
+	return s.resultsHTML, nil
+}
+func (s *captchaThenResultsSearcher) GetFullURL(rawurl string) ([]byte, error)      { return []byte{}, nil }
+func (s *captchaThenResultsSearcher) AddToCart(result, params string) (bool, error) { return true, nil }
+func (s *captchaThenResultsSearcher) GetCart() ([]model.CartItem, error)            { return nil, nil }
+func (s *captchaThenResultsSearcher) ClearCart() (int, error)                       { return 0, nil }
+func (s *captchaThenResultsSearcher) Checkout(remark string) (bool, error)          { return true, nil }
+
+// codeSolver returns a fixed captcha code.
+type codeSolver struct{ code string }
+
+func (c codeSolver) Solve(ctx context.Context) (string, error) { return c.code, nil }
+func (codeSolver) Invalidate(string)                           {}
+func (codeSolver) Confirm(string)                              {}
+
+func TestFireGroup_captchaResubmitCarriesFreshCSRF(t *testing.T) {
+	s := &captchaThenResultsSearcher{
+		captchaHTML: `<html><body>Solving Captcha
+<input name="csrf_test_name" value="freshtok123">
+<img src="/securimage/captcha_setup?x=1"></body></html>`,
+		resultsHTML: oneRowSearchHTML,
+	}
+	if _, err := fireGroup(context.Background(), s, codeSolver{code: "AB12"}, "/search?x=1", "fallback", map[int]bool{19: true}, false); err != nil {
+		t.Fatalf("err: %v", err)
+	}
+	if got := s.lastForm.Get("csrf_test_name"); got == "" {
+		t.Fatal("resubmit POST body missing csrf_test_name")
+	} else if got != "freshtok123" {
+		t.Fatalf("csrf_test_name = %q, want the fresh token scraped from the captcha page", got)
+	}
+	if got := s.lastForm.Get("captcha_response"); got != "AB12" {
+		t.Fatalf("captcha_response = %q, want AB12", got)
+	}
+}
