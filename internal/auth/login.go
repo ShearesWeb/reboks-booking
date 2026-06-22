@@ -1,0 +1,76 @@
+package auth
+
+import (
+	"context"
+
+	"github.com/chromedp/cdproto/network"
+	"github.com/chromedp/chromedp"
+)
+
+// Login drives the ADFS/SAML flow with headless Chrome and returns the
+// reboks.nus.edu.sg cookies as a name->value map. Reproduces the saml.ts
+// selector/URL-wait contract: click the NUS Student anchor (XPath, since
+// chromedp has no :has-text), wait for the ADFS host, fill UserName/Password,
+// submit, wait for /home, then export cookies.
+func Login(ctx context.Context, baseURL, username, password string) (map[string]string, error) {
+	allocCtx, cancelAlloc := chromedp.NewContext(ctx)
+	defer cancelAlloc()
+
+	cookies := map[string]string{}
+	err := chromedp.Run(allocCtx,
+		chromedp.Navigate(baseURL),
+		chromedp.WaitVisible(`//a[contains(text(),"Sign in as NUS Student")]`, chromedp.BySearch),
+		chromedp.Click(`//a[contains(text(),"Sign in as NUS Student")]`, chromedp.BySearch),
+		waitURLContains("vafs.u.nus.edu"),
+		chromedp.WaitVisible(`input[name="UserName"]`, chromedp.ByQuery),
+		chromedp.SendKeys(`input[name="UserName"]`, username, chromedp.ByQuery),
+		chromedp.SendKeys(`input[name="Password"]`, password, chromedp.ByQuery),
+		chromedp.Click(`#submitButton`, chromedp.ByQuery),
+		waitURLContains("/home"),
+		chromedp.ActionFunc(func(ctx context.Context) error {
+			cs, err := network.GetCookies().Do(ctx)
+			if err != nil {
+				return err
+			}
+			for _, c := range cs {
+				cookies[c.Name] = c.Value
+			}
+			return nil
+		}),
+	)
+	if err != nil {
+		return nil, err
+	}
+	return cookies, nil
+}
+
+// waitURLContains polls the current location until it contains sub.
+func waitURLContains(sub string) chromedp.Action {
+	return chromedp.ActionFunc(func(ctx context.Context) error {
+		for {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			var loc string
+			if err := chromedp.Location(&loc).Do(ctx); err == nil {
+				if containsURL(loc, sub) {
+					return nil
+				}
+			}
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			default:
+			}
+		}
+	})
+}
+
+func containsURL(loc, sub string) bool {
+	for i := 0; i+len(sub) <= len(loc); i++ {
+		if loc[i:i+len(sub)] == sub {
+			return true
+		}
+	}
+	return false
+}
