@@ -16,63 +16,10 @@ import (
 	"github.com/ShearesWeb/reboks-booking/internal/reconcile"
 )
 
-// schemaDDL mirrors internal/db.testSchemaDDL; reproduced here because that
-// symbol is unexported (package db, test-only file). Kept in sync manually.
-const schemaDDL = `
-CREATE SCHEMA IF NOT EXISTS enum;
-
-CREATE TYPE enum.facility_type AS ENUM ('sheares', 'reboks', 'nus', 'external');
-CREATE TYPE enum.booking_status AS ENUM ('available', 'pending', 'conflicted', 'confirmed');
-
-CREATE TABLE facilities (
-    id SERIAL,
-    venue TEXT NOT NULL,
-    sub_venue TEXT NOT NULL,
-    type enum.facility_type NOT NULL,
-    active BOOLEAN NOT NULL DEFAULT true,
-    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
-    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
-    CONSTRAINT facilities_pkey PRIMARY KEY (id),
-    CONSTRAINT facilities_venue_sub_venue_key UNIQUE (venue, sub_venue)
-);
-
-CREATE TABLE booking_schedules (
-    id SERIAL,
-    facility_id INTEGER NOT NULL,
-    day_of_week SMALLINT NOT NULL,
-    hour SMALLINT NOT NULL,
-    priority SMALLINT NOT NULL DEFAULT 100,
-    reboks_activity TEXT,
-    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
-    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
-    CONSTRAINT booking_schedules_pkey PRIMARY KEY (id),
-    CONSTRAINT booking_schedules_facility_id_fkey
-        FOREIGN KEY (facility_id) REFERENCES facilities(id) ON UPDATE CASCADE ON DELETE CASCADE,
-    CONSTRAINT booking_schedules_day_of_week_check CHECK (day_of_week BETWEEN 0 AND 6),
-    CONSTRAINT booking_schedules_hour_check CHECK (hour BETWEEN 0 AND 23),
-    CONSTRAINT booking_schedules_facility_day_hour_key UNIQUE (facility_id, day_of_week, hour)
-);
-
-CREATE TABLE facility_bookings (
-    id SERIAL,
-    facility_id INTEGER NOT NULL,
-    booked_date DATE NOT NULL,
-    hour SMALLINT NOT NULL,
-    status enum.booking_status NOT NULL DEFAULT 'available',
-    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
-    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
-    CONSTRAINT facility_bookings_pkey PRIMARY KEY (id),
-    CONSTRAINT facility_bookings_facility_id_fkey
-        FOREIGN KEY (facility_id) REFERENCES facilities(id) ON UPDATE CASCADE ON DELETE CASCADE,
-    CONSTRAINT facility_bookings_hour_check CHECK (hour BETWEEN 0 AND 23),
-    CONSTRAINT facility_bookings_facility_date_hour_key UNIQUE (facility_id, booked_date, hour)
-);
-`
-
 // openTestStore returns a *db.Store for integration tests. If TEST_DATABASE_URL
 // is set it uses that DSN (schema must already be applied by the caller). Otherwise
-// it spins up a throwaway postgres:16-alpine container, waits for readiness,
-// and applies the schema above; everything is torn down via t.Cleanup.
+// it spins up a throwaway postgres:16-alpine container, waits for readiness, and
+// applies db.SchemaDDLForTests; everything is torn down via t.Cleanup.
 func openTestStore(t *testing.T) *db.Store {
 	t.Helper()
 
@@ -142,34 +89,74 @@ func openTestStore(t *testing.T) *db.Store {
 	}
 	t.Cleanup(s.Close)
 
-	if err := s.ApplySchema(ctx, schemaDDL); err != nil {
+	if err := s.ApplySchema(ctx, db.SchemaDDLForTests); err != nil {
 		t.Fatalf("apply schema: %v", err)
 	}
 	return s
+}
+
+// activeByVenue returns the active flag of the reboks facility (venue, sub_venue);
+// the second return is false if no such row exists.
+func activeByVenue(t *testing.T, store *db.Store, venue, sub string) (active, found bool) {
+	t.Helper()
+	all, err := store.ListReboksFacilities(context.Background())
+	if err != nil {
+		t.Fatalf("ListReboksFacilities: %v", err)
+	}
+	for _, f := range all {
+		if f.Venue == venue && f.SubVenue == sub {
+			return f.Active, true
+		}
+	}
+	return false, false
 }
 
 func TestReconcile_DB_AddUpdateDeactivate(t *testing.T) {
 	store := openTestStore(t)
 	ctx := context.Background()
 
-	// Seed one stale reboks facility that should be deactivated by reconcile.
+	// Seed (1) a stale facility absent from desired -> should be soft-deleted, and
+	// (2) a soft-deleted facility that reappears in desired -> should be reactivated
+	// (this exercises planear's Update path -> store.UpdateFacility).
 	if err := store.InsertFacility(ctx, model.Facility{
 		Venue: "ZZ Stale Venue", SubVenue: "Stale Sub", Type: model.FacilityReboks, Active: true,
 	}); err != nil {
-		t.Fatalf("seed insert: %v", err)
+		t.Fatalf("seed stale insert: %v", err)
+	}
+	if err := store.InsertFacility(ctx, model.Facility{
+		Venue: "ZZ Reappear Venue", SubVenue: "Reappear Sub", Type: model.FacilityReboks, Active: true,
+	}); err != nil {
+		t.Fatalf("seed reappear insert: %v", err)
+	}
+	reappearID, err := store.FacilityIDByVenue(ctx, "ZZ Reappear Venue", "Reappear Sub")
+	if err != nil {
+		t.Fatalf("FacilityIDByVenue (reappear seed): %v", err)
+	}
+	// Soft-delete it so the desired (active=true) row differs from the DB row,
+	// forcing an UPDATE rather than an insert/no-op.
+	if err := store.DeactivateFacility(ctx, reappearID); err != nil {
+		t.Fatalf("seed deactivate: %v", err)
+	}
+	if active, _ := activeByVenue(t, store, "ZZ Reappear Venue", "Reappear Sub"); active {
+		t.Fatalf("precondition: reappear facility should be inactive before reconcile")
 	}
 
 	desired := []model.Facility{
 		{Venue: "ZZ Reconcile Venue", SubVenue: "Sub A", Type: model.FacilityReboks, Active: true},
+		{Venue: "ZZ Reappear Venue", SubVenue: "Reappear Sub", Type: model.FacilityReboks, Active: true},
 	}
 
-	// First apply: inserts the desired row, deactivates the stale one.
+	// First apply: inserts the new row, updates (reactivates) the reappearing row,
+	// deactivates the stale one.
 	rep, err := reconcile.Run(ctx, store, desired, true)
 	if err != nil {
 		t.Fatalf("Run apply: %v", err)
 	}
 	if rep.Added < 1 {
 		t.Fatalf("Added = %d, want >=1", rep.Added)
+	}
+	if rep.Updated < 1 {
+		t.Fatalf("Updated = %d, want >=1 (reactivated reappearing row)", rep.Updated)
 	}
 	if rep.Failed != 0 {
 		t.Fatalf("Failed = %d, want 0", rep.Failed)
@@ -184,23 +171,30 @@ func TestReconcile_DB_AddUpdateDeactivate(t *testing.T) {
 		t.Fatalf("new facility not found in DB")
 	}
 
-	// Verify the stale facility was soft-deleted (active=false), NOT removed.
-	// ListReboksFacilities returns all rows including inactive ones.
-	all, err := store.ListReboksFacilities(ctx)
+	// Verify the reappearing facility was UPDATED to active=true (same id, mutated
+	// in place — not delete+reinsert).
+	active, found := activeByVenue(t, store, "ZZ Reappear Venue", "Reappear Sub")
+	if !found {
+		t.Fatalf("reappearing facility missing from DB after reconcile")
+	}
+	if !active {
+		t.Fatalf("reappearing facility still active=false after reconcile, want reactivated via UpdateFacility")
+	}
+	reappearID2, err := store.FacilityIDByVenue(ctx, "ZZ Reappear Venue", "Reappear Sub")
 	if err != nil {
-		t.Fatalf("ListReboksFacilities: %v", err)
+		t.Fatalf("FacilityIDByVenue (reappear post): %v", err)
 	}
-	staleFound := false
-	for _, f := range all {
-		if f.Venue == "ZZ Stale Venue" && f.SubVenue == "Stale Sub" {
-			staleFound = true
-			if f.Active {
-				t.Fatalf("stale facility still active=true after reconcile, want soft-deleted")
-			}
-		}
+	if reappearID2 != reappearID {
+		t.Fatalf("reappearing facility id changed (%d -> %d): expected in-place update, not delete+insert", reappearID, reappearID2)
 	}
+
+	// Verify the stale facility was soft-deleted (active=false), NOT removed.
+	staleActive, staleFound := activeByVenue(t, store, "ZZ Stale Venue", "Stale Sub")
 	if !staleFound {
-		t.Fatalf("stale facility row missing from DB: expected soft-delete (active=false), got hard-delete or row absent")
+		t.Fatalf("stale facility row missing from DB: expected soft-delete (active=false), got hard-delete")
+	}
+	if staleActive {
+		t.Fatalf("stale facility still active=true after reconcile, want soft-deleted")
 	}
 
 	// Second apply with the same desired set: idempotent, zero changes.

@@ -38,7 +38,7 @@ func (s *Store) Close() {
 
 // ApplySchema executes arbitrary DDL against the pool. It is intended for test
 // helpers that need to bootstrap a throwaway database (e.g. integration tests
-// in other packages that cannot access the unexported testSchemaDDL constant).
+// in other packages, which can pass db.SchemaDDLForTests).
 func (s *Store) ApplySchema(ctx context.Context, ddl string) error {
 	if _, err := s.pool.Exec(ctx, ddl); err != nil {
 		return fmt.Errorf("apply schema: %w", err)

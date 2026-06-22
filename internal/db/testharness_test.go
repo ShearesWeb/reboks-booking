@@ -15,7 +15,7 @@ func dockerAvailable() bool {
 }
 
 // testStore starts a throwaway postgres:16-alpine container, waits for it to
-// accept connections, applies testSchemaDDL, and returns a Store wired to it.
+// accept connections, applies SchemaDDLForTests, and returns a Store wired to it.
 // The container and pool are torn down via t.Cleanup.
 func testStore(t *testing.T) *Store {
 	t.Helper()
@@ -83,7 +83,7 @@ func testStore(t *testing.T) *Store {
 		time.Sleep(300 * time.Millisecond)
 	}
 	t.Cleanup(s.Close)
-	if _, err := s.pool.Exec(ctx, testSchemaDDL); err != nil {
+	if _, err := s.pool.Exec(ctx, SchemaDDLForTests); err != nil {
 		t.Fatalf("apply schema: %v", err)
 	}
 	return s

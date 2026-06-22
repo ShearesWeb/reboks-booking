@@ -1,12 +1,16 @@
 package db
 
-// testSchemaDDL is the throwaway-Postgres schema used by DB tests. It mirrors
-// the intranet changelogs (table/facilities/01,02,03; enum/08,09) plus the
-// migration-05 priority/reboks_activity columns. RLS/policy/grant/trigger
-// statements are intentionally omitted: they reference internal.* helpers that
-// do not exist in a bare Postgres and are irrelevant to the bot's owner-role
-// connection (which bypasses RLS).
-const testSchemaDDL = `
+// SchemaDDLForTests is the throwaway-Postgres schema used by DB integration
+// tests (this package's testStore harness and other packages' dbtest-tagged
+// tests via store.ApplySchema). It is exported so there is a single source of
+// truth — do not copy it. It mirrors the intranet changelogs
+// (table/facilities/01,02,03; enum/08,09) plus the migration-05
+// priority/reboks_activity columns. RLS/policy/grant/trigger statements are
+// intentionally omitted: they reference internal.* helpers that do not exist in
+// a bare Postgres and are irrelevant to the bot's owner-role connection (which
+// bypasses RLS). It lives in a non-_test.go file so external test packages can
+// reference it.
+const SchemaDDLForTests = `
 CREATE SCHEMA IF NOT EXISTS enum;
 
 CREATE TYPE enum.facility_type AS ENUM ('sheares', 'reboks', 'nus', 'external');
