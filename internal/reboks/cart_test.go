@@ -57,18 +57,23 @@ func TestParseCartDeletions(t *testing.T) {
 func TestClearCartRefetchesCSRFEachDelete(t *testing.T) {
 	var gets int32
 	var deleteForms []string
+	rows := []string{
+		`<a class="deleteFacility" data-id="11" data-booking-id="22" data-options='{}'></a>` +
+			`<a class="deleteFacility" data-id="33" data-booking-id="44" data-options='{}'></a>`,
+		`<a class="deleteFacility" data-id="33" data-booking-id="44" data-options='{}'></a>`,
+		`<div>empty</div>`,
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/cart", func(w http.ResponseWriter, r *http.Request) {
 		n := atomic.AddInt32(&gets, 1)
-		// Each /cart GET serves a FRESH csrf token; first GET has one item left,
-		// second GET empties the cart.
+		// Each /cart GET serves a FRESH, ROTATING csrf token and a cart that has
+		// shrunk by one item since the previous GET (2 -> 1 -> 0 deletions).
 		csrf := "csrf-" + string(rune('0'+n))
-		if n == 1 {
-			w.Write([]byte(`<input name="csrf_test_name" value="` + csrf + `">` +
-				`<a class="deleteFacility" data-id="11" data-booking-id="22" data-options='{}'></a>`))
-			return
+		idx := int(n) - 1
+		if idx >= len(rows) {
+			idx = len(rows) - 1
 		}
-		w.Write([]byte(`<input name="csrf_test_name" value="` + csrf + `"><div>empty</div>`))
+		w.Write([]byte(`<input name="csrf_test_name" value="` + csrf + `">` + rows[idx]))
 	})
 	mux.HandleFunc("/cart/ajax/deleteFacility", func(w http.ResponseWriter, r *http.Request) {
 		r.ParseForm()
@@ -83,16 +88,24 @@ func TestClearCartRefetchesCSRFEachDelete(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n != 1 {
-		t.Fatalf("deleted = %d, want 1", n)
+	if n != 2 {
+		t.Fatalf("deleted = %d, want 2", n)
 	}
-	if len(deleteForms) != 1 {
-		t.Fatalf("delete POSTs = %d, want 1", len(deleteForms))
+	if len(deleteForms) != 2 {
+		t.Fatalf("delete POSTs = %d, want 2", len(deleteForms))
 	}
-	f := deleteForms[0]
+	// POST #1 must carry the token from GET #1 (csrf-1) deleting the first item;
+	// POST #2 must carry the FRESHLY re-fetched token from GET #2 (csrf-2).
+	// This proves the CSRF rotates across iterations and the new value is used
+	// each time (a stale/cached token would still read csrf-1 on POST #2).
 	for _, want := range []string{"csrf_test_name=csrf-1", "booking_id=22", "shopping_cart_item_id=11"} {
-		if !strings_Contains(f, want) {
-			t.Errorf("delete form %q missing %q", f, want)
+		if !strings_Contains(deleteForms[0], want) {
+			t.Errorf("delete form #1 %q missing %q", deleteForms[0], want)
+		}
+	}
+	for _, want := range []string{"csrf_test_name=csrf-2", "booking_id=44", "shopping_cart_item_id=33"} {
+		if !strings_Contains(deleteForms[1], want) {
+			t.Errorf("delete form #2 %q missing %q", deleteForms[1], want)
 		}
 	}
 }
