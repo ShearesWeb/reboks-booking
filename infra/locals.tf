@@ -11,6 +11,7 @@ locals {
     "NUS_USERNAME",
     "NUS_PASSWORD",
     "SUPABASE_SERVICE_KEY",
+    "DATABASE_URL",
     "TELEGRAM_BOT_TOKEN",
   ])
 
