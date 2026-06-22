@@ -164,7 +164,7 @@ jobs:
             --task-definition $ECS_TASK_FAMILY \
             --launch-type FARGATE \
             --network-configuration "awsvpcConfiguration={subnets=[$SUBNETS],securityGroups=[$SG],assignPublicIp=ENABLED}" \
-            --overrides '{"containerOverrides":[{"name":"bot","command":["book","--now"]}]}' \
+            --overrides '{"containerOverrides":[{"name":"bot","command":["book"]}]}' \
             --query "tasks[0].taskArn" --output text)
 
           echo "Task: $TASK_ARN"
@@ -187,4 +187,4 @@ jobs:
           echo "### Deployed \`${{ needs.validate.outputs.tag }}\`" >> $GITHUB_STEP_SUMMARY
           echo "**Image:** \`$REGISTRY/$ECR_REPOSITORY:${{ needs.validate.outputs.tag }}\`" >> $GITHUB_STEP_SUMMARY
           echo "**Task:** \`$ECS_TASK_FAMILY\` (new revision registered)" >> $GITHUB_STEP_SUMMARY
-          echo "**Run:** triggered with \`--now\`" >> $GITHUB_STEP_SUMMARY
+          echo "**Run:** triggered with \`book\` (Go binary)" >> $GITHUB_STEP_SUMMARY
