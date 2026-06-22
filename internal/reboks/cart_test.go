@@ -120,3 +120,93 @@ func strings_Contains(s, sub string) bool {
 		return false
 	}())
 }
+
+func TestAddToCartRetriesThenSucceeds(t *testing.T) {
+	var calls int32
+	mux := http.NewServeMux()
+	mux.HandleFunc("/facilities/group_booking", func(w http.ResponseWriter, r *http.Request) {
+		// fail twice (500), succeed on the 3rd.
+		if atomic.AddInt32(&calls, 1) < 3 {
+			w.WriteHeader(500)
+			return
+		}
+		w.WriteHeader(200)
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	c := newTestClient(t, srv)
+	c.csrf = "tok"
+	ok, err := c.AddToCart("1|2", "732|284|9|d|d||5|73||")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ok {
+		t.Fatal("AddToCart returned false")
+	}
+	if atomic.LoadInt32(&calls) != 3 {
+		t.Fatalf("calls = %d, want 3", calls)
+	}
+}
+
+func TestAddToCartGivesUpAfter3(t *testing.T) {
+	var calls int32
+	mux := http.NewServeMux()
+	mux.HandleFunc("/facilities/group_booking", func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt32(&calls, 1)
+		w.WriteHeader(500)
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	c := newTestClient(t, srv)
+	c.csrf = "tok"
+	ok, _ := c.AddToCart("1", "p")
+	if ok {
+		t.Fatal("AddToCart should fail after 3 tries")
+	}
+	if atomic.LoadInt32(&calls) != 3 {
+		t.Fatalf("calls = %d, want 3", calls)
+	}
+}
+
+func TestCheckoutSuccessDetection(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/cart", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "POST" {
+			http.Redirect(w, r, "/cart/success", http.StatusSeeOther)
+			return
+		}
+		w.Write([]byte(`<input name="csrf_test_name" value="checkoutTok">`))
+	})
+	mux.HandleFunc("/cart/success", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) })
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	c := newTestClient(t, srv)
+	ok, err := c.Checkout("ShearesHall")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ok {
+		t.Fatal("Checkout success not detected")
+	}
+}
+
+func TestCheckoutFailureDetection(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/cart", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "POST" {
+			http.Redirect(w, r, "/cart?error=1", http.StatusSeeOther)
+			return
+		}
+		w.Write([]byte(`<input name="csrf_test_name" value="t">`))
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	c := newTestClient(t, srv)
+	ok, err := c.Checkout("x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok {
+		t.Fatal("Checkout should report failure when final URL lacks /cart/success")
+	}
+}

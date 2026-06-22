@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/url"
 	"regexp"
+	"strings"
 
 	"github.com/ShearesWeb/reboks-booking/internal/model"
 )
@@ -96,4 +97,40 @@ func (c *Client) ClearCart() (int, error) {
 		deleted++
 	}
 	return deleted, nil
+}
+
+// AddToCart ports addToCart with the spec §6 3x retry: GET the add-to-cart URL
+// built from the current csrf; success = res.ok. Retries up to 3 attempts.
+func (c *Client) AddToCart(resultRows, params string) (bool, error) {
+	var lastErr error
+	for attempt := 0; attempt < 3; attempt++ {
+		path := BuildAddToCartURL(c.CSRF(), resultRows, params)
+		ok, err := c.Get(path)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		if ok {
+			return true, nil
+		}
+	}
+	return false, lastErr
+}
+
+// Checkout ports checkout: refresh csrf via GET /cart, POST /cart with
+// {csrf_test_name, remark, pay:"SUBMIT NOW"} following redirects; success =
+// final URL contains /cart/success.
+func (c *Client) Checkout(remark string) (bool, error) {
+	if _, err := c.GetHTML("/cart"); err != nil {
+		return false, err
+	}
+	final, err := c.PostFollowRedirect("/cart", url.Values{
+		"csrf_test_name": {c.CSRF()},
+		"remark":         {remark},
+		"pay":            {"SUBMIT NOW"},
+	})
+	if err != nil {
+		return false, err
+	}
+	return strings.Contains(final, "/cart/success"), nil
 }
