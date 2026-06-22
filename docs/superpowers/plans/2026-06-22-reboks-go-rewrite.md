@@ -6,13 +6,13 @@
 
 **Architecture:** One Go binary (`cmd/reboks`) with four subcommands (`catalog`, `reconcile`, `seed-schedules`, `book`) over focused `internal/` packages (`model`, `config`, `db`, `reboks`, `auth`, `notify`, `catalog`, `reconcile`, `booking`, `seed`). The DB layer uses `pgx/v5` (pgxpool, owner role → bypasses RLS). Catalog reconcile reuses the public `planear` generic engine. The live-fire path ports the proven TS timing/captcha/burst behavior 1:1.
 
-**Tech Stack:** Go 1.23, `pgx/v5` + `pgxpool`, `planear@v1.0.3`, `chromedp` (SAML), `golang.org/x/sync` (semaphore + singleflight), `gopkg.in/yaml.v3`, dockerized Postgres for DB tests.
+**Tech Stack:** Go 1.26, `pgx/v5` + `pgxpool`, `planear@v1.0.3`, `chromedp` (SAML), `golang.org/x/sync` (semaphore + singleflight), `gopkg.in/yaml.v3`, dockerized Postgres for DB tests.
 
 ## Global Constraints
 
 _Every task's requirements implicitly include this section._
 
-- **Module:** `github.com/ShearesWeb/reboks-booking`; **Go 1.23** (planear needs ≥1.22.2).
+- **Module:** `github.com/ShearesWeb/reboks-booking`; **Go 1.26** (chromedp v0.15.1 requires go 1.26; planear floor is 1.22.2). Docker/CI must use go 1.26.
 - **planear import paths** (exact): `github.com/algebananazzzzz/planear/pkg/core/diff`, `.../pkg/core/apply`, `.../pkg/types` (top-level `pkg/types`, **not** `pkg/core/types`). Use `ComputePlanDiff` + `ExecuteOperations` (no plan files). `ComputeLayers` not needed (leave `Plan.Layers` nil). After `ExecuteOperations`, **inspect `report.Failure`** — per-op errors do NOT surface in the returned error. Handlers run concurrently (NumCPU) → must be goroutine-safe (pgxpool) and idempotent.
 - **Enum string values** must match intranet exactly: `facility_type (sheares|reboks|nus|external)`, `booking_status (available|pending|conflicted|confirmed)`.
 - **Timezone:** all date/fire math pins `Asia/Singapore`; assert `time.LoadLocation("Asia/Singapore")` succeeds at startup.
@@ -45,7 +45,7 @@ This phase lays the module foundation: `go.mod`, the entire `internal/model` dom
 
 **Interfaces:**
 - Consumes: nothing.
-- Produces: module `github.com/ShearesWeb/reboks-booking`, go 1.23.
+- Produces: module `github.com/ShearesWeb/reboks-booking`, go 1.26.
 
 **Steps:**
 
@@ -60,7 +60,7 @@ This phase lays the module foundation: `go.mod`, the entire `internal/model` dom
 - [ ] Pin the Go version and add the dependencies the contract names. Run:
 
   ```bash
-  cd /Users/bytedance/shearesweb/reboks-booking && go mod edit -go=1.23 && \
+  cd /Users/bytedance/shearesweb/reboks-booking && go mod edit -go=1.26 && \
   go get github.com/jackc/pgx/v5@latest && \
   go get github.com/jackc/pgx/v5/pgxpool@latest && \
   go get github.com/algebananazzzzz/planear@v1.0.3 && \
@@ -1617,7 +1617,7 @@ Steps:
   ```bash
   cd /Users/bytedance/shearesweb/reboks-booking
   test -f go.mod || go mod init github.com/ShearesWeb/reboks-booking
-  go mod edit -go=1.23
+  go mod edit -go=1.26
   cat go.mod
   ```
 
@@ -1625,7 +1625,7 @@ Steps:
 
   ```
   module github.com/ShearesWeb/reboks-booking
-  go 1.23
+  go 1.26
   ```
 
 - [ ] If `internal/model/model.go` does NOT exist, create it with exactly the consumed types (skip this step entirely if Phase 1 already produced the file):
@@ -8886,7 +8886,7 @@ func TestDryRunFireThenFinalize_zeroMutations(t *testing.T) {
 
 This phase wires the Go binary into the existing AWS Fargate / EventBridge / ECR plumbing and the
 GitHub Actions pipeline, then performs the cross-repo cutover. It assumes Phases 1–5 already produced
-`go.mod` (module `github.com/ShearesWeb/reboks-booking`, go 1.23), the `cmd/reboks` binary with
+`go.mod` (module `github.com/ShearesWeb/reboks-booking`, go 1.26), the `cmd/reboks` binary with
 subcommands `catalog | reconcile [--apply] | seed-schedules | book [--dry-run]`, the
 `internal/config.Env.DatabaseURL` field (read from `DATABASE_URL`), `internal/auth.Login` (chromedp),
 `internal/db.New(ctx, dsn)` (pgxpool), and `internal/seed.Run(ctx, store, yamlPath)`.
@@ -8913,7 +8913,7 @@ SQL) `psql` against a throwaway Postgres. No placeholders.
 > cd /Users/bytedance/shearesweb/reboks-booking
 > terraform -chdir=infra version | head -1   # expect: Terraform v1.9.x
 > docker version --format '{{.Server.Version}}' # expect: a version string (daemon up)
-> go version                                   # expect: go version go1.23.x
+> go version                                   # expect: go version go1.26.x
 > ```
 >
 > If `actionlint` is absent, install it: `go install github.com/rhysd/actionlint/cmd/actionlint@latest`
@@ -9104,7 +9104,7 @@ the Node-era `NODE_ENV` since the Go binary ignores it. `DATABASE_URL` reaches t
 ### Task 4: Replace the Dockerfile with a Go + headless-Chrome (chromedp) image
 
 The image must compile the Go binary AND ship a Chromium runtime for `internal/auth.Login`
-(chromedp). Use a multi-stage build: `golang:1.23-bookworm` builds a static-ish binary; the runtime
+(chromedp). Use a multi-stage build: `golang:1.26-bookworm` builds a static-ish binary; the runtime
 stage is `debian:bookworm-slim` with `chromium` + fonts + CA certs + tzdata. chromedp auto-discovers
 `/usr/bin/chromium`; we also set `CHROME_BIN` for belt-and-braces. Keep the hard wall-clock cap via
 `timeout`. Bake the seeded `config/` (catalog JSON, settings.yaml) into the image by copying the repo
@@ -9115,7 +9115,7 @@ stage is `debian:bookworm-slim` with `chromium` + fonts + CA certs + tzdata. chr
 - Modify: `/Users/bytedance/shearesweb/reboks-booking/.dockerignore`
 
 **Interfaces**
-- Consumes: `go.mod` (module `github.com/ShearesWeb/reboks-booking`, go 1.23), `cmd/reboks/main.go`,
+- Consumes: `go.mod` (module `github.com/ShearesWeb/reboks-booking`, go 1.26), `cmd/reboks/main.go`,
   `internal/auth.Login` (needs Chromium), repo `config/` dir
 - Produces: image with `ENTRYPOINT ["timeout","-k","30","600","/usr/local/bin/reboks"]`, `CMD ["book"]`,
   `CHROME_BIN=/usr/bin/chromium`, `TZ=Asia/Singapore`
@@ -9136,7 +9136,7 @@ stage is `debian:bookworm-slim` with `chromium` + fonts + CA certs + tzdata. chr
 
 # ---- build stage ----
 
-FROM golang:1.23-bookworm AS build
+FROM golang:1.26-bookworm AS build
 WORKDIR /src
 
 # Cache module downloads.
@@ -9251,7 +9251,7 @@ the `go test` invocation.
 - Replace: `/Users/bytedance/shearesweb/reboks-booking/.github/workflows/1-feature-branch-ci.yml`
 
 **Interfaces**
-- Consumes: `go.mod` (go 1.23), package tests across `internal/...` and `cmd/reboks`,
+- Consumes: `go.mod` (go 1.26), package tests across `internal/...` and `cmd/reboks`,
   `internal/db.New(ctx, dsn)` (reads `DATABASE_URL`)
 - Produces: PR gate `Feature Branch CI` (go build, go vet, go test with Postgres service, docker build)
 
@@ -9301,7 +9301,7 @@ jobs:
 
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.23"
+          go-version: "1.26"
           cache: true
 
       - name: Build
