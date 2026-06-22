@@ -26,6 +26,16 @@ func TestURLConcatKeepsIndexPHP(t *testing.T) {
 	}
 }
 
+func TestURLConcatHonorsEnvOverrideAtRuntime(t *testing.T) {
+	t.Setenv("REBOKS_BASE_URL", "http://example.test/x")
+	c := NewClient(nil)
+	got := c.url("/home")
+	want := "http://example.test/x/home"
+	if got != want {
+		t.Fatalf("url = %q, want %q (env override not read per call)", got, want)
+	}
+}
+
 func TestExtractCSRF(t *testing.T) {
 	c := NewClient(nil)
 	c.extractCSRF(`<input type="hidden" name="csrf_test_name" value="abc123def456">`)
