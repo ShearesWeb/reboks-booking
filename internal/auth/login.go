@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"os"
 	"time"
 
 	"github.com/chromedp/cdproto/network"
@@ -14,11 +15,20 @@ import (
 // chromedp has no :has-text), wait for the ADFS host, fill UserName/Password,
 // submit, wait for /home, then export cookies.
 func Login(ctx context.Context, baseURL, username, password string) (map[string]string, error) {
-	allocCtx, cancelAlloc := chromedp.NewContext(ctx)
+	// Build the exec allocator explicitly: Chrome runs as root inside the
+	// container (Fargate/CI), which requires --no-sandbox, and CHROME_BIN points
+	// at the installed chromium. chromedp's default allocator does neither.
+	allocOpts := append(chromedp.DefaultExecAllocatorOptions[:], chromedp.NoSandbox)
+	if p := os.Getenv("CHROME_BIN"); p != "" {
+		allocOpts = append(allocOpts, chromedp.ExecPath(p))
+	}
+	allocCtx, cancelAlloc := chromedp.NewExecAllocator(ctx, allocOpts...)
 	defer cancelAlloc()
+	browserCtx, cancelBrowser := chromedp.NewContext(allocCtx)
+	defer cancelBrowser()
 
 	cookies := map[string]string{}
-	err := chromedp.Run(allocCtx,
+	err := chromedp.Run(browserCtx,
 		chromedp.Navigate(baseURL),
 		chromedp.WaitVisible(`//a[contains(text(),"Sign in as NUS Student")]`, chromedp.BySearch),
 		chromedp.Click(`//a[contains(text(),"Sign in as NUS Student")]`, chromedp.BySearch),
