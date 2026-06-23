@@ -2,6 +2,7 @@ package reboks
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -10,7 +11,11 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 )
+
+// ajaxRetryBase is the backoff unit for GetJSON retries (overridable in tests).
+var ajaxRetryBase = time.Second
 
 // reboksBaseURL returns the REBOKS base URL, honoring REBOKS_BASE_URL (read per
 // call so tests can point the client at an httptest server via t.Setenv).
@@ -121,13 +126,43 @@ func (c *Client) GetHTML(path string) (string, error) {
 }
 
 // GetJSON fetches path and decodes the JSON body into out.
+// GetJSON fetches a JSON endpoint into out. During a long catalog walk REBOKS
+// can serve an HTML rate-limit/interstitial page instead of JSON; rather than
+// hard-failing the whole scrape, back off and retry on a non-JSON body.
 func (c *Client) GetJSON(path string, out any) error {
-	res, err := c.doGet(c.url(path))
-	if err != nil {
-		return err
+	const attempts = 4
+	var lastErr error
+	for i := 0; i < attempts; i++ {
+		if i > 0 && ajaxRetryBase > 0 {
+			time.Sleep(ajaxRetryBase * time.Duration(int64(1)<<uint(i))) // 2,4,8 × base
+		}
+		res, err := c.doGet(c.url(path))
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		body, rerr := io.ReadAll(res.Body)
+		res.Body.Close()
+		if rerr != nil {
+			lastErr = rerr
+			continue
+		}
+		if uerr := json.Unmarshal(body, out); uerr != nil {
+			lastErr = fmt.Errorf("non-JSON response from %s (%d bytes, likely rate-limited): %s",
+				path, len(body), jsonSnippet(body))
+			continue
+		}
+		return nil
 	}
-	defer res.Body.Close()
-	return json.NewDecoder(res.Body).Decode(out)
+	return lastErr
+}
+
+func jsonSnippet(b []byte) string {
+	s := strings.TrimSpace(string(b))
+	if len(s) > 100 {
+		s = s[:100]
+	}
+	return s
 }
 
 // post sends an x-www-form-urlencoded body and returns the response + body bytes.
