@@ -1,0 +1,64 @@
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+
+	"github.com/ShearesWeb/reboks-booking/internal/auth"
+	"github.com/ShearesWeb/reboks-booking/internal/booking"
+	"github.com/ShearesWeb/reboks-booking/internal/config"
+	"github.com/ShearesWeb/reboks-booking/internal/db"
+	"github.com/ShearesWeb/reboks-booking/internal/notify"
+	"github.com/ShearesWeb/reboks-booking/internal/reboks"
+)
+
+// runBook is the `book` subcommand: parse flags, load config/env, log in via
+// chromedp, then run the live-fire booking. --dry-run threads through to
+// booking.Run, which performs read-only searches and never clears the cart,
+// checks out, or writes the DB.
+func runBook(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("book", flag.ContinueOnError)
+	dryRun := fs.Bool("dry-run", false, "read-only searches; no cart clear, no checkout, no DB write")
+	settingsPath := fs.String("settings", "config/settings.yaml", "path to settings.yaml")
+	catalogPath := fs.String("catalog", "config/reboks-catalog.json", "path to reboks-catalog.json")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+
+	s, err := config.LoadSettings(*settingsPath)
+	if err != nil {
+		return fmt.Errorf("load settings: %w", err)
+	}
+	env, err := config.LoadEnv()
+	if err != nil {
+		return fmt.Errorf("load env: %w", err)
+	}
+	cat, err := config.LoadCatalog(*catalogPath)
+	if err != nil {
+		return fmt.Errorf("load catalog: %w", err)
+	}
+	ix := config.NewCatalogIndex(cat)
+
+	store, err := db.New(ctx, env.DatabaseURL)
+	if err != nil {
+		return fmt.Errorf("db connect: %w", err)
+	}
+	defer store.Close()
+
+	cookies, err := auth.Login(ctx, baseURL, env.ReboksUser, env.ReboksPass)
+	if err != nil {
+		return fmt.Errorf("login: %w", err)
+	}
+	c := reboks.NewClient(cookies)
+
+	tg := notify.NewTelegram(env.TelegramBotToken, env.TelegramChatID, env.TelegramLinkedChatID)
+	fetchImage := func() ([]byte, error) {
+		// The captcha image is per-challenge: read the latest search/captcha page
+		// HTML the booking package recorded and resolve+download the image from it.
+		return reboks.FetchCaptchaImage(c, booking.LastSearchHTML())
+	}
+	solver := notify.NewCaptchaSolver(tg, fetchImage)
+
+	return booking.Run(ctx, store, c, s, ix, solver, *dryRun)
+}

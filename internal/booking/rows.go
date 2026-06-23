@@ -1,0 +1,83 @@
+package booking
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/ShearesWeb/reboks-booking/internal/model"
+	"github.com/ShearesWeb/reboks-booking/internal/reboks"
+)
+
+// Local aliases so tests and helpers avoid the long model import path.
+type slot = model.Slot
+type cartItem = model.CartItem
+
+// hourOf parses a normalized "H:MM" (reboks.NormalizeHour output, NOT
+// zero-padded) into its integer start hour. It returns whether the slot starts
+// exactly on the hour (MM == 00) and a non-nil error only when the input is
+// truly unparseable (no colon, non-numeric hour, or hour outside 0..23). An
+// off-the-hour-but-valid time (e.g. "9:30 PM" -> 21, onHour=false, err=nil) is
+// NOT an error: it carries a real hour, it just is not on the bookable grid.
+// Distinguishing these two cases matters: bookingRowsFromCart records a row
+// from the hour, so an unparseable TimeFrom must error rather than silently
+// insert Hour=0 (DB corruption), while an off-the-hour slot is recorded fine.
+func hourOf(timeStr string) (hour int, onHour bool, err error) {
+	norm := reboks.NormalizeHour(timeStr)
+	parts := strings.SplitN(norm, ":", 2)
+	if len(parts) != 2 {
+		return 0, false, fmt.Errorf("unparseable time %q", timeStr)
+	}
+	h, convErr := strconv.Atoi(parts[0])
+	if convErr != nil {
+		return 0, false, fmt.Errorf("unparseable hour in %q: %w", timeStr, convErr)
+	}
+	if h < 0 || h > 23 {
+		return 0, false, fmt.Errorf("hour %d out of range in %q", h, timeStr)
+	}
+	return h, parts[1] == "00", nil
+}
+
+// inWindowRows keeps only slots whose real start hour is on the hour AND is in
+// wantedHours. A slot outside the window (a 7am or 9:30pm row) is never selected
+// — this is the "book the real time, never a positional guess" guard from the TS
+// bookVenue.
+func inWindowRows(slots []model.Slot, wantedHours map[int]bool) []model.Slot {
+	out := make([]model.Slot, 0, len(slots))
+	for _, s := range slots {
+		// Selection, not recording: an unparseable TimeFrom is simply not in
+		// the window, so drop it silently (err -> onHour stays false).
+		h, onHour, err := hourOf(s.TimeFrom)
+		if err == nil && onHour && wantedHours[h] {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// bookingRowsFromCart turns secured cart items into one FacilityBooking per
+// (facility, date, hour). BookedDate is SGT midnight of the item's ISO date;
+// Hour is the slot's start hour. An item whose sub-venue is unknown is a hard
+// error (we must not silently drop a secured booking from the DB write).
+func bookingRowsFromCart(items []model.CartItem, facilityIDByVenueSub map[string]int) ([]model.FacilityBooking, error) {
+	loc := sgt()
+	out := make([]model.FacilityBooking, 0, len(items))
+	for _, it := range items {
+		fid, ok := facilityIDByVenueSub[it.SubVenue]
+		if !ok {
+			return nil, fmt.Errorf("bookingRowsFromCart: no facility id for sub-venue %q", it.SubVenue)
+		}
+		d, err := parseISODate(it.Date, loc)
+		if err != nil {
+			return nil, fmt.Errorf("bookingRowsFromCart: bad date %q: %w", it.Date, err)
+		}
+		// Recording: an unparseable TimeFrom must error, never silently insert
+		// Hour=0. Off-the-hour-but-valid ("9:30 PM" -> 21) succeeds.
+		h, _, err := hourOf(it.TimeFrom)
+		if err != nil {
+			return nil, fmt.Errorf("bookingRowsFromCart: %w", err)
+		}
+		out = append(out, model.FacilityBooking{FacilityID: fid, BookedDate: d, Hour: h})
+	}
+	return out, nil
+}

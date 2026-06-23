@@ -24,7 +24,6 @@ resource "aws_ecs_task_definition" "bot" {
       stopTimeout = 30
 
       environment = [
-        { name = "NODE_ENV", value = "production" },
         { name = "TZ", value = var.schedule_timezone },
         { name = "AWS_REGION", value = var.aws_region },
       ]
