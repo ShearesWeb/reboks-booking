@@ -36,6 +36,13 @@ COPY --from=build /out/reboks /usr/local/bin/reboks
 # Baked-in config (catalog JSON + settings.yaml) produced by earlier phases.
 COPY config/ ./config/
 
+# Fail the build loudly if the generated catalog is absent/empty. It is NOT
+# committed by default — run `make catalog` first. Without this guard a missing
+# catalog only surfaces at runtime as `book`/`reconcile` exit 1 (the cause of the
+# v1.1.7 deploy failure: "open config/reboks-catalog.json: no such file").
+RUN test -s ./config/reboks-catalog.json \
+    || { echo "ERROR: config/reboks-catalog.json missing/empty — run 'make catalog' before building"; exit 1; }
+
 # Non-root.
 RUN useradd --create-home --uid 10001 app && chown -R app:app /app
 USER app
