@@ -1,0 +1,68 @@
+name: Bootstrap data (catalog → reconcile → seed)
+
+# One-time / occasional manual run that populates the intranet DB:
+#   1. catalog        — scrape the live REBOKS catalog (chromedp; no captcha — AJAX only)
+#   2. reconcile      — sync facilities (type=reboks); PLAN by default, APPLY when requested
+#   3. seed-schedules — seed booking_schedules from config/bookings.yaml (only on apply)
+#
+# Connects directly to the Supabase pooler over the internet (no AWS/VPC needed).
+# PREREQ: the intranet migration adding booking_schedules.priority + reboks_activity
+# must already be applied to the DB (seed preflight checks those columns and fails fast).
+#
+# The scheduled live-fire (`book`) is intentionally NOT here — it runs on EventBridge.
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "Write to the DB (reconcile --apply + seed-schedules). Leave unchecked for a safe preview: scrape + reconcile PLAN only, no writes."
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reboks-bootstrap
+  cancel-in-progress: false
+
+jobs:
+  bootstrap:
+    runs-on: ubuntu-latest
+    env:
+      TZ: Asia/Singapore
+      DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+      PROJECT_REF: ${{ vars.PROJECT_REF }}
+      NUS_USERNAME: ${{ secrets.NUS_USERNAME }}
+      NUS_PASSWORD: ${{ secrets.NUS_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          cache: true
+
+      - name: Install Chrome (chromedp SAML login)
+        id: chrome
+        uses: browser-actions/setup-chrome@v1
+
+      - name: Export CHROME_BIN
+        run: echo "CHROME_BIN=${{ steps.chrome.outputs.chrome-path }}" >> "$GITHUB_ENV"
+
+      - name: 1) Scrape REBOKS catalog
+        run: go run ./cmd/reboks catalog --out config/reboks-catalog.json
+
+      - name: Upload catalog JSON
+        uses: actions/upload-artifact@v4
+        with:
+          name: reboks-catalog
+          path: config/reboks-catalog.json
+          if-no-files-found: error
+
+      - name: 2) Reconcile facilities (${{ inputs.apply && 'APPLY' || 'PLAN' }})
+        run: go run ./cmd/reboks reconcile --catalog config/reboks-catalog.json ${{ inputs.apply && '--apply' || '' }}
+
+      - name: 3) Seed booking_schedules
+        if: ${{ inputs.apply }}
+        run: go run ./cmd/reboks seed-schedules --file config/bookings.yaml
