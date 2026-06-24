@@ -36,12 +36,16 @@ func runBook(ctx context.Context, args []string) (err error) {
 		return fmt.Errorf("load env: %w", err)
 	}
 
-	// Always post a Telegram summary when the run completes — success, zero
+	// Post a Telegram summary when a LIVE run completes — success, zero
 	// bookings, or failure (incl. login/db/catalog errors below). This is the
-	// operator's confirmation that a scheduled run actually fired.
+	// operator's confirmation that a scheduled run actually fired. Dry-runs are
+	// developer tests and never post to the group (no smoke-test noise).
 	tg := notify.NewTelegram(env.TelegramBotToken, env.TelegramChatID, env.TelegramLinkedChatID)
 	var sum *booking.Summary
 	defer func() {
+		if *dryRun {
+			return
+		}
 		if sendErr := tg.SendMessage(booking.ComposeSummaryMessage(sum, err)); sendErr != nil {
 			log.Printf("telegram summary send failed: %v", sendErr)
 		}
