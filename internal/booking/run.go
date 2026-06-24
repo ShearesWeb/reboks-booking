@@ -87,22 +87,22 @@ func finalize(ctx context.Context, sr searcher, dryRun bool, remark string, faci
 // Run is the live-fire orchestration. Pre-warm is assumed done by the caller for
 // auth (cookies already on c); here we SelectGroup + InitExclusiveSession, read
 // and group schedules, wait for fire, then prime-then-burst per window date.
-func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settings, ix *config.CatalogIndex, solver notify.CaptchaSolver, dryRun bool) error {
+func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settings, ix *config.CatalogIndex, solver notify.CaptchaSolver, dryRun bool) (*Summary, error) {
 	// --- PRE-WARM ---
 	if err := c.SelectGroup(s.GroupSID); err != nil {
-		return fmt.Errorf("select group: %w", err)
+		return nil, fmt.Errorf("select group: %w", err)
 	}
 	if err := c.InitExclusiveSession(); err != nil {
-		return fmt.Errorf("init exclusive session: %w", err)
+		return nil, fmt.Errorf("init exclusive session: %w", err)
 	}
 
 	rows, err := store.ReadSchedules(ctx)
 	if err != nil {
-		return fmt.Errorf("read schedules: %w", err)
+		return nil, fmt.Errorf("read schedules: %w", err)
 	}
 	groups := groupSchedules(rows)
 	if len(groups) == 0 {
-		return fmt.Errorf("no active reboks schedules to fire")
+		return nil, fmt.Errorf("no active reboks schedules to fire")
 	}
 
 	// facility id lookup by sub-venue, for the post-checkout FB write.
@@ -121,7 +121,7 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 	defer stop()
 	WaitUntil(ctx, FireTimestamp(now, s.FireTime))
 	if err := ctx.Err(); err != nil {
-		return err
+		return nil, err
 	}
 
 	// --- CLEAR STALE CART (live only; dry-run never mutates server state) ---
@@ -183,19 +183,31 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 	remark := "booking"
 	bookings, err := finalize(ctx, c, dryRun, remark, facilityIDByVenueSub)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	sum := &Summary{DryRun: dryRun, Target: target.Format("2006-01-02"), Dates: len(window)}
 	if dryRun {
 		log.Print("DRY RUN — no checkout, no DB write")
-		return nil
+		return sum, nil
+	}
+
+	// Invert the sub-venue→id map so the summary can name each secured slot.
+	subByFacilityID := make(map[int]string, len(facilityIDByVenueSub))
+	for sub, id := range facilityIDByVenueSub {
+		subByFacilityID[id] = sub
 	}
 	for _, b := range bookings {
 		if ierr := store.InsertBooking(ctx, b); ierr != nil {
 			log.Printf("  insert booking facility=%d %s h=%d: %v", b.FacilityID, b.BookedDate.Format("2006-01-02"), b.Hour, ierr)
 		}
+		sum.Booked = append(sum.Booked, BookedSlot{
+			SubVenue: subByFacilityID[b.FacilityID],
+			Date:     b.BookedDate.Format("2006-01-02"),
+			Hour:     b.Hour,
+		})
 	}
 	log.Printf("wrote %d facility_bookings rows", len(bookings))
-	return nil
+	return sum, nil
 }
 
 func maxInt(a, b int) int {

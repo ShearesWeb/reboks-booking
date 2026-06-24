@@ -4,6 +4,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"log"
 
 	"github.com/ShearesWeb/reboks-booking/internal/auth"
 	"github.com/ShearesWeb/reboks-booking/internal/booking"
@@ -17,12 +18,12 @@ import (
 // chromedp, then run the live-fire booking. --dry-run threads through to
 // booking.Run, which performs read-only searches and never clears the cart,
 // checks out, or writes the DB.
-func runBook(ctx context.Context, args []string) error {
+func runBook(ctx context.Context, args []string) (err error) {
 	fs := flag.NewFlagSet("book", flag.ContinueOnError)
 	dryRun := fs.Bool("dry-run", false, "read-only searches; no cart clear, no checkout, no DB write")
 	settingsPath := fs.String("settings", "config/settings.yaml", "path to settings.yaml")
 	catalogPath := fs.String("catalog", "config/reboks-catalog.json", "path to reboks-catalog.json")
-	if err := fs.Parse(args); err != nil {
+	if err = fs.Parse(args); err != nil {
 		return err
 	}
 
@@ -34,6 +35,22 @@ func runBook(ctx context.Context, args []string) error {
 	if err != nil {
 		return fmt.Errorf("load env: %w", err)
 	}
+
+	// Post a Telegram summary when a LIVE run completes — success, zero
+	// bookings, or failure (incl. login/db/catalog errors below). This is the
+	// operator's confirmation that a scheduled run actually fired. Dry-runs are
+	// developer tests and never post to the group (no smoke-test noise).
+	tg := notify.NewTelegram(env.TelegramBotToken, env.TelegramChatID, env.TelegramLinkedChatID)
+	var sum *booking.Summary
+	defer func() {
+		if *dryRun {
+			return
+		}
+		if sendErr := tg.SendMessage(booking.ComposeSummaryMessage(sum, err)); sendErr != nil {
+			log.Printf("telegram summary send failed: %v", sendErr)
+		}
+	}()
+
 	cat, err := config.LoadCatalog(*catalogPath)
 	if err != nil {
 		return fmt.Errorf("load catalog: %w", err)
@@ -52,7 +69,6 @@ func runBook(ctx context.Context, args []string) error {
 	}
 	c := reboks.NewClient(cookies)
 
-	tg := notify.NewTelegram(env.TelegramBotToken, env.TelegramChatID, env.TelegramLinkedChatID)
 	fetchImage := func() ([]byte, error) {
 		// The captcha image is per-challenge: read the latest search/captcha page
 		// HTML the booking package recorded and resolve+download the image from it.
@@ -60,5 +76,6 @@ func runBook(ctx context.Context, args []string) error {
 	}
 	solver := notify.NewCaptchaSolver(tg, fetchImage)
 
-	return booking.Run(ctx, store, c, s, ix, solver, *dryRun)
+	sum, err = booking.Run(ctx, store, c, s, ix, solver, *dryRun)
+	return err
 }
