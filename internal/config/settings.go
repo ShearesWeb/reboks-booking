@@ -37,3 +37,16 @@ func LoadSettings(path string) (Settings, error) {
 	}
 	return s, nil
 }
+
+// EffectiveFireTime resolves the wall-clock fire time for a run. The
+// EventBridge scheduler injects a per-schedule FIRE_TIME env (e.g. 09:00:00
+// for the morning wave, 12:00:00 for the noon wave); when present it overrides
+// the settings.yaml default. Without this the bot fires every schedule at the
+// single settings value, so the later wave fires the moment it wakes (its fire
+// time already elapsed) instead of at its real window — missing those bookings.
+func EffectiveFireTime(settingsFireTime, envFireTime string) string {
+	if envFireTime != "" {
+		return envFireTime
+	}
+	return settingsFireTime
+}

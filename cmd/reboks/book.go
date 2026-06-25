@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"os"
 
 	"github.com/ShearesWeb/reboks-booking/internal/auth"
 	"github.com/ShearesWeb/reboks-booking/internal/booking"
@@ -31,6 +32,12 @@ func runBook(ctx context.Context, args []string) (err error) {
 	if err != nil {
 		return fmt.Errorf("load settings: %w", err)
 	}
+	// The EventBridge schedule injects FIRE_TIME per wave (09:00 / 12:00). Honor
+	// it so each wave wakes ~5 min early (cron lead), logs in, then fires at its
+	// own exact window — not at the single settings default.
+	s.FireTime = config.EffectiveFireTime(s.FireTime, os.Getenv("FIRE_TIME"))
+	log.Printf("fire time: %s (FIRE_TIME=%q)", s.FireTime, os.Getenv("FIRE_TIME"))
+
 	env, err := config.LoadEnv()
 	if err != nil {
 		return fmt.Errorf("load env: %w", err)

@@ -51,3 +51,16 @@ func TestLoadSettingsMissingFile(t *testing.T) {
 		t.Fatal("expected error for missing file")
 	}
 }
+
+func TestEffectiveFireTime(t *testing.T) {
+	// The EventBridge scheduler passes FIRE_TIME per schedule (09:00:00 /
+	// 12:00:00). The env value must win so the noon run fires at noon, not at
+	// the settings default.
+	if got := EffectiveFireTime("09:00:00", "12:00:00"); got != "12:00:00" {
+		t.Errorf("env override = %q, want 12:00:00", got)
+	}
+	// No env → fall back to the settings value.
+	if got := EffectiveFireTime("09:00:00", ""); got != "09:00:00" {
+		t.Errorf("fallback = %q, want 09:00:00", got)
+	}
+}
