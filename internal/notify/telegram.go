@@ -64,17 +64,24 @@ type tgUpdates struct {
 	Result []tgUpdate `json:"result"`
 }
 
-// extractReplyText ports extractReplyText: scan 4 update kinds newest-first,
-// accept channelID + linkedChatID, reject auto-forward / service 777000 /
-// channel-echo / own-bot. Returns trimmed text or "".
+// extractReplyText keeps the channel+linked-chat accept semantics for the
+// Telegram-group solver; it delegates to extractReplyFrom.
 func extractReplyText(raw []byte, channelID, linkedChatID string, botID int64) string {
-	var u tgUpdates
-	if err := json.Unmarshal(raw, &u); err != nil {
-		return ""
-	}
 	accept := map[string]bool{channelID: true}
 	if linkedChatID != "" {
 		accept[linkedChatID] = true
+	}
+	return extractReplyFrom(raw, accept, channelID, botID)
+}
+
+// extractReplyFrom scans 4 update kinds newest-first and returns the first
+// trimmed text from a chat in accept, rejecting auto-forward / service 777000 /
+// channel-echo (vs channelID) / own-bot. channelID is used only for the
+// channel-echo reject and may be "".
+func extractReplyFrom(raw []byte, accept map[string]bool, channelID string, botID int64) string {
+	var u tgUpdates
+	if err := json.Unmarshal(raw, &u); err != nil {
+		return ""
 	}
 	for i := len(u.Result) - 1; i >= 0; i-- {
 		up := u.Result[i]
@@ -100,7 +107,7 @@ func extractReplyText(raw []byte, channelID, linkedChatID string, botID int64) s
 		if msg.From != nil && int64(msg.From.ID) == telegramServiceID {
 			continue
 		}
-		if msg.SenderChat != nil && strconv.FormatInt(int64(msg.SenderChat.ID), 10) == channelID {
+		if channelID != "" && msg.SenderChat != nil && strconv.FormatInt(int64(msg.SenderChat.ID), 10) == channelID {
 			continue
 		}
 		if botID != 0 && msg.From != nil && int64(msg.From.ID) == botID {
@@ -163,11 +170,17 @@ func (t *Telegram) SendMessage(text string) error {
 	return nil
 }
 
-// SendPhoto ports sendPhoto: multipart chat_id/caption/photo(captcha.png).
+// SendPhoto posts the captcha photo to the configured group/channel chat.
 func (t *Telegram) SendPhoto(png []byte, caption string) error {
+	return t.SendPhotoTo(t.chatID, png, caption)
+}
+
+// SendPhotoTo posts the captcha photo to a specific chat ID (the OCR human-
+// fallback DM recipients). The recipient must have /started the bot first.
+func (t *Telegram) SendPhotoTo(chatID string, png []byte, caption string) error {
 	var buf bytes.Buffer
 	mw := multipart.NewWriter(&buf)
-	mw.WriteField("chat_id", t.chatID)
+	mw.WriteField("chat_id", chatID)
 	mw.WriteField("caption", caption)
 	fw, err := mw.CreateFormFile("photo", "captcha.png")
 	if err != nil {
@@ -241,10 +254,30 @@ type tgSeed struct {
 	} `json:"result"`
 }
 
-// AwaitReply ports awaitReply: seed offset past the backlog, then long-poll
-// getUpdates until a captcha reply, the deadline, or ctx cancellation.
+// AwaitReply long-polls for a reply from the configured channel / linked chat.
 func (t *Telegram) AwaitReply(ctx context.Context, timeout time.Duration) (string, error) {
 	t.resolveContext()
+	accept := map[string]bool{t.chatID: true}
+	if t.linkedChatID != "" {
+		accept[t.linkedChatID] = true
+	}
+	return t.awaitReplyLoop(ctx, timeout, accept)
+}
+
+// AwaitReplyFrom long-polls for a reply from any of the allowed chat IDs (the
+// OCR human-fallback DMs). Empty IDs are ignored.
+func (t *Telegram) AwaitReplyFrom(ctx context.Context, timeout time.Duration, allowed []string) (string, error) {
+	t.resolveContext()
+	accept := map[string]bool{}
+	for _, id := range allowed {
+		if id != "" {
+			accept[id] = true
+		}
+	}
+	return t.awaitReplyLoop(ctx, timeout, accept)
+}
+
+func (t *Telegram) awaitReplyLoop(ctx context.Context, timeout time.Duration, accept map[string]bool) (string, error) {
 	deadline := time.Now().Add(timeout)
 	var offset int64
 	if b, err := t.getJSON(t.api("getUpdates")); err == nil {
@@ -268,7 +301,7 @@ func (t *Telegram) AwaitReply(ctx context.Context, timeout time.Duration) (strin
 			}
 			continue
 		}
-		if text := extractReplyText(b, t.chatID, t.linkedChatID, t.botID); text != "" {
+		if text := extractReplyFrom(b, accept, t.chatID, t.botID); text != "" {
 			return text, nil
 		}
 		var ups tgSeed
