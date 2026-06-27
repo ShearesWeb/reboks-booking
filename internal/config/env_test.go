@@ -31,7 +31,7 @@ func TestLoadEnv(t *testing.T) {
 	dsn := e.DatabaseURL
 	for _, want := range []string{
 		"postgres://",
-		"postgres.abcdproject",     // pooler user derived from PROJECT_REF
+		"postgres.abcdproject", // pooler user derived from PROJECT_REF
 		"aws-1-ap-southeast-1.pooler.supabase.com:5432",
 		"/postgres?",
 		"sslmode=disable",
@@ -92,5 +92,49 @@ func TestLoadEnvMissingProjectRef(t *testing.T) {
 	os.Unsetenv("DB_USER")
 	if _, err := LoadEnv(); err == nil {
 		t.Fatal("expected error when PROJECT_REF and DB_USER both unset")
+	}
+}
+
+func TestLoadEnvOCRFields(t *testing.T) {
+	base := map[string]string{
+		"DB_PASSWORD":  "pw",
+		"PROJECT_REF":  "ref",
+		"NUS_USERNAME": "a@u.nus.edu",
+		"NUS_PASSWORD": "secret",
+	}
+	for k, v := range base {
+		t.Setenv(k, v)
+	}
+	t.Setenv("OCR_ENABLED", "true")
+	t.Setenv("OCR_API_KEY", "K886")
+	t.Setenv("OCR_FALLBACK_CHAT_IDS", " 9001 , 9002 ,")
+
+	e, err := LoadEnv()
+	if err != nil {
+		t.Fatalf("LoadEnv: %v", err)
+	}
+	if !e.OCREnabled {
+		t.Error("OCREnabled = false, want true")
+	}
+	if e.OCRAPIKey != "K886" {
+		t.Errorf("OCRAPIKey = %q, want K886", e.OCRAPIKey)
+	}
+	if len(e.OCRFallbackChatIDs) != 2 || e.OCRFallbackChatIDs[0] != "9001" || e.OCRFallbackChatIDs[1] != "9002" {
+		t.Errorf("OCRFallbackChatIDs = %#v, want [9001 9002] trimmed", e.OCRFallbackChatIDs)
+	}
+}
+
+func TestLoadEnvOCREnabledRequiresKey(t *testing.T) {
+	for k, v := range map[string]string{
+		"DB_PASSWORD": "pw", "PROJECT_REF": "ref",
+		"NUS_USERNAME": "a@u.nus.edu", "NUS_PASSWORD": "secret",
+	} {
+		t.Setenv(k, v)
+	}
+	t.Setenv("OCR_ENABLED", "true")
+	t.Setenv("OCR_API_KEY", "")
+	os.Unsetenv("OCR_API_KEY")
+	if _, err := LoadEnv(); err == nil {
+		t.Fatal("expected error when OCR_ENABLED=true but OCR_API_KEY unset")
 	}
 }
