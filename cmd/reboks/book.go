@@ -81,7 +81,25 @@ func runBook(ctx context.Context, args []string) (err error) {
 		// HTML the booking package recorded and resolve+download the image from it.
 		return reboks.FetchCaptchaImage(c, booking.LastSearchHTML())
 	}
-	solver := notify.NewCaptchaSolver(tg, fetchImage)
+	var solver notify.CaptchaSolver
+	if env.OCREnabled {
+		const ocrMaxAttempts = 5
+		if len(env.OCRFallbackChatIDs) == 0 {
+			log.Print("OCR enabled but OCR_FALLBACK_CHAT_IDS empty — no human fallback recipients")
+		}
+		// Headroom for ocrMaxAttempts OCR tries + a few human re-prompts.
+		booking.SetCaptchaSubmitCap(ocrMaxAttempts + 4)
+		// Pass nil so NewOCRClient supplies its own bounded-timeout client
+		// (the booking hot path runs on a deadline-less context.Background()).
+		solver = notify.NewOCRSolver(
+			notify.NewOCRClient(env.OCRAPIKey, nil),
+			fetchImage, tg, env.OCRFallbackChatIDs, ocrMaxAttempts,
+		)
+		log.Printf("captcha: OCR enabled (%d OCR tries, %d fallback recipients)",
+			ocrMaxAttempts, len(env.OCRFallbackChatIDs))
+	} else {
+		solver = notify.NewCaptchaSolver(tg, fetchImage)
+	}
 
 	sum, err = booking.Run(ctx, store, c, s, ix, solver, *dryRun)
 	return err

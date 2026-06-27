@@ -13,10 +13,21 @@ import (
 	"github.com/ShearesWeb/reboks-booking/internal/reboks"
 )
 
-const (
-	captchaRetries = 4
-	addRetries     = 3
-)
+const addRetries = 3
+
+// captchaSubmitCap bounds the captcha solve→submit loop. Default 4 (the
+// Telegram-only path, unchanged). SetCaptchaSubmitCap raises it when OCR is
+// enabled so the OCR retries + human fallback fit; the solver owns the real
+// give-up decision, this is only a safety bound. Set once before firing — Run
+// is single-threaded at the point it would be set, so no concurrent writers.
+var captchaSubmitCap = 4
+
+// SetCaptchaSubmitCap overrides the captcha submit-loop bound. n <= 0 is ignored.
+func SetCaptchaSubmitCap(n int) {
+	if n > 0 {
+		captchaSubmitCap = n
+	}
+}
 
 // lastSearchHTML holds the most recent search/captcha page HTML so the captcha
 // solver's fetchImage closure can resolve the per-challenge image URL from the
@@ -65,7 +76,7 @@ func searchWithCaptcha(ctx context.Context, sr searcher, solver notify.CaptchaSo
 		return nil, "", err
 	}
 	setLastSearchHTML(html) // share the live page HTML with the captcha fetchImage closure
-	for attempt := 1; attempt <= captchaRetries && reboks.IsCaptchaPage(html); attempt++ {
+	for attempt := 1; attempt <= captchaSubmitCap && reboks.IsCaptchaPage(html); attempt++ {
 		code, serr := solver.Solve(ctx)
 		if serr != nil {
 			return nil, "", fmt.Errorf("captcha solve: %w", serr)
@@ -88,7 +99,7 @@ func searchWithCaptcha(ctx context.Context, sr searcher, solver notify.CaptchaSo
 		}
 	}
 	if reboks.IsCaptchaPage(html) {
-		return nil, "", fmt.Errorf("captcha still present after %d retries", captchaRetries)
+		return nil, "", fmt.Errorf("captcha still present after %d retries", captchaSubmitCap)
 	}
 	s, tok := reboks.ParseSearchResults(html)
 	return s, tok, nil
