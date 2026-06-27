@@ -60,6 +60,27 @@ the intranet `--rollback` while the bot is live.
 
 - [ ] Delete `src/config/bookings.yaml` from the working tree (kept in git history). See cutover task.
 
+## 8. OCR captcha solver (OPTIONAL — off by default)
+
+When `OCR_ENABLED=true`, the bot solves the captcha via OCR.space (`OCREngine=3`) first and only DMs
+humans (`OCR_FALLBACK_CHAT_IDS`) after 5 failed attempts. With `OCR_ENABLED` unset the behavior is
+unchanged (the Telegram-group human solver). Validate before enabling in a scheduled run:
+
+- [ ] **OCR accuracy (no live booking):** run a few real REBOKS captcha images through the bot's own
+      OCR client. `make ocr-test IMG=path/to/captcha.png` (reads `OCR_API_KEY` from `.env` or
+      `--api-key`). Confirm it prints the correct code for several samples — securimage is distorted,
+      so treat OCR as best-effort with the human DM fallback as the safety net.
+- [ ] **Live end-to-end (read-only):** `OCR_ENABLED=true make book-dry`. The dry-run logs in, runs
+      real searches (surfacing a real captcha → OCR), but never clears the cart / checks out / writes
+      the DB. Confirm OCR clears the live challenge (and watch whether re-fetching the image rotates
+      the answer). If OCR fails 5×, confirm the fallback DMs `OCR_FALLBACK_CHAT_IDS` and a human reply
+      is accepted.
+- [ ] **Enable in prod:** set the GitHub Actions **secret** `OCR_API_KEY` and **variables**
+      `OCR_ENABLED=true` + `OCR_FALLBACK_CHAT_IDS` (comma-separated numeric chat IDs; each recipient
+      must `/start` the bot once). The `secrets` job in `3-prd-deploy.yml` syncs them to SSM on the
+      next tagged deploy (guarded: unset → SSM keeps the Terraform `placeholder` and the feature stays
+      off). Re-tag + `make deploy TAG=vX.Y.Z`.
+
 ## Rollback
 
 - The bot read path tolerates a re-run: `reconcile` is idempotent (ON CONFLICT), `seed-schedules`
