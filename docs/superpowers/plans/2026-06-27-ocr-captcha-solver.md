@@ -261,7 +261,6 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
-	"sync"
 	"testing"
 	"time"
 )
@@ -286,7 +285,8 @@ func TestSendPhotoToTargetsChatID(t *testing.T) {
 }
 
 func TestAwaitReplyFromAcceptsFallbackChat(t *testing.T) {
-	var once sync.Once
+	// The seed getUpdates (no offset) returns empty so offset stays 0; the next
+	// call (offset=0) returns the messages — mirrors the solver_test.go pattern.
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case hasSuffix(r.URL.Path, "/getMe"):
@@ -298,7 +298,6 @@ func TestAwaitReplyFromAcceptsFallbackChat(t *testing.T) {
 			}
 			// A reply from fallback DM chat 9001 must be accepted; a stray group
 			// message from 555 must be ignored by AwaitReplyFrom.
-			once.Do(func() {})
 			w.Write([]byte(`{"result":[
 				{"update_id":5,"message":{"chat":{"id":555},"text":"WRONG"}},
 				{"update_id":6,"message":{"chat":{"id":9001},"text":"HUM9"}}
@@ -822,8 +821,10 @@ func (s *ocrSolver) Confirm(code string) {
 
 - [ ] **Step 4: Run the tests to verify they pass**
 
-Run: `go test ./internal/notify/ -run TestOCRSolver -v`
-Expected: PASS (all four).
+Run: `go test ./internal/notify/ -run TestOCRSolver -race -v` (the `-race` flag is cheap insurance given the single-flight burst test).
+Expected: PASS (all four), no race warnings.
+
+> **Intentional behavior note:** `Invalidate` is deliberately *silent* during the OCR phase (no per-rejection Telegram message) — the "OCR failed, need a human" handoff is announced once via the DM caption in `humanSolve`, not by `Invalidate`. A stale `humanCode` after a rejection is harmless (overwritten on the next human reply). This is a conscious simplification of spec §2's "one-time give-up notice."
 
 - [ ] **Step 5: Run the full notify suite**
 
@@ -1020,24 +1021,15 @@ Expected: PASS — no behavior change; cap defaults to 4 exactly as before.
 
 - [ ] **Step 3: Wire solver selection in `book.go`**
 
-In `cmd/reboks/book.go`, add `"net/http"` to the imports. Replace the single solver construction (currently around lines 79-84):
+In `cmd/reboks/book.go`, add `"net/http"` to the imports. **Leave the `fetchImage` closure exactly as it is** (do NOT re-match its comment lines — they vary). Replace ONLY this single line (currently line 84):
 
 ```go
-	fetchImage := func() ([]byte, error) {
-		return reboks.FetchCaptchaImage(c, booking.LastSearchHTML())
-	}
 	solver := notify.NewCaptchaSolver(tg, fetchImage)
 ```
 
-with:
+with the if/else block:
 
 ```go
-	fetchImage := func() ([]byte, error) {
-		// The captcha image is per-challenge: read the latest search/captcha page
-		// HTML the booking package recorded and resolve+download the image from it.
-		return reboks.FetchCaptchaImage(c, booking.LastSearchHTML())
-	}
-
 	var solver notify.CaptchaSolver
 	if env.OCREnabled {
 		const ocrMaxAttempts = 5
