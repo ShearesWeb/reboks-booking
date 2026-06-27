@@ -52,7 +52,7 @@ func newOCRTestTelegram(t *testing.T, replyCode string) (*Telegram, *int32) {
 }
 
 func TestOCRSolverSucceedsWithoutHuman(t *testing.T) {
-	tg, photoCalls := newOCRTestTelegram(t,"UNUSED")
+	tg, photoCalls := newOCRTestTelegram(t, "UNUSED")
 	rec := &fakeRecognizer{code: "OCR1"}
 	s := NewOCRSolver(rec, func() ([]byte, error) { return []byte("IMG"), nil }, tg, []string{"9001"}, 5)
 
@@ -66,7 +66,7 @@ func TestOCRSolverSucceedsWithoutHuman(t *testing.T) {
 }
 
 func TestOCRSolverFallsBackToHumanAfterMax(t *testing.T) {
-	tg, photoCalls := newOCRTestTelegram(t,"HUM9")
+	tg, photoCalls := newOCRTestTelegram(t, "HUM9")
 	rec := &fakeRecognizer{code: "BAD"}
 	s := NewOCRSolver(rec, func() ([]byte, error) { return []byte("IMG"), nil }, tg, []string{"9001", "9002"}, 5)
 
@@ -90,7 +90,7 @@ func TestOCRSolverFallsBackToHumanAfterMax(t *testing.T) {
 }
 
 func TestOCRSolverTransportErrorEscalatesImmediately(t *testing.T) {
-	tg, photoCalls := newOCRTestTelegram(t,"HUM9")
+	tg, photoCalls := newOCRTestTelegram(t, "HUM9")
 	rec := &fakeRecognizer{err: fmt.Errorf("ocr.space: status 429")}
 	s := NewOCRSolver(rec, func() ([]byte, error) { return []byte("IMG"), nil }, tg, []string{"9001"}, 5)
 
@@ -117,5 +117,28 @@ func TestOCRSolverSingleFlightOneRecognize(t *testing.T) {
 	wg.Wait()
 	if got := atomic.LoadInt32(&rec.calls); got != 1 {
 		t.Fatalf("Recognize called %d times across a burst, want 1 (single-flight + cache)", got)
+	}
+}
+
+// TestOCRSolverInvalidateBurstCounts documents the dedup guarantee: N concurrent
+// Invalidate calls for the same cached code advance the attempt counter exactly
+// once (the `s.solved == code` guard). Run with -race.
+func TestOCRSolverInvalidateBurstCounts(t *testing.T) {
+	s := NewOCRSolver(&fakeRecognizer{code: "BAD"}, func() ([]byte, error) { return []byte("IMG"), nil }, nil, nil, 5).(*ocrSolver)
+	s.solved = "BAD"
+
+	const N = 100
+	var wg sync.WaitGroup
+	wg.Add(N)
+	for i := 0; i < N; i++ {
+		go func() { defer wg.Done(); s.Invalidate("BAD") }()
+	}
+	wg.Wait()
+
+	s.mu.Lock()
+	got := s.attempts
+	s.mu.Unlock()
+	if got != 1 {
+		t.Fatalf("attempts = %d after %d concurrent Invalidate calls, want 1", got, N)
 	}
 }
