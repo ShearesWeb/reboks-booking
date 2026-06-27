@@ -89,6 +89,13 @@ jobs:
           put TELEGRAM_BOT_TOKEN "$TELEGRAM_BOT_TOKEN" SecureString
           put TELEGRAM_CHAT_ID   "$TELEGRAM_CHAT_ID"   String
           put TELEGRAM_LINKED_CHAT_ID "$TELEGRAM_LINKED_CHAT_ID" String
+          # OCR captcha solver (optional). Guarded: if the secret/vars are unset,
+          # the SSM params keep Terraform's "placeholder" value and the feature
+          # stays off (OCR_ENABLED="placeholder" parses as false). put rejects an
+          # empty --value, so only sync when provided.
+          if [ -n "$OCR_API_KEY" ];           then put OCR_API_KEY           "$OCR_API_KEY"           SecureString; fi
+          if [ -n "$OCR_ENABLED" ];           then put OCR_ENABLED           "$OCR_ENABLED"           String; fi
+          if [ -n "$OCR_FALLBACK_CHAT_IDS" ]; then put OCR_FALLBACK_CHAT_IDS "$OCR_FALLBACK_CHAT_IDS" String; fi
         env:
           NUS_USERNAME: ${{ secrets.NUS_USERNAME }}
           NUS_PASSWORD: ${{ secrets.NUS_PASSWORD }}
@@ -97,6 +104,9 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ vars.TELEGRAM_CHAT_ID }}
           TELEGRAM_LINKED_CHAT_ID: ${{ vars.TELEGRAM_LINKED_CHAT_ID }}
+          OCR_API_KEY: ${{ secrets.OCR_API_KEY }}
+          OCR_ENABLED: ${{ vars.OCR_ENABLED }}
+          OCR_FALLBACK_CHAT_IDS: ${{ vars.OCR_FALLBACK_CHAT_IDS }}
 
   app:
     needs: [validate, infra, secrets]
