@@ -12,11 +12,14 @@ locals {
     "NUS_PASSWORD",
     "DB_PASSWORD",
     "TELEGRAM_BOT_TOKEN",
+    "OCR_API_KEY",
   ])
 
   ssm_params = toset([
     "PROJECT_REF",
     "TELEGRAM_CHAT_ID",
     "TELEGRAM_LINKED_CHAT_ID",
+    "OCR_ENABLED",
+    "OCR_FALLBACK_CHAT_IDS",
   ])
 }
