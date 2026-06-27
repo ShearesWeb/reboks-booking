@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -32,18 +33,20 @@ func TestAwaitReplyFromAcceptsFallbackChat(t *testing.T) {
 	// call (offset=0) returns the messages — mirrors the solver_test.go pattern.
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case hasSuffix(r.URL.Path, "/getMe"):
+		case strings.HasSuffix(r.URL.Path, "/getMe"):
 			w.Write([]byte(`{"ok":true,"result":{"id":42}}`))
-		case hasSuffix(r.URL.Path, "/getUpdates"):
+		case strings.HasSuffix(r.URL.Path, "/getUpdates"):
 			if r.URL.Query().Get("offset") == "" {
 				w.Write([]byte(`{"result":[]}`))
 				return
 			}
-			// A reply from fallback DM chat 9001 must be accepted; a stray group
-			// message from 555 must be ignored by AwaitReplyFrom.
+			// The group message (555) is the NEWEST update, so the newest-first
+			// scan hits it first and must REJECT it (not in the allowed set)
+			// before reaching the fallback DM reply (9001) — exercising the
+			// rejection path, not just the accept path.
 			w.Write([]byte(`{"result":[
-				{"update_id":5,"message":{"chat":{"id":555},"text":"WRONG"}},
-				{"update_id":6,"message":{"chat":{"id":9001},"text":"HUM9"}}
+				{"update_id":5,"message":{"chat":{"id":9001},"text":"HUM9"}},
+				{"update_id":6,"message":{"chat":{"id":555},"text":"WRONG"}}
 			]}`))
 		default:
 			w.Write([]byte(`{"ok":true}`))
@@ -61,5 +64,3 @@ func TestAwaitReplyFromAcceptsFallbackChat(t *testing.T) {
 		t.Fatalf("code = %q, want HUM9 (reply from allowed fallback chat 9001)", code)
 	}
 }
-
-func hasSuffix(s, suffix string) bool { return len(s) >= len(suffix) && s[len(s)-len(suffix):] == suffix }

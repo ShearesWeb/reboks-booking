@@ -267,13 +267,18 @@ func (t *Telegram) AwaitReply(ctx context.Context, timeout time.Duration) (strin
 // AwaitReplyFrom long-polls for a reply from any of the allowed chat IDs (the
 // OCR human-fallback DMs). Empty IDs are ignored.
 func (t *Telegram) AwaitReplyFrom(ctx context.Context, timeout time.Duration, allowed []string) (string, error) {
-	t.resolveContext()
 	accept := map[string]bool{}
 	for _, id := range allowed {
 		if id != "" {
 			accept[id] = true
 		}
 	}
+	// Fail fast on a misconfigured (all-empty) fallback list rather than
+	// busy-polling for the full timeout and reporting a generic deadline error.
+	if len(accept) == 0 {
+		return "", fmt.Errorf("AwaitReplyFrom: no allowed chat IDs (check OCR_FALLBACK_CHAT_IDS)")
+	}
+	t.resolveContext()
 	return t.awaitReplyLoop(ctx, timeout, accept)
 }
 
