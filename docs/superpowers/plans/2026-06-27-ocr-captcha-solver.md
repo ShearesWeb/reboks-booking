@@ -1021,7 +1021,7 @@ Expected: PASS — no behavior change; cap defaults to 4 exactly as before.
 
 - [ ] **Step 3: Wire solver selection in `book.go`**
 
-In `cmd/reboks/book.go`, add `"net/http"` to the imports. **Leave the `fetchImage` closure exactly as it is** (do NOT re-match its comment lines — they vary). Replace ONLY this single line (currently line 84):
+In `cmd/reboks/book.go` (no new imports needed — `NewOCRClient` takes `nil`). **Leave the `fetchImage` closure exactly as it is** (do NOT re-match its comment lines — they vary). Replace ONLY this single line (currently line 84):
 
 ```go
 	solver := notify.NewCaptchaSolver(tg, fetchImage)
@@ -1038,8 +1038,10 @@ with the if/else block:
 		}
 		// Headroom for ocrMaxAttempts OCR tries + a few human re-prompts.
 		booking.SetCaptchaSubmitCap(ocrMaxAttempts + 4)
+		// Pass nil so NewOCRClient supplies its own bounded-timeout client
+		// (the booking hot path runs on a deadline-less context.Background()).
 		solver = notify.NewOCRSolver(
-			notify.NewOCRClient(env.OCRAPIKey, http.DefaultClient),
+			notify.NewOCRClient(env.OCRAPIKey, nil),
 			fetchImage, tg, env.OCRFallbackChatIDs, ocrMaxAttempts,
 		)
 		log.Printf("captcha: OCR enabled (%d OCR tries, %d fallback recipients)",

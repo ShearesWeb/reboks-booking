@@ -10,7 +10,14 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 )
+
+// ocrHTTPTimeout caps a single OCR.space round-trip. The booking hot path runs
+// on context.Background() (no deadline), so without this a hung OCR call would
+// block the burst indefinitely; the solver treats a timeout as a transport
+// error and escalates to the human fallback.
+const ocrHTTPTimeout = 30 * time.Second
 
 // OCRClient calls the OCR.space parse/image endpoint to read a captcha image.
 // OCREngine=3 is hardcoded on every request (hard requirement).
@@ -20,10 +27,12 @@ type OCRClient struct {
 	http   *http.Client
 }
 
-// NewOCRClient builds the client; a nil httpClient defaults to http.DefaultClient.
+// NewOCRClient builds the client; a nil httpClient defaults to one with a
+// bounded timeout (ocrHTTPTimeout) so an unresponsive OCR.space cannot hang the
+// caller. Pass a non-nil client only if it already carries a sensible timeout.
 func NewOCRClient(apiKey string, httpClient *http.Client) *OCRClient {
 	if httpClient == nil {
-		httpClient = http.DefaultClient
+		httpClient = &http.Client{Timeout: ocrHTTPTimeout}
 	}
 	return &OCRClient{apiKey: apiKey, base: "https://api.ocr.space", http: httpClient}
 }
@@ -48,7 +57,9 @@ func (o *OCRClient) Recognize(ctx context.Context, img []byte) (string, error) {
 	if _, err := fw.Write(img); err != nil {
 		return "", err
 	}
-	mw.Close()
+	if err := mw.Close(); err != nil {
+		return "", err
+	}
 
 	endpoint := o.base + "/parse/image?apikey=" + url.QueryEscape(o.apiKey) +
 		"&OCREngine=3&language=eng&scale=true&isOverlayRequired=false"
@@ -63,7 +74,10 @@ func (o *OCRClient) Recognize(ctx context.Context, img []byte) (string, error) {
 		return "", err
 	}
 	defer res.Body.Close()
-	body, _ := io.ReadAll(res.Body)
+	body, err := io.ReadAll(res.Body)
+	if err != nil {
+		return "", fmt.Errorf("ocr.space: read body: %w", err)
+	}
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		return "", fmt.Errorf("ocr.space: status %d", res.StatusCode)
 	}
