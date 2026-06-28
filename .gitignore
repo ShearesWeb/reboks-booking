@@ -31,10 +31,14 @@ docs/
 .claude/
 .coco/
 .trae/
+.vscode/
 log/
 skills/
 skills-lock.json
 record-session.mjs
+
+# Local-only captcha samples for `reboks ocr-test`
+captcha/
 
 # OS
 .DS_Store

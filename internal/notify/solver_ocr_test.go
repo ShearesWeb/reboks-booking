@@ -1,8 +1,10 @@
 package notify
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -10,6 +12,17 @@ import (
 	"sync/atomic"
 	"testing"
 )
+
+// captureLog redirects the global logger to a buffer for the duration of the
+// test and returns it.
+func captureLog(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var buf bytes.Buffer
+	old := log.Writer()
+	log.SetOutput(&buf)
+	t.Cleanup(func() { log.SetOutput(old) })
+	return &buf
+}
 
 // fakeRecognizer returns a scripted code/error and counts calls.
 type fakeRecognizer struct {
@@ -140,5 +153,54 @@ func TestOCRSolverInvalidateBurstCounts(t *testing.T) {
 	s.mu.Unlock()
 	if got != 1 {
 		t.Fatalf("attempts = %d after %d concurrent Invalidate calls, want 1", got, N)
+	}
+}
+
+func TestOCRSolverLogsOCRSuccess(t *testing.T) {
+	buf := captureLog(t)
+	tg, _ := newOCRTestTelegram(t, "UNUSED")
+	rec := &fakeRecognizer{code: "XK29"}
+	s := NewOCRSolver(rec, func() ([]byte, error) { return []byte("IMG"), nil }, tg, []string{"9001"}, 5)
+
+	if _, err := s.Solve(context.Background()); err != nil {
+		t.Fatalf("Solve: %v", err)
+	}
+	s.Confirm("XK29")
+
+	out := buf.String()
+	if !strings.Contains(out, `OCR attempt 1/5 read "XK29"`) {
+		t.Errorf("missing OCR read log line; got:\n%s", out)
+	}
+	if !strings.Contains(out, `accepted (OCR)`) {
+		t.Errorf("missing OCR accepted log line; got:\n%s", out)
+	}
+}
+
+func TestOCRSolverLogsHumanFallback(t *testing.T) {
+	buf := captureLog(t)
+	tg, _ := newOCRTestTelegram(t, "HUM9")
+	rec := &fakeRecognizer{code: "BAD"}
+	s := NewOCRSolver(rec, func() ([]byte, error) { return []byte("IMG"), nil }, tg, []string{"9001"}, 2)
+
+	for i := 0; i < 2; i++ {
+		if _, err := s.Solve(context.Background()); err != nil {
+			t.Fatalf("Solve %d: %v", i, err)
+		}
+		s.Invalidate("BAD")
+	}
+	if _, err := s.Solve(context.Background()); err != nil { // human fallback
+		t.Fatalf("human Solve: %v", err)
+	}
+
+	out := buf.String()
+	for _, want := range []string{
+		`OCR code "BAD" rejected (1/2 attempts used)`,
+		"OCR exhausted 2 attempts",
+		"falling back to human DM",
+		"DMing 1 recipient(s) for human captcha solve",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing log line %q; got:\n%s", want, out)
+		}
 	}
 }

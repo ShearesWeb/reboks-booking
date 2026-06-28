@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"log"
 	"sync"
 
 	"golang.org/x/sync/singleflight"
@@ -81,6 +82,7 @@ func (s *ocrSolver) ocrSolve(ctx context.Context) (string, error) {
 	}
 	code, err := s.ocr.Recognize(ctx, img)
 	if err != nil {
+		log.Printf("captcha: OCR request failed (%v) — escalating to human DM", err)
 		s.mu.Lock()
 		s.humanMode = true
 		s.mu.Unlock()
@@ -88,7 +90,9 @@ func (s *ocrSolver) ocrSolve(ctx context.Context) (string, error) {
 	}
 	s.mu.Lock()
 	s.solved = code
+	attempt, max := s.attempts+1, s.ocrMax
 	s.mu.Unlock()
+	log.Printf("captcha: OCR attempt %d/%d read %q", attempt, max, code)
 	return code, nil
 }
 
@@ -110,6 +114,7 @@ func (s *ocrSolver) humanSolve(ctx context.Context) (string, error) {
 	s.mu.Unlock()
 
 	if send {
+		log.Printf("captcha: DMing %d recipient(s) for human captcha solve", len(s.fallbackIDs))
 		caption := "REBOKS captcha — OCR failed, need a human. Reply with the code."
 		for _, id := range s.fallbackIDs {
 			// Non-fatal: a recipient who never /started the bot errors; others still receive it.
@@ -135,27 +140,54 @@ func (s *ocrSolver) humanSolve(ctx context.Context) (string, error) {
 // At ocrMax rejections it flips to human mode.
 func (s *ocrSolver) Invalidate(code string) {
 	s.mu.Lock()
+	var rejected, exhausted, humanReject bool
+	var attempts, max int
 	if s.solved == code {
+		wasHuman := s.humanMode
 		s.solved = ""
 		s.lastImageHash = ""
 		s.attempts++
-		if s.attempts >= s.ocrMax {
+		attempts, max = s.attempts, s.ocrMax
+		switch {
+		case wasHuman:
+			humanReject = true
+		case s.attempts >= s.ocrMax:
 			s.humanMode = true
+			rejected, exhausted = true, true
+		default:
+			rejected = true
 		}
 	}
 	s.mu.Unlock()
+
+	switch {
+	case humanReject:
+		log.Printf("captcha: human code %q rejected", code)
+	case rejected:
+		log.Printf("captcha: OCR code %q rejected (%d/%d attempts used)", code, attempts, max)
+		if exhausted {
+			log.Printf("captcha: OCR exhausted %d attempts — falling back to human DM", max)
+		}
+	}
 }
 
-// Confirm echoes acceptance only for a human-provided code (OCR successes stay
-// silent — no Telegram noise on the happy path).
+// Confirm logs acceptance (distinguishing OCR vs human) and echoes a Telegram
+// message only for a human-provided code (OCR successes stay silent on Telegram
+// — no group noise on the happy path; the log line is the observability signal).
 func (s *ocrSolver) Confirm(code string) {
 	s.mu.Lock()
-	notify := s.humanCode == code
-	if notify {
+	isHuman := s.humanCode == code
+	if isHuman {
 		s.humanCode = ""
 	}
 	s.mu.Unlock()
-	if notify {
+
+	source := "OCR"
+	if isHuman {
+		source = "human"
+	}
+	log.Printf("captcha: code %q accepted (%s)", code, source)
+	if isHuman {
 		_ = s.tg.SendMessage(`✅ Captcha accepted — "<code>` + escapeHTML(code) + `</code>" worked.`)
 	}
 }
