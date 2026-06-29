@@ -76,6 +76,11 @@ reconcile-apply: $(CATALOG) ## Reconcile facilities, APPLY (writes DB)
 seed: ## Seed booking_schedules from $(BOOKINGS) (writes DB)
 	go run $(PKG) seed-schedules --file $(BOOKINGS)
 
+.PHONY: ocr-test
+ocr-test: ## Run a local captcha image through OCR.space:  make ocr-test IMG=captcha.png
+	@[ -n "$(IMG)" ] || { echo "usage: make ocr-test IMG=path/to/captcha.png"; exit 1; }
+	go run $(PKG) ocr-test $(IMG)
+
 .PHONY: book-dry
 book-dry: $(CATALOG) ## Live booking flow, DRY-RUN (no cart clear/checkout/DB write)
 	go run $(PKG) book --dry-run

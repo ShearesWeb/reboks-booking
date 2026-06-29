@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"strings"
 
 	"github.com/joho/godotenv"
 )
@@ -30,6 +31,9 @@ type Env struct {
 	TelegramBotToken     string
 	TelegramChatID       string
 	TelegramLinkedChatID string
+	OCREnabled           bool
+	OCRAPIKey            string
+	OCRFallbackChatIDs   []string
 }
 
 // LoadEnv reads process env (best-effort sourcing a local .env first).
@@ -50,6 +54,10 @@ func LoadEnv() (Env, error) {
 		TelegramLinkedChatID: os.Getenv("TELEGRAM_LINKED_CHAT_ID"),
 	}
 
+	e.OCREnabled = parseBool(os.Getenv("OCR_ENABLED"))
+	e.OCRAPIKey = os.Getenv("OCR_API_KEY")
+	e.OCRFallbackChatIDs = splitCSV(os.Getenv("OCR_FALLBACK_CHAT_IDS"))
+
 	dsn, err := buildDatabaseURL()
 	if err != nil {
 		return e, err
@@ -58,6 +66,9 @@ func LoadEnv() (Env, error) {
 
 	if e.ReboksUser == "" || e.ReboksPass == "" {
 		return e, fmt.Errorf("NUS_USERNAME and NUS_PASSWORD are required")
+	}
+	if e.OCREnabled && e.OCRAPIKey == "" {
+		return e, fmt.Errorf("OCR_API_KEY is required when OCR_ENABLED is true")
 	}
 	return e, nil
 }
@@ -98,4 +109,24 @@ func orDefault(v, def string) string {
 		return def
 	}
 	return v
+}
+
+// parseBool treats 1/true/yes/on (case-insensitive) as true; everything else false.
+func parseBool(s string) bool {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "1", "true", "yes", "on":
+		return true
+	}
+	return false
+}
+
+// splitCSV splits a comma list, trimming whitespace and dropping empty entries.
+func splitCSV(s string) []string {
+	var out []string
+	for _, p := range strings.Split(s, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }
