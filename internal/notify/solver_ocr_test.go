@@ -91,14 +91,14 @@ func TestOCRSolverFallsBackToHumanAfterMax(t *testing.T) {
 		}
 		s.Invalidate("BAD")
 	}
-	// 6th solve must escalate to a human DM.
+	// 6th solve must escalate to humans.
 	code, err := s.Solve(context.Background())
 	if err != nil || code != "HUM9" {
 		t.Fatalf("after 5 fails: Solve = %q err=%v, want HUM9 (human)", code, err)
 	}
-	// One photo per fallback recipient (2).
-	if got := atomic.LoadInt32(photoCalls); got != 2 {
-		t.Fatalf("sendPhoto called %d times, want 2 (one per fallback id)", got)
+	// One photo to the channel + one per fallback recipient (2) = 3.
+	if got := atomic.LoadInt32(photoCalls); got != 3 {
+		t.Fatalf("sendPhoto called %d times, want 3 (channel + 2 fallback DMs)", got)
 	}
 }
 
@@ -111,8 +111,9 @@ func TestOCRSolverTransportErrorEscalatesImmediately(t *testing.T) {
 	if err != nil || code != "HUM9" {
 		t.Fatalf("Solve = %q err=%v, want HUM9 (immediate human on OCR API error)", code, err)
 	}
-	if got := atomic.LoadInt32(photoCalls); got != 1 {
-		t.Fatalf("sendPhoto called %d times, want 1", got)
+	// channel + 1 fallback DM = 2.
+	if got := atomic.LoadInt32(photoCalls); got != 2 {
+		t.Fatalf("sendPhoto called %d times, want 2 (channel + 1 fallback DM)", got)
 	}
 }
 
@@ -196,8 +197,8 @@ func TestOCRSolverLogsHumanFallback(t *testing.T) {
 	for _, want := range []string{
 		`OCR code "BAD" rejected (1/2 attempts used)`,
 		"OCR exhausted 2 attempts",
-		"falling back to human DM",
-		"DMing 1 recipient(s) for human captcha solve",
+		"handing off to humans (channel + DMs)",
+		"posting captcha to channel + 1 DM recipient(s) for human solve",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing log line %q; got:\n%s", want, out)

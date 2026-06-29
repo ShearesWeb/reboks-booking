@@ -24,9 +24,10 @@ constructed in exactly one place (`cmd/reboks/book.go:84`). No fire-loop logic c
 - **`OCREngine=3` is hardcoded** on every OCR.space request (hard requirement).
 - **Config via env/SSM:** `OCR_ENABLED` (bool), `OCR_API_KEY` (SSM SecureString),
   `OCR_FALLBACK_CHAT_IDS` (comma-separated numeric chat IDs).
-- **Fallback = direct PM each chat ID.** On handoff, `sendPhoto` is sent to each configured chat ID
-  and a reply from any of them is accepted. (Each person must have `/start`-ed the bot once;
-  Telegram bots cannot cold-DM.)
+- **Fallback = channel + DMs.** On handoff, `sendPhoto` is posted to the **channel** (so anyone
+  online can answer — the original behavior) **and** DM'd to each configured fallback chat ID. A
+  reply is accepted from the channel / linked discussion chat OR any fallback DM. (Each DM recipient
+  must have `/start`-ed the bot once; Telegram bots cannot cold-DM. The channel needs no `/start`.)
 - **New composing `ocrSolver`** implementing `CaptchaSolver` (Approach A). The existing
   `captchaSolver` is untouched and still used when `OCR_ENABLED` is false.
 
