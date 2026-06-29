@@ -82,7 +82,7 @@ func (s *ocrSolver) ocrSolve(ctx context.Context) (string, error) {
 	}
 	code, err := s.ocr.Recognize(ctx, img)
 	if err != nil {
-		log.Printf("captcha: OCR request failed (%v) — escalating to human DM", err)
+		log.Printf("captcha: OCR request failed (%v) — handing off to humans (channel + DMs)", err)
 		s.mu.Lock()
 		s.humanMode = true
 		s.mu.Unlock()
