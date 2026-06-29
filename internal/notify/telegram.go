@@ -264,21 +264,24 @@ func (t *Telegram) AwaitReply(ctx context.Context, timeout time.Duration) (strin
 	return t.awaitReplyLoop(ctx, timeout, accept)
 }
 
-// AwaitReplyFrom long-polls for a reply from any of the allowed chat IDs (the
-// OCR human-fallback DMs). Empty IDs are ignored.
-func (t *Telegram) AwaitReplyFrom(ctx context.Context, timeout time.Duration, allowed []string) (string, error) {
+// AwaitReplyChannelOr long-polls for a reply from the configured channel /
+// linked discussion chat OR any of the extra chat IDs (the OCR fallback DMs).
+// This lets anyone watching the channel answer a captcha while also accepting a
+// private reply from the configured fallback recipients. Empty IDs are ignored.
+func (t *Telegram) AwaitReplyChannelOr(ctx context.Context, timeout time.Duration, extra []string) (string, error) {
+	t.resolveContext()
 	accept := map[string]bool{}
-	for _, id := range allowed {
+	if t.chatID != "" {
+		accept[t.chatID] = true
+	}
+	if t.linkedChatID != "" {
+		accept[t.linkedChatID] = true
+	}
+	for _, id := range extra {
 		if id != "" {
 			accept[id] = true
 		}
 	}
-	// Fail fast on a misconfigured (all-empty) fallback list rather than
-	// busy-polling for the full timeout and reporting a generic deadline error.
-	if len(accept) == 0 {
-		return "", fmt.Errorf("AwaitReplyFrom: no allowed chat IDs (check OCR_FALLBACK_CHAT_IDS)")
-	}
-	t.resolveContext()
 	return t.awaitReplyLoop(ctx, timeout, accept)
 }
 

@@ -28,9 +28,10 @@ func TestSendPhotoToTargetsChatID(t *testing.T) {
 	}
 }
 
-func TestAwaitReplyFromAcceptsFallbackChat(t *testing.T) {
-	// The seed getUpdates (no offset) returns empty so offset stays 0; the next
-	// call (offset=0) returns the messages — mirrors the solver_test.go pattern.
+func TestAwaitReplyChannelOrAcceptsChannelAndExtra(t *testing.T) {
+	// AwaitReplyChannelOr accepts the channel (555) AND extra fallback DMs (9001),
+	// and rejects an unrelated chat (999). The unrelated message is the NEWEST so
+	// the newest-first scan must reject it before reaching the accepted reply.
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/getMe"):
@@ -40,13 +41,9 @@ func TestAwaitReplyFromAcceptsFallbackChat(t *testing.T) {
 				w.Write([]byte(`{"result":[]}`))
 				return
 			}
-			// The group message (555) is the NEWEST update, so the newest-first
-			// scan hits it first and must REJECT it (not in the allowed set)
-			// before reaching the fallback DM reply (9001) — exercising the
-			// rejection path, not just the accept path.
 			w.Write([]byte(`{"result":[
-				{"update_id":5,"message":{"chat":{"id":9001},"text":"HUM9"}},
-				{"update_id":6,"message":{"chat":{"id":555},"text":"WRONG"}}
+				{"update_id":5,"message":{"chat":{"id":555},"text":"FROMCHANNEL"}},
+				{"update_id":6,"message":{"chat":{"id":999},"text":"UNRELATED"}}
 			]}`))
 		default:
 			w.Write([]byte(`{"ok":true}`))
@@ -56,11 +53,36 @@ func TestAwaitReplyFromAcceptsFallbackChat(t *testing.T) {
 	tg := NewTelegram("T", "555", "")
 	tg.base = srv.URL
 	tg.httpc = srv.Client()
-	code, err := tg.AwaitReplyFrom(context.Background(), 5*time.Second, []string{"9001", "9002"})
+	code, err := tg.AwaitReplyChannelOr(context.Background(), 5*time.Second, []string{"9001", "9002"})
 	if err != nil {
-		t.Fatalf("AwaitReplyFrom: %v", err)
+		t.Fatalf("AwaitReplyChannelOr: %v", err)
 	}
-	if code != "HUM9" {
-		t.Fatalf("code = %q, want HUM9 (reply from allowed fallback chat 9001)", code)
+	if code != "FROMCHANNEL" {
+		t.Fatalf("code = %q, want FROMCHANNEL (channel reply accepted, unrelated 999 rejected)", code)
+	}
+}
+
+func TestAwaitReplyChannelOrAcceptsFallbackDM(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/getMe"):
+			w.Write([]byte(`{"ok":true,"result":{"id":42}}`))
+		case strings.HasSuffix(r.URL.Path, "/getUpdates"):
+			if r.URL.Query().Get("offset") == "" {
+				w.Write([]byte(`{"result":[]}`))
+				return
+			}
+			w.Write([]byte(`{"result":[{"update_id":7,"message":{"chat":{"id":9001},"text":"FROMDM"}}]}`))
+		default:
+			w.Write([]byte(`{"ok":true}`))
+		}
+	}))
+	defer srv.Close()
+	tg := NewTelegram("T", "555", "")
+	tg.base = srv.URL
+	tg.httpc = srv.Client()
+	code, err := tg.AwaitReplyChannelOr(context.Background(), 5*time.Second, []string{"9001"})
+	if err != nil || code != "FROMDM" {
+		t.Fatalf("got %q err=%v, want FROMDM (fallback DM reply accepted)", code, err)
 	}
 }

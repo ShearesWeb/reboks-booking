@@ -82,7 +82,7 @@ func (s *ocrSolver) ocrSolve(ctx context.Context) (string, error) {
 	}
 	code, err := s.ocr.Recognize(ctx, img)
 	if err != nil {
-		log.Printf("captcha: OCR request failed (%v) — escalating to human DM", err)
+		log.Printf("captcha: OCR request failed (%v) — handing off to humans (channel + DMs)", err)
 		s.mu.Lock()
 		s.humanMode = true
 		s.mu.Unlock()
@@ -114,14 +114,18 @@ func (s *ocrSolver) humanSolve(ctx context.Context) (string, error) {
 	s.mu.Unlock()
 
 	if send {
-		log.Printf("captcha: DMing %d recipient(s) for human captcha solve", len(s.fallbackIDs))
+		log.Printf("captcha: posting captcha to channel + %d DM recipient(s) for human solve", len(s.fallbackIDs))
 		caption := "REBOKS captcha — OCR failed, need a human. Reply with the code."
+		// Post to the channel so anyone online can answer (the old behavior)...
+		_ = s.tg.SendPhoto(img, caption)
+		// ...and DM the configured fallback recipients too. Non-fatal: a recipient
+		// who never /started the bot errors; the others (and the channel) still get it.
 		for _, id := range s.fallbackIDs {
-			// Non-fatal: a recipient who never /started the bot errors; others still receive it.
 			_ = s.tg.SendPhotoTo(id, img, caption)
 		}
 	}
-	code, err := s.tg.AwaitReplyFrom(ctx, captchaReplyTimeout, s.fallbackIDs)
+	// Accept the human code from the channel/linked chat OR any fallback DM.
+	code, err := s.tg.AwaitReplyChannelOr(ctx, captchaReplyTimeout, s.fallbackIDs)
 	if err != nil {
 		return "", err
 	}
@@ -166,7 +170,7 @@ func (s *ocrSolver) Invalidate(code string) {
 	case rejected:
 		log.Printf("captcha: OCR code %q rejected (%d/%d attempts used)", code, attempts, max)
 		if exhausted {
-			log.Printf("captcha: OCR exhausted %d attempts — falling back to human DM", max)
+			log.Printf("captcha: OCR exhausted %d attempts — handing off to humans (channel + DMs)", max)
 		}
 	}
 }

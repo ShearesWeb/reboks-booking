@@ -62,9 +62,11 @@ the intranet `--rollback` while the bot is live.
 
 ## 8. OCR captcha solver (OPTIONAL — off by default)
 
-When `OCR_ENABLED=true`, the bot solves the captcha via OCR.space (`OCREngine=3`) first and only DMs
-humans (`OCR_FALLBACK_CHAT_IDS`) after 5 failed attempts. With `OCR_ENABLED` unset the behavior is
-unchanged (the Telegram-group human solver). Validate before enabling in a scheduled run:
+When `OCR_ENABLED=true`, the bot solves the captcha via OCR.space (`OCREngine=3`) first and, after 5
+failed attempts, hands off to humans by **posting the captcha to the channel AND DMing the
+`OCR_FALLBACK_CHAT_IDS` recipients** — a reply is accepted from the channel/linked chat or any
+fallback DM. With `OCR_ENABLED` unset the behavior is unchanged (the Telegram-group human solver).
+Validate before enabling in a scheduled run:
 
 - [ ] **OCR accuracy (no live booking):** run a few real REBOKS captcha images through the bot's own
       OCR client. `make ocr-test IMG=path/to/captcha.png` (reads `OCR_API_KEY` from `.env` or
