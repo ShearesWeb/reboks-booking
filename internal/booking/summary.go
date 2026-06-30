@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 )
 
 // BookedSlot is one secured hour, name-resolved for the run summary.
@@ -19,6 +20,8 @@ type Summary struct {
 	Target string // ISO target date (far edge of the window)
 	Dates  int    // window size in days
 	Booked []BookedSlot
+	Total  int          // denominator: |scheduled| (court-hour-dates across the window)
+	Missed []BookedSlot // scheduled − booked
 }
 
 func escapeHTML(s string) string {
@@ -62,4 +65,40 @@ func ComposeSummaryMessage(sum *Summary, runErr error) string {
 		fmt.Fprintf(&sb, "• %s ×%d\n", escapeHTML(sv), counts[sv])
 	}
 	return strings.TrimRight(sb.String(), "\n")
+}
+
+// slotKey identifies one scheduled court-hour on one date. date is ISO
+// "2006-01-02" to match BookedSlot.Date.
+type slotKey struct {
+	sub  string
+	date string
+	hour int
+}
+
+// summarizeScheduled enumerates the desired (sub_venue, date, hour) set from the
+// schedule groups across the window and returns the total count and the slots
+// that were scheduled but not booked. Pure + deterministic (the missed slice
+// order is unspecified; callers aggregate it).
+func summarizeScheduled(groups []bookingGroup, window []time.Time, booked []BookedSlot) (total int, missed []BookedSlot) {
+	desired := make(map[slotKey]bool)
+	for _, g := range groups {
+		for _, d := range window {
+			iso := d.Format("2006-01-02")
+			for h := range g.Hours {
+				desired[slotKey{sub: g.SubVenue, date: iso, hour: h}] = true
+			}
+		}
+	}
+	total = len(desired)
+
+	bookedKeys := make(map[slotKey]bool, len(booked))
+	for _, b := range booked {
+		bookedKeys[slotKey{sub: b.SubVenue, date: b.Date, hour: b.Hour}] = true
+	}
+	for k := range desired {
+		if !bookedKeys[k] {
+			missed = append(missed, BookedSlot{SubVenue: k.sub, Date: k.date, Hour: k.hour})
+		}
+	}
+	return total, missed
 }
