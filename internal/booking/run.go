@@ -207,6 +207,9 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 		})
 	}
 	log.Printf("wrote %d facility_bookings rows", len(bookings))
+
+	sum.Total, sum.Missed = summarizeScheduled(groups, window, sum.Booked)
+	log.Printf("summary: booked %d / %d scheduled (%d missed)", len(sum.Booked), sum.Total, len(sum.Missed))
 	return sum, nil
 }
 
