@@ -2,6 +2,7 @@ package booking
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -65,6 +66,33 @@ func TestComposeSummaryMessage_success(t *testing.T) {
 	}
 	if !strings.Contains(msg, "Basketball 22 ×1") {
 		t.Fatalf("missed court missing: %q", msg)
+	}
+	// Tennis Court 3 also appears in the Missed section (×1) — the both-sections case
+	// (booked ×2 in Booked, missed ×1 in Missed; "×1" only occurs in Missed).
+	if !strings.Contains(msg, "Tennis Court 3 ×1") {
+		t.Fatalf("court should appear in BOTH sections (missed ×1): %q", msg)
+	}
+	// Booked section is alphabetical: Tennis Court 3 before Whole USC Sport Halls.
+	if strings.Index(msg, "Tennis Court 3 ×2") > strings.Index(msg, "Whole USC Sport Halls") {
+		t.Fatalf("booked section not alphabetical: %q", msg)
+	}
+}
+
+func TestComposeSummaryMessage_sectionCap(t *testing.T) {
+	sum := &Summary{
+		Target: "2026-08-25", Dates: 7, Total: 100,
+		Booked: []BookedSlot{{SubVenue: "Booked Court", Date: "2026-08-25", Hour: 8}},
+	}
+	// 42 distinct missed courts → capped at 40, with a "…and 2 more courts" tail.
+	for i := 0; i < 42; i++ {
+		sum.Missed = append(sum.Missed, BookedSlot{SubVenue: fmt.Sprintf("Court %02d", i), Date: "2026-08-25", Hour: 9})
+	}
+	msg := ComposeSummaryMessage(sum, nil)
+	if !strings.Contains(msg, "…and 2 more courts") {
+		t.Fatalf("expected cap tail '…and 2 more courts': %q", msg)
+	}
+	if n := strings.Count(msg, "• Court "); n != 40 {
+		t.Fatalf("missed section shows %d court lines, want 40 (capped)", n)
 	}
 }
 
