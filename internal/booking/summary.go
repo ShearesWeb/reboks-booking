@@ -44,27 +44,72 @@ func ComposeSummaryMessage(sum *Summary, runErr error) string {
 			sum.Target, sum.Dates)
 	}
 	if len(sum.Booked) == 0 {
-		return fmt.Sprintf("⚠️ <b>REBOKS</b>: ran but secured <b>0</b> slots — nothing available (target %s, %d-day window).",
-			sum.Target, sum.Dates)
+		return fmt.Sprintf("⚠️ <b>REBOKS</b>: ran but secured <b>0</b>/<b>%d</b> slots — nothing available (target %s, %d-day window).",
+			sum.Total, sum.Target, sum.Dates)
 	}
-
-	counts := map[string]int{}
-	order := []string{}
-	for _, b := range sum.Booked {
-		if _, seen := counts[b.SubVenue]; !seen {
-			order = append(order, b.SubVenue)
-		}
-		counts[b.SubVenue]++
-	}
-	sort.Strings(order)
 
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "✅ <b>REBOKS</b>: booked <b>%d</b> slots (target %s, %d-day window)\n",
-		len(sum.Booked), sum.Target, sum.Dates)
-	for _, sv := range order {
-		fmt.Fprintf(&sb, "• %s ×%d\n", escapeHTML(sv), counts[sv])
+	fmt.Fprintf(&sb, "✅ <b>REBOKS</b>: booked <b>%d</b>/<b>%d</b> slots (target %s, %d-day window)\n",
+		len(sum.Booked), sum.Total, sum.Target, sum.Dates)
+
+	sb.WriteString("\nBooked:\n")
+	writeSection(&sb, sum.Booked, sortAlpha)
+
+	if len(sum.Missed) == 0 {
+		sb.WriteString("🎉 all scheduled slots booked\n")
+	} else {
+		fmt.Fprintf(&sb, "Missed (%d):\n", len(sum.Missed))
+		writeSection(&sb, sum.Missed, sortByCountDesc)
 	}
 	return strings.TrimRight(sb.String(), "\n")
+}
+
+const maxSectionLines = 40
+
+// countBySubVenue tallies how many slots each sub-venue has.
+func countBySubVenue(slots []BookedSlot) map[string]int {
+	counts := map[string]int{}
+	for _, s := range slots {
+		counts[s.SubVenue]++
+	}
+	return counts
+}
+
+// writeSection writes "• <court> ×<count>" lines for slots, aggregated per
+// sub-venue and ordered by `order`. Caps at maxSectionLines with a tail.
+func writeSection(sb *strings.Builder, slots []BookedSlot, order func(courts []string, counts map[string]int)) {
+	counts := countBySubVenue(slots)
+	courts := make([]string, 0, len(counts))
+	for c := range counts {
+		courts = append(courts, c)
+	}
+	order(courts, counts)
+	shown, extra := courts, 0
+	if len(courts) > maxSectionLines {
+		shown, extra = courts[:maxSectionLines], len(courts)-maxSectionLines
+	}
+	for _, c := range shown {
+		fmt.Fprintf(sb, "• %s ×%d\n", escapeHTML(c), counts[c])
+	}
+	if extra > 0 {
+		fmt.Fprintf(sb, "…and %d more courts\n", extra)
+	}
+}
+
+// sortAlpha orders courts alphabetically (the Booked section).
+func sortAlpha(courts []string, _ map[string]int) {
+	sort.Strings(courts)
+}
+
+// sortByCountDesc orders courts by count descending, then name (the Missed
+// section — biggest gaps first).
+func sortByCountDesc(courts []string, counts map[string]int) {
+	sort.SliceStable(courts, func(i, j int) bool {
+		if counts[courts[i]] != counts[courts[j]] {
+			return counts[courts[i]] > counts[courts[j]]
+		}
+		return courts[i] < courts[j]
+	})
 }
 
 // slotKey identifies one scheduled court-hour on one date. date is ISO
