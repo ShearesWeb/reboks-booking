@@ -196,6 +196,19 @@ Mirror intranet's test layout:
 - A plan/apply integration test seeding a CSV + fake/real DB and asserting add/deactivate counts,
   paralleling intranet's dataset tests.
 
+## 9.1 Final end-to-end verification (operator-requested)
+
+After both projects land, verify the reconcile works against the real DB, live:
+1. `DELETE FROM facilities WHERE type='reboks'` (or full delete — operator will confirm target env).
+2. Run the CI pipeline (or the mains locally with flags): `scrape → reboks.csv → plan-facilities →
+   apply-facilities`.
+3. Confirm the facilities table repopulates to the expected rows (counts match the CSV; `active=true`;
+   `(venue,sub_venue)` unique).
+4. Sanity-run the bot's pre-warm facility-id lookup (Project B) to confirm every scheduled
+   `(venue,sub_venue)` resolves to an id.
+I will drive this step interactively at the end (it mutates a live table), not bake it into automated
+tests.
+
 ## 10. Open deviations from intranet (flagged)
 
 1. **Package rooting** under `internal/reconcile/*` rather than top-level `internal/*` (§3) — avoids

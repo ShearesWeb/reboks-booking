@@ -124,10 +124,13 @@ Post-burst (serial, unchanged): `GetCart` → `Checkout` → per-hour `InsertBoo
   so a fresh captcha on a later date lets N burst goroutines overwrite `lastSearchHTML` before the
   single-flight `fetchImage` reads it (fire.go:36-43 SAFETY INVARIANT only held for date 0). Priming
   each date restores the invariant for all dates.
-- **CSRF:** search + add-to-cart stay GET (CI does not validate CSRF on GET), so the shared-token
-  bleed is latent, not active. The single POST that needs a fresh per-request token — captcha resubmit
-  — already scrapes it from its own local page (`fire.go:86`). Checkout/ClearCart run single-threaded
-  (post-burst / pre-warm), so shared `c.csrf` is safe there. No change needed; documented as verified.
+- **CSRF — non-issue (operator-confirmed).** The `csrf_test_name` token is **stable across requests**,
+  not regenerated per-POST. (This overturns the old `design.md:308` INVARIANT "CI regenerates csrf
+  after each POST → re-fetch before every POST"; that was a wrong assumption.) So the burst just uses
+  the latest shared `c.CSRF()` in a **single** request — no per-request token isolation, no
+  GET-then-re-scrape refresh dance. `AddToCart` already does exactly this (`cart.go:107`). No new CSRF
+  machinery; do not add refetch round-trips to new code. Existing captcha-resubmit re-scrape
+  (`fire.go:86`) is left as-is (harmless), not extended.
 - **Single-flight captcha solver** stays — still required if a fresh captcha lands mid-burst.
 
 ## 7. Captcha — two-layer strategy
@@ -141,6 +144,16 @@ Post-burst (serial, unchanged): `GetCart` → `Checkout` → per-hour `InsertBoo
 
 Resolves "captcha may not be open before 9": no layer depends on the captcha appearing pre-9.
 
+**Layer 1 is an untested hypothesis (ship it to learn).** Whether a pre-9 search on an open date
+actually provokes the captcha, and whether the cleared state survives to 09:00, are REBOKS-behavior
+unknowns we validate in prod, not assumptions. Correctness rides on Layer 2, so shipping Layer 1
+"blind" is safe. **Requirement: instrument it** so logs answer the question later —
+- per keepalive-as-search tick: log whether a captcha page appeared and whether a solve happened;
+- per date at fire: log captcha-seen / solved / clean on the solo-prime search;
+- one summary line: was the session captcha-clear entering 09:00?
+
+This directly fills the "zero per-date captcha logging" gap noted in prior prod postmortems.
+
 ## 8. Removed / changed
 
 - **Delete** `db.ReadSchedules`, `db.ScheduleRow`, `booking/group.go` (`groupSchedules`) + tests.
@@ -152,9 +165,10 @@ Resolves "captcha may not be open before 9": no layer depends on the captcha app
 - `store.ListReboksFacilities` reused by the bot (kept). `store.InsertFacility/UpdateFacility/
   DeactivateFacility` become dead once Project A moves reconcile to its own DB client — Project A
   deletes them.
-- **Open (confirm before deleting):** the `seed-schedules` subcommand + `internal/seed` +
-  `config/bookings.yaml` write `booking_schedules`, which the bot no longer reads. Propose deprecating
-  them, but `booking_schedules` may have other consumers (intranet UI). Flag: keep or drop?
+- **Delete (DECIDED):** the `seed-schedules` subcommand + `internal/seed` + `config/bookings.yaml`.
+  The bot no longer reads `booking_schedules`; CSVs are the schedule source of truth and CI's
+  plan/apply (Project A) populates `facilities`. `booking_schedules` rows are no longer written from
+  this repo (the table itself lives in intranet's schema — dropping it is out of scope, §9).
 
 ## 9. Out of scope (explicit)
 
@@ -175,5 +189,7 @@ Resolves "captcha may not be open before 9": no layer depends on the captcha app
 - Keepalive-as-search: on a captcha page it solves once; falls back to `/home` when no open date has
   groups.
 - Captcha single-flight concurrency test stays green.
+- Captcha observability (§7): assert the per-tick / per-date / entering-09:00 log lines are emitted
+  (so prod logs can later confirm whether Layer 1 pre-solve actually works).
 
 ```
