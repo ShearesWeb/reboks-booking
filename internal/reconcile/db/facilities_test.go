@@ -61,3 +61,45 @@ func TestUpsertGetDeactivateReactivate(t *testing.T) {
 		t.Fatalf("reactivated facility %q not in active map", key)
 	}
 }
+
+// TestUpsertDoesNotHijackNonReboks proves the reboks reconcile never flips a
+// facility of another type. The (venue, sub_venue) UNIQUE key is global, so a
+// pre-existing 'sheares' row with the same identity must survive an upsert
+// untouched (not flipped to 'reboks', not surfaced in the reboks active map).
+func TestUpsertDoesNotHijackNonReboks(t *testing.T) {
+	d := openTestDB(t)
+	rec := types.FacilityRecord{Venue: "HijackVenue", SubVenue: "HijackSub"}
+	key := formatters.ExtractFacilityKey(rec)
+
+	// Seed a sheares row owning this (venue, sub_venue); clean it up ourselves
+	// (openTestDB's cleanup only deletes type='reboks').
+	if _, err := d.Exec(
+		`INSERT INTO facilities (venue, sub_venue, type, active) VALUES ($1, $2, 'sheares', true)`,
+		rec.Venue, rec.SubVenue); err != nil {
+		t.Fatalf("seed sheares row: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = d.Exec(`DELETE FROM facilities WHERE venue=$1 AND sub_venue=$2`, rec.Venue, rec.SubVenue)
+	})
+
+	if err := rdb.UpsertFacility(d, rec); err != nil {
+		t.Fatalf("UpsertFacility over sheares row: %v", err)
+	}
+
+	// The row's type must be unchanged.
+	var gotType string
+	if err := d.QueryRow(
+		`SELECT type FROM facilities WHERE venue=$1 AND sub_venue=$2`,
+		rec.Venue, rec.SubVenue).Scan(&gotType); err != nil {
+		t.Fatalf("query type: %v", err)
+	}
+	if gotType != "sheares" {
+		t.Fatalf("sheares row was hijacked: type = %q, want %q", gotType, "sheares")
+	}
+
+	// And it must not appear in the reboks active map.
+	m, _ := rdb.GetAllFacilities(d)
+	if _, ok := m[key]; ok {
+		t.Fatalf("non-reboks facility %q leaked into reboks active map", key)
+	}
+}

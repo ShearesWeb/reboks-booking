@@ -50,12 +50,20 @@ func GetAllFacilities(db *sql.DB) (types.FacilityMap, error) {
 
 // UpsertFacility inserts a facility (type=reboks, active=true) or, on conflict,
 // reactivates it. Handles both first insert and reactivation.
+//
+// The (venue, sub_venue) UNIQUE key is global — it spans all facility types
+// (this table also holds 'sheares' rows, unlike intranet's single-domain ccas).
+// So the conflict update is scoped `WHERE facilities.type = 'reboks'` and does
+// NOT re-assert type: reboks reconcile must never flip a non-reboks row. If a
+// (venue, sub_venue) is already owned by another type, the conflict update is a
+// no-op and that row is left untouched.
 func UpsertFacility(db *sql.DB, r types.FacilityRecord) error {
 	_, err := db.Exec(
 		`INSERT INTO facilities (venue, sub_venue, type, active)
 		 VALUES ($1, $2, 'reboks', true)
 		 ON CONFLICT (venue, sub_venue)
-		 DO UPDATE SET active = true, type = 'reboks', updated_at = now()`,
+		 DO UPDATE SET active = true, updated_at = now()
+		 WHERE facilities.type = 'reboks'`,
 		r.Venue, r.SubVenue)
 	if err != nil {
 		return fmt.Errorf("upsert facility (%s / %s): %w", r.Venue, r.SubVenue, err)
