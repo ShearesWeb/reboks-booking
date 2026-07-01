@@ -9,43 +9,51 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func TestInsertAndListReboksFacilities(t *testing.T) {
+func TestListReboksFacilities(t *testing.T) {
 	s := testStore(t)
 	ctx := context.Background()
 
 	want := model.Facility{Venue: "Kent Ridge - Stadium", SubVenue: "Stadium Field 1", Type: model.FacilityReboks, Active: true}
-	if err := s.InsertFacility(ctx, want); err != nil {
-		t.Fatalf("InsertFacility: %v", err)
-	}
-	// ON CONFLICT DO NOTHING: second insert is a no-op, not an error.
-	if err := s.InsertFacility(ctx, want); err != nil {
-		t.Fatalf("InsertFacility (dup): %v", err)
-	}
+	insertFacilityFixture(ctx, t, s, want)
+	// An inactive reboks row must still be included (ListReboksFacilities
+	// returns "active or not" per its doc comment).
+	insertFacilityFixture(ctx, t, s, model.Facility{Venue: "Kent Ridge - Track", SubVenue: "Track 1", Type: model.FacilityReboks, Active: false})
 	// A non-reboks row must be excluded by ListReboksFacilities.
-	if err := s.InsertFacility(ctx, model.Facility{Venue: "Sheares Hall", SubVenue: "MPH", Type: model.FacilitySheares, Active: true}); err != nil {
-		t.Fatalf("InsertFacility sheares: %v", err)
-	}
+	insertFacilityFixture(ctx, t, s, model.Facility{Venue: "Sheares Hall", SubVenue: "MPH", Type: model.FacilitySheares, Active: true})
 
 	got, err := s.ListReboksFacilities(ctx)
 	if err != nil {
 		t.Fatalf("ListReboksFacilities: %v", err)
 	}
-	if len(got) != 1 {
-		t.Fatalf("len = %d, want 1 (reboks only): %+v", len(got), got)
+	if len(got) != 2 {
+		t.Fatalf("len = %d, want 2 (reboks only, active or not): %+v", len(got), got)
 	}
-	if got[0].Venue != want.Venue || got[0].SubVenue != want.SubVenue ||
-		got[0].Type != model.FacilityReboks || !got[0].Active || got[0].ID == 0 {
-		t.Errorf("got %+v", got[0])
+	var foundActive, foundInactive bool
+	for _, f := range got {
+		switch f.Venue {
+		case want.Venue:
+			foundActive = true
+			if f.SubVenue != want.SubVenue || f.Type != model.FacilityReboks || !f.Active || f.ID == 0 {
+				t.Errorf("active row = %+v", f)
+			}
+		case "Kent Ridge - Track":
+			foundInactive = true
+			if f.Active {
+				t.Errorf("inactive row reported active: %+v", f)
+			}
+		}
+	}
+	if !foundActive || !foundInactive {
+		t.Fatalf("got %+v, want both active and inactive reboks rows", got)
 	}
 }
 
-func TestFacilityIDByVenueAndUpdateDeactivate(t *testing.T) {
+func TestFacilityIDByVenue(t *testing.T) {
 	s := testStore(t)
 	ctx := context.Background()
 
-	if err := s.InsertFacility(ctx, model.Facility{Venue: "V", SubVenue: "S", Type: model.FacilityReboks, Active: true}); err != nil {
-		t.Fatalf("InsertFacility: %v", err)
-	}
+	insertFacilityFixture(ctx, t, s, model.Facility{Venue: "V", SubVenue: "S", Type: model.FacilityReboks, Active: true})
+
 	id, err := s.FacilityIDByVenue(ctx, "V", "S")
 	if err != nil {
 		t.Fatalf("FacilityIDByVenue: %v", err)
@@ -57,26 +65,5 @@ func TestFacilityIDByVenueAndUpdateDeactivate(t *testing.T) {
 	// Missing venue -> pgx.ErrNoRows.
 	if _, err := s.FacilityIDByVenue(ctx, "nope", "nope"); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("missing venue err = %v, want ErrNoRows", err)
-	}
-
-	// Update by id changes sub_venue.
-	if err := s.UpdateFacility(ctx, model.Facility{ID: id, Venue: "V", SubVenue: "S2", Type: model.FacilityReboks, Active: true}); err != nil {
-		t.Fatalf("UpdateFacility: %v", err)
-	}
-	id2, err := s.FacilityIDByVenue(ctx, "V", "S2")
-	if err != nil || id2 != id {
-		t.Fatalf("after update: id2=%d err=%v", id2, err)
-	}
-
-	// Deactivate by id; row drops out of ListReboksFacilities only if filtered by active.
-	if err := s.DeactivateFacility(ctx, id); err != nil {
-		t.Fatalf("DeactivateFacility: %v", err)
-	}
-	list, err := s.ListReboksFacilities(ctx)
-	if err != nil {
-		t.Fatalf("list: %v", err)
-	}
-	if len(list) != 1 || list[0].Active {
-		t.Fatalf("expected 1 row with Active=false, got %+v", list)
 	}
 }

@@ -12,9 +12,7 @@ func TestInsertBookingIdempotent(t *testing.T) {
 	s := testStore(t)
 	ctx := context.Background()
 
-	if err := s.InsertFacility(ctx, model.Facility{Venue: "V", SubVenue: "S", Type: model.FacilityReboks, Active: true}); err != nil {
-		t.Fatalf("InsertFacility: %v", err)
-	}
+	insertFacilityFixture(ctx, t, s, model.Facility{Venue: "V", SubVenue: "S", Type: model.FacilityReboks, Active: true})
 	id, err := s.FacilityIDByVenue(ctx, "V", "S")
 	if err != nil {
 		t.Fatalf("FacilityIDByVenue: %v", err)

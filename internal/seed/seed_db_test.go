@@ -46,7 +46,9 @@ func writeTempYAML(t *testing.T, content string) string {
 // and applies db.SchemaDDLForTests (the single source of truth — already carries
 // the migration-05 priority/reboks_activity columns). It returns a connected
 // *db.Store; the container and pool are torn down via t.Cleanup. Facility
-// fixtures are inserted by callers via store.InsertFacility (type-safe).
+// writes now go through the internal/reconcile plan/apply pipeline (the old
+// Store.InsertFacility was removed), so fixtures here are seeded via
+// insertFacilityFixture (raw SQL through the public ApplySchema test helper).
 func startPG(t *testing.T) *db.Store {
 	t.Helper()
 	if exec.Command("docker", "info").Run() != nil {
@@ -110,6 +112,29 @@ func startPG(t *testing.T) *db.Store {
 	return store
 }
 
+// insertFacilityFixture seeds a facility row via the public ApplySchema test
+// helper (arbitrary DDL/DML against the throwaway DB). Store.InsertFacility
+// was removed with the old one-shot reconcile engine; facility writes now go
+// through the internal/reconcile plan/apply pipeline, which this package does
+// not exercise, so tests seed fixtures directly instead.
+func insertFacilityFixture(t *testing.T, store *db.Store, ctx context.Context, f model.Facility) {
+	t.Helper()
+	stmt := fmt.Sprintf(
+		`INSERT INTO facilities (venue, sub_venue, type, active) VALUES (%s, %s, %s, %t)
+		 ON CONFLICT (venue, sub_venue) DO NOTHING`,
+		quoteSQLLiteral(f.Venue), quoteSQLLiteral(f.SubVenue), quoteSQLLiteral(string(f.Type)), f.Active)
+	if err := store.ApplySchema(ctx, stmt); err != nil {
+		t.Fatalf("insertFacilityFixture %+v: %v", f, err)
+	}
+}
+
+// quoteSQLLiteral single-quotes a literal for inline SQL, escaping embedded
+// single quotes. Fine for fixed test fixture strings; not a general-purpose
+// SQL escaper.
+func quoteSQLLiteral(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", "''") + "'"
+}
+
 func TestRunIdempotent(t *testing.T) {
 	store := startPG(t)
 	ctx := context.Background()
@@ -119,9 +144,7 @@ func TestRunIdempotent(t *testing.T) {
 		{Venue: "Kent Ridge - Stadium", SubVenue: "Stadium Field 1", Type: model.FacilityReboks, Active: true},
 		{Venue: "Kent Ridge - Multi-purpose Fields", SubVenue: "Multipurpose Field 2", Type: model.FacilityReboks, Active: true},
 	} {
-		if err := store.InsertFacility(ctx, f); err != nil {
-			t.Fatalf("InsertFacility %+v: %v", f, err)
-		}
+		insertFacilityFixture(t, store, ctx, f)
 	}
 
 	yamlPath := filepath.Join("..", "..", "config", "bookings_sample.yaml")
