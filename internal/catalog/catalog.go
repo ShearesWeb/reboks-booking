@@ -4,9 +4,11 @@ package catalog
 
 import (
 	"context"
+	"encoding/csv"
 	"encoding/json"
 	"fmt"
 	"os"
+	"sort"
 	"time"
 
 	"github.com/ShearesWeb/reboks-booking/internal/model"
@@ -25,6 +27,37 @@ func WriteCatalogJSON(path string, cat *model.Catalog) error {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
 	return nil
+}
+
+// WriteFacilitiesCSV writes a deterministic venue,sub_venue CSV (sorted by
+// venue then sub_venue) — the source of truth for the facilities reconcile.
+func WriteFacilitiesCSV(path string, facs []model.Facility) error {
+	sorted := make([]model.Facility, len(facs))
+	copy(sorted, facs)
+	sort.Slice(sorted, func(i, j int) bool {
+		if sorted[i].Venue != sorted[j].Venue {
+			return sorted[i].Venue < sorted[j].Venue
+		}
+		return sorted[i].SubVenue < sorted[j].SubVenue
+	})
+
+	f, err := os.Create(path)
+	if err != nil {
+		return fmt.Errorf("create facilities csv: %w", err)
+	}
+	defer f.Close()
+
+	w := csv.NewWriter(f)
+	if err := w.Write([]string{"venue", "sub_venue"}); err != nil {
+		return fmt.Errorf("write header: %w", err)
+	}
+	for _, fac := range sorted {
+		if err := w.Write([]string{fac.Venue, fac.SubVenue}); err != nil {
+			return fmt.Errorf("write row: %w", err)
+		}
+	}
+	w.Flush()
+	return w.Error()
 }
 
 // groupOneId is the REBOKS "NUS Halls & Residential Colleges" group-one filter
