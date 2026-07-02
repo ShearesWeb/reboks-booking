@@ -97,6 +97,25 @@ func activeFacilityIDsBySubVenue(facs []model.Facility) map[string]int {
 	return m
 }
 
+// filterGroupsWithFacilityID returns a new map keeping only the groups whose
+// SubVenue has an entry in idBySub (groups that can't be written even if
+// booked are dropped), plus the total count of groups kept across all
+// weekdays. Pure: no logging, no mutation of the input map.
+func filterGroupsWithFacilityID(groupsByWeekday map[time.Weekday][]bookingGroup, idBySub map[string]int) (kept map[time.Weekday][]bookingGroup, total int) {
+	kept = make(map[time.Weekday][]bookingGroup, len(groupsByWeekday))
+	for wd, gs := range groupsByWeekday {
+		var keptGroups []bookingGroup
+		for _, g := range gs {
+			if _, ok := idBySub[g.SubVenue]; ok {
+				keptGroups = append(keptGroups, g)
+			}
+		}
+		kept[wd] = keptGroups
+		total += len(keptGroups)
+	}
+	return kept, total
+}
+
 // Run is the live-fire orchestration, split into a serial pre-warm phase and a
 // concurrent hot path at fire time.
 func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settings, ix *config.CatalogIndex, solver notify.CaptchaSolver, schedulesDir string, dryRun bool) (*Summary, error) {
@@ -121,20 +140,15 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 	facilityIDByVenueSub := activeFacilityIDsBySubVenue(facs)
 
 	// Drop groups whose sub-venue has no active facility id (can't be written
-	// even if booked). Mutates groupsByWeekday in place; log each drop.
-	total := 0
-	for wd, gs := range groupsByWeekday {
-		kept := gs[:0]
+	// even if booked). Log each drop before handing off to the pure filter.
+	for _, gs := range groupsByWeekday {
 		for _, g := range gs {
 			if _, ok := facilityIDByVenueSub[g.SubVenue]; !ok {
 				log.Printf("  prewarm: %s: no facility id (not reconciled) — skipping group", g.SubVenue)
-				continue
 			}
-			kept = append(kept, g)
 		}
-		groupsByWeekday[wd] = kept
-		total += len(kept)
 	}
+	groupsByWeekday, total := filterGroupsWithFacilityID(groupsByWeekday, facilityIDByVenueSub)
 	if total == 0 {
 		return nil, fmt.Errorf("no active reboks schedule groups to fire")
 	}
@@ -178,6 +192,16 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+
+	// Stop the pre-warm keepalive NOW, before the hot path starts. If the prime
+	// tick is a live searchWithCaptcha (havePrime), letting it keep firing during
+	// the hot-path fire loop and checkout would race a second concurrent
+	// searchWithCaptcha against each date's solo-prime search: both write the
+	// shared lastSearchHTML (fire.go) and share the singleflight solver, so a
+	// captcha code can be solved against the wrong challenge image. Keepalive-
+	// as-search is scoped to pre-warm ONLY. stop() is idempotent (sync.Once), so
+	// the deferred call above is still safe.
+	stop()
 
 	// ================= HOT PATH (concurrent, at fire) =================
 	log.Print("=== FIRING ===")
