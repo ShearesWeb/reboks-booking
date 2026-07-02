@@ -7,61 +7,45 @@ import (
 	"github.com/ShearesWeb/reboks-booking/internal/model"
 )
 
-func TestUpsertScheduleIdempotentAndReadOrder(t *testing.T) {
+// TestUpsertScheduleIdempotent exercises the unique (facility_id, day_of_week,
+// hour) upsert path directly against the table: an insert followed by a
+// re-upsert of the same key must UPDATE in place (no duplicate row), refreshing
+// priority + reboks_activity.
+func TestUpsertScheduleIdempotent(t *testing.T) {
 	s := testStore(t)
 	ctx := context.Background()
 
-	// Two reboks facilities (one active, one inactive) + one sheares.
-	mustInsert := func(f model.Facility) int {
-		insertFacilityFixture(ctx, t, s, f)
-		id, err := s.FacilityIDByVenue(ctx, f.Venue, f.SubVenue)
-		if err != nil {
-			t.Fatalf("id %+v: %v", f, err)
-		}
-		return id
+	insertFacilityFixture(ctx, t, s, model.Facility{Venue: "V1", SubVenue: "S1", Type: model.FacilityReboks, Active: true})
+	idA, err := s.FacilityIDByVenue(ctx, "V1", "S1")
+	if err != nil {
+		t.Fatalf("FacilityIDByVenue: %v", err)
 	}
-	idA := mustInsert(model.Facility{Venue: "V1", SubVenue: "S1", Type: model.FacilityReboks, Active: true})
-	idB := mustInsert(model.Facility{Venue: "V2", SubVenue: "S2", Type: model.FacilityReboks, Active: true})
-	idInactive := mustInsert(model.Facility{Venue: "V3", SubVenue: "S3", Type: model.FacilityReboks, Active: true})
-	idSheares := mustInsert(model.Facility{Venue: "V4", SubVenue: "S4", Type: model.FacilitySheares, Active: true})
 
-	// idB priority 0 (fires first), idA priority 2.
-	for _, bs := range []model.BookingSchedule{
-		{FacilityID: idA, DayOfWeek: 1, Hour: 19, Priority: 2, ReboksActivity: "A-act"},
-		{FacilityID: idB, DayOfWeek: 1, Hour: 19, Priority: 0, ReboksActivity: "B-act"},
-		{FacilityID: idInactive, DayOfWeek: 1, Hour: 19, Priority: 1, ReboksActivity: "I-act"},
-		{FacilityID: idSheares, DayOfWeek: 1, Hour: 19, Priority: 0, ReboksActivity: "S-act"},
-	} {
-		if err := s.UpsertSchedule(ctx, bs); err != nil {
-			t.Fatalf("UpsertSchedule %+v: %v", bs, err)
-		}
+	if err := s.UpsertSchedule(ctx, model.BookingSchedule{
+		FacilityID: idA, DayOfWeek: 1, Hour: 19, Priority: 2, ReboksActivity: "A-act",
+	}); err != nil {
+		t.Fatalf("UpsertSchedule: %v", err)
 	}
-	// Deactivate one reboks facility -> its schedule must drop from ReadSchedules.
-	deactivateFacilityFixture(ctx, t, s, idInactive)
-
-	// Re-upsert idA with a new priority + activity: idempotent UPDATE, no dup row.
+	// Re-upsert the same key with a new priority + activity: idempotent UPDATE.
 	if err := s.UpsertSchedule(ctx, model.BookingSchedule{
 		FacilityID: idA, DayOfWeek: 1, Hour: 19, Priority: 3, ReboksActivity: "A-act-v2",
 	}); err != nil {
 		t.Fatalf("UpsertSchedule reupsert: %v", err)
 	}
 
-	rows, err := s.ReadSchedules(ctx)
-	if err != nil {
-		t.Fatalf("ReadSchedules: %v", err)
+	var count int
+	var priority int
+	var activity string
+	if err := s.pool.QueryRow(ctx,
+		`SELECT count(*), max(priority), max(reboks_activity) FROM booking_schedules
+		 WHERE facility_id = $1 AND day_of_week = $2 AND hour = $3`,
+		idA, 1, 19).Scan(&count, &priority, &activity); err != nil {
+		t.Fatalf("query booking_schedules: %v", err)
 	}
-	// Only idB and idA survive (active reboks). sheares + inactive excluded.
-	if len(rows) != 2 {
-		t.Fatalf("len = %d, want 2: %+v", len(rows), rows)
+	if count != 1 {
+		t.Fatalf("row count = %d, want 1 (no duplicate row on re-upsert)", count)
 	}
-	// ORDER BY priority ASC: idB (0) then idA (3).
-	if rows[0].FacilityID != idB || rows[0].Priority != 0 || rows[0].Venue != "V2" || rows[0].ReboksActivity != "B-act" {
-		t.Errorf("row0 = %+v", rows[0])
-	}
-	if rows[1].FacilityID != idA || rows[1].Priority != 3 || rows[1].ReboksActivity != "A-act-v2" {
-		t.Errorf("row1 = %+v (expected updated priority 3 + A-act-v2)", rows[1])
-	}
-	if rows[1].DayOfWeek != 1 || rows[1].Hour != 19 {
-		t.Errorf("row1 dow/hour = %d/%d", rows[1].DayOfWeek, rows[1].Hour)
+	if priority != 3 || activity != "A-act-v2" {
+		t.Errorf("priority=%d activity=%q, want 3/A-act-v2 (refreshed on re-upsert)", priority, activity)
 	}
 }

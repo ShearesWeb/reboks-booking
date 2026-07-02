@@ -82,7 +82,7 @@ func (c *checkoutSearcher) Checkout(remark string) (bool, error) {
 func TestDryRunFireThenFinalize_zeroMutations(t *testing.T) {
 	f := &checkoutSearcher{fakeSearcher: fakeSearcher{searchHTML: oneRowSearchHTML}, ok: true}
 	groups := []bookingGroup{
-		{FacilityID: 1, SubVenue: "Stadium Field 1", ReboksActivity: "Stadium Field No 1 (Halls/RCs)", Priority: 0, Hours: map[int]bool{19: true}},
+		{SubVenue: "Stadium Field 1", ReboksActivity: "Stadium Field No 1 (Halls/RCs)", Priority: 0, Hours: map[int]bool{19: true}},
 	}
 	// Simulate the per-date fire over a 2-date window in dry-run.
 	for di := 0; di < 2; di++ {

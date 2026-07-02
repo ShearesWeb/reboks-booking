@@ -101,6 +101,6 @@ func runBook(ctx context.Context, args []string) (err error) {
 		solver = notify.NewCaptchaSolver(tg, fetchImage)
 	}
 
-	sum, err = booking.Run(ctx, store, c, s, ix, solver, *dryRun)
+	sum, err = booking.Run(ctx, store, c, s, ix, solver, "config/schedules", *dryRun)
 	return err
 }

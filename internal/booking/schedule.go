@@ -11,6 +11,17 @@ import (
 	"time"
 )
 
+// bookingGroup is one (venue, sub_venue, activity) with its wanted START hours.
+// It carries no facility id: the id used for the post-checkout DB write is
+// resolved at pre-warm from the reconciled facilities table, keyed by sub-venue.
+type bookingGroup struct {
+	Venue          string
+	SubVenue       string
+	ReboksActivity string
+	Priority       int
+	Hours          map[int]bool
+}
+
 // weekdayFiles maps each schedule CSV filename to its time.Weekday.
 var weekdayFiles = map[string]time.Weekday{
 	"sunday.csv":    time.Sunday,
