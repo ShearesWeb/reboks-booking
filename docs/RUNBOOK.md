@@ -1,8 +1,9 @@
 # REBOKS Go cutover & deploy runbook
 
-Ordered and **coupled**: the intranet migration must land before this repo's `seed-schedules`
-runs, or its preflight (`internal/db.HasColumn`) fails fast. Do the steps in order; do not run
-the intranet `--rollback` while the bot is live.
+Ordered and **coupled**: land the intranet facilities migration before syncing facilities. Do the
+steps in order; do not run the intranet `--rollback` while the bot is live. (Schedules are no longer
+seeded to the DB — the bot reads them from `config/schedules/{weekday}.csv`; see §"Schedule
+configuration".)
 
 ## 0. Pre-checks
 
@@ -78,6 +79,7 @@ Validate before enabling in a scheduled run:
 
 ## Rollback
 
-- The bot read path tolerates a re-run: `reconcile` is idempotent (ON CONFLICT), `seed-schedules`
-  upserts are convergent. To revert the schema, stop the bot first, then run the intranet
-  migration's `--rollback`.
+- The bot read path tolerates a re-run: facilities reconcile (`apply-facilities`) is idempotent
+  (ON CONFLICT). Schedules are file-based (`config/schedules/*.csv`) — revert by rebuilding the image
+  from the previous CSVs. To revert the schema, stop the bot first, then run the intranet migration's
+  `--rollback`.
