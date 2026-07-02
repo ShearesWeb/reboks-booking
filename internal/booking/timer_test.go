@@ -30,29 +30,6 @@ func TestCalcTargetDate_normalizesUTCInputToSGTWallClock(t *testing.T) {
 	}
 }
 
-func TestEnumerateDateWindow_oldestFirstTargetLast(t *testing.T) {
-	loc := sgt()
-	target := time.Date(2026, 7, 10, 0, 0, 0, 0, loc)
-	dates := EnumerateDateWindow(target, 7)
-	if len(dates) != 7 {
-		t.Fatalf("len = %d, want 7", len(dates))
-	}
-	if got := dates[0].Format("2006-01-02"); got != "2026-07-04" {
-		t.Fatalf("dates[0] = %s, want 2026-07-04", got)
-	}
-	if got := dates[6].Format("2006-01-02"); got != "2026-07-10" {
-		t.Fatalf("dates[6] = %s, want 2026-07-10", got)
-	}
-}
-
-func TestEnumerateDateWindow_rangeOneIsJustTarget(t *testing.T) {
-	target := time.Date(2026, 7, 10, 0, 0, 0, 0, sgt())
-	dates := EnumerateDateWindow(target, 1)
-	if len(dates) != 1 || dates[0].Format("2006-01-02") != "2026-07-10" {
-		t.Fatalf("got %v, want single 2026-07-10", dates)
-	}
-}
-
 func TestFireTimestamp_todaySGTAtHHMMSS(t *testing.T) {
 	loc := sgt()
 	now := time.Date(2026, 6, 22, 3, 14, 59, 123, loc)

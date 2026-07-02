@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ShearesWeb/reboks-booking/internal/config"
 	"github.com/ShearesWeb/reboks-booking/internal/model"
 )
 
@@ -134,63 +135,45 @@ func TestActiveFacilityIDsBySubVenue_empty(t *testing.T) {
 	}
 }
 
-func TestPrimeKeepaliveShot_returnsFirstShotOfNewestOpenDate(t *testing.T) {
-	target := time.Date(2026, 8, 27, 0, 0, 0, 0, time.UTC)
-	d25 := time.Date(2026, 8, 25, 0, 0, 0, 0, time.UTC)
-	d26 := time.Date(2026, 8, 26, 0, 0, 0, 0, time.UTC)
-	window := []time.Time{d25, d26, target}
-	shot25a := shot{ISO: "2026-08-25", Human: "first-25"}
-	shot25b := shot{ISO: "2026-08-25", Human: "second-25"}
-	shot26 := shot{ISO: "2026-08-26", Human: "first-26"}
-	shotsByISO := map[string][]shot{
-		"2026-08-25": {shot25a, shot25b},
-		"2026-08-26": {shot26},
-		// target date has shots too, but must be skipped — it opens at fire time.
-		"2026-08-27": {{ISO: "2026-08-27", Human: "target"}},
+func TestOpenPrimeShot_primesOnTargetMinusOne(t *testing.T) {
+	// Catalog resolves ids for (V, S, A).
+	cat := &model.Catalog{Venues: []model.CatalogVenue{{
+		Venue: "V",
+		SubVenues: []model.CatalogSubVenue{{
+			SubVenue:   "S",
+			Activities: []model.CatalogActivity{{Activity: "A", ActivityID: "1", VenueID: "2", SubVenueID: "3"}},
+		}},
+	}}}
+	ix := config.NewCatalogIndex(cat)
+	target := time.Date(2026, 8, 27, 0, 0, 0, 0, time.UTC) // Thursday → target-1 = Wednesday 08-26
+	byDay := map[time.Weekday][]bookingGroup{
+		time.Wednesday: {{Venue: "V", SubVenue: "S", ReboksActivity: "A", Priority: 1, Hours: map[int]bool{19: true}}},
 	}
 
-	got, ok := primeKeepaliveShot(window, target, shotsByISO)
+	got, ok := openPrimeShot(byDay, target, ix)
 	if !ok {
 		t.Fatal("ok = false, want true")
 	}
-	if !reflect.DeepEqual(got, shot26) {
-		t.Fatalf("got %+v, want newest-before-target's first shot %+v", got, shot26)
+	if got.ISO != "2026-08-26" {
+		t.Fatalf("prime ISO = %s, want 2026-08-26 (target-1)", got.ISO)
+	}
+	if got.IDs.ActivityID != "1" || got.Group.SubVenue != "S" || got.Fallback == "" || got.Human == "" {
+		t.Fatalf("prime shot = %+v, want resolved (V/S/A) with fallback+human", got)
 	}
 }
 
-func TestPrimeKeepaliveShot_skipsDatesWithNoShots(t *testing.T) {
-	target := time.Date(2026, 8, 27, 0, 0, 0, 0, time.UTC)
-	d25 := time.Date(2026, 8, 25, 0, 0, 0, 0, time.UTC)
-	d26 := time.Date(2026, 8, 26, 0, 0, 0, 0, time.UTC)
-	window := []time.Time{d25, d26, target}
-	shot25 := shot{ISO: "2026-08-25", Human: "only-25"}
-	shotsByISO := map[string][]shot{
-		"2026-08-25": {shot25},
-		// 2026-08-26 has no shots — must fall through to 25.
-	}
+func TestOpenPrimeShot_falseWhenNothingResolves(t *testing.T) {
+	target := time.Date(2026, 8, 27, 0, 0, 0, 0, time.UTC) // target-1 = Wednesday
+	group := bookingGroup{Venue: "V", SubVenue: "S", ReboksActivity: "A", Hours: map[int]bool{19: true}}
 
-	got, ok := primeKeepaliveShot(window, target, shotsByISO)
-	if !ok {
-		t.Fatal("ok = false, want true")
+	// Catalog empty → no ids resolve → ok=false even though the weekday has a group.
+	emptyIx := config.NewCatalogIndex(&model.Catalog{})
+	if _, ok := openPrimeShot(map[time.Weekday][]bookingGroup{time.Wednesday: {group}}, target, emptyIx); ok {
+		t.Fatal("ok = true, want false when catalog resolves nothing")
 	}
-	if !reflect.DeepEqual(got, shot25) {
-		t.Fatalf("got %+v, want %+v", got, shot25)
-	}
-}
-
-func TestPrimeKeepaliveShot_noOpenDateHasShots(t *testing.T) {
-	target := time.Date(2026, 8, 27, 0, 0, 0, 0, time.UTC)
-	d25 := time.Date(2026, 8, 25, 0, 0, 0, 0, time.UTC)
-	d26 := time.Date(2026, 8, 26, 0, 0, 0, 0, time.UTC)
-	window := []time.Time{d25, d26, target}
-	shotsByISO := map[string][]shot{
-		// Only the target date has shots — not eligible (must be strictly before target).
-		"2026-08-27": {{ISO: "2026-08-27"}},
-	}
-
-	_, ok := primeKeepaliveShot(window, target, shotsByISO)
-	if ok {
-		t.Fatal("ok = true, want false when no open date has shots")
+	// No groups on target-1's weekday → ok=false.
+	if _, ok := openPrimeShot(map[time.Weekday][]bookingGroup{}, target, emptyIx); ok {
+		t.Fatal("ok = true, want false when no groups that weekday")
 	}
 }
 

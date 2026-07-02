@@ -27,20 +27,6 @@ func CalcTargetDate(now time.Time, windowDays int) time.Time {
 	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, loc)
 }
 
-// EnumerateDateWindow returns rangeDays consecutive SGT midnights ending at
-// target (inclusive), oldest first. For rangeDays=7 the result is
-// [target-6 .. target].
-func EnumerateDateWindow(target time.Time, rangeDays int) []time.Time {
-	loc := sgt()
-	t := target.In(loc)
-	dates := make([]time.Time, 0, rangeDays)
-	for i := rangeDays - 1; i >= 0; i-- {
-		d := t.AddDate(0, 0, -i)
-		dates = append(dates, time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, loc))
-	}
-	return dates
-}
-
 // FireTimestamp returns the SGT wall-clock instant of today (the SGT calendar
 // day of now) at fireTime ("HH:MM:SS"). A bad string falls back to 09:00:00.
 func FireTimestamp(now time.Time, fireTime string) time.Time {
