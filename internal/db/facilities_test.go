@@ -2,11 +2,9 @@ package db
 
 import (
 	"context"
-	"errors"
 	"testing"
 
 	"github.com/ShearesWeb/reboks-booking/internal/model"
-	"github.com/jackc/pgx/v5"
 )
 
 func TestListReboksFacilities(t *testing.T) {
@@ -45,25 +43,5 @@ func TestListReboksFacilities(t *testing.T) {
 	}
 	if !foundActive || !foundInactive {
 		t.Fatalf("got %+v, want both active and inactive reboks rows", got)
-	}
-}
-
-func TestFacilityIDByVenue(t *testing.T) {
-	s := testStore(t)
-	ctx := context.Background()
-
-	insertFacilityFixture(ctx, t, s, model.Facility{Venue: "V", SubVenue: "S", Type: model.FacilityReboks, Active: true})
-
-	id, err := s.FacilityIDByVenue(ctx, "V", "S")
-	if err != nil {
-		t.Fatalf("FacilityIDByVenue: %v", err)
-	}
-	if id == 0 {
-		t.Fatal("id == 0")
-	}
-
-	// Missing venue -> pgx.ErrNoRows.
-	if _, err := s.FacilityIDByVenue(ctx, "nope", "nope"); !errors.Is(err, pgx.ErrNoRows) {
-		t.Fatalf("missing venue err = %v, want ErrNoRows", err)
 	}
 }

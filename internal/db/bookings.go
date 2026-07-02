@@ -21,18 +21,3 @@ func (s *Store) InsertBooking(ctx context.Context, b model.FacilityBooking) erro
 	}
 	return nil
 }
-
-// HasColumn reports whether table.column exists in the current schema.
-// Used by seed-schedules as a fail-fast preflight before the migration lands.
-func (s *Store) HasColumn(ctx context.Context, table, column string) (bool, error) {
-	var exists bool
-	err := s.pool.QueryRow(ctx, `
-		SELECT EXISTS (
-			SELECT 1 FROM information_schema.columns
-			WHERE table_name = $1 AND column_name = $2
-		)`, table, column).Scan(&exists)
-	if err != nil {
-		return false, fmt.Errorf("has column %s.%s: %w", table, column, err)
-	}
-	return exists, nil
-}

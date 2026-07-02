@@ -34,17 +34,6 @@ type Facility struct {
 	Active   bool         `csv:"active"`
 }
 
-// BookingSchedule is the recurring recipe row the bot reads (booking_schedules).
-// DayOfWeek: 0..6, 0 = Sunday (Go time.Weekday). Hour: 0..23 start hour.
-// Priority: lower fires first. ReboksActivity: activity name for ID resolution.
-type BookingSchedule struct {
-	FacilityID     int
-	DayOfWeek      int
-	Hour           int
-	Priority       int
-	ReboksActivity string
-}
-
 // FacilityBooking is one secured hour (facility_bookings). Status is DB-default.
 type FacilityBooking struct {
 	FacilityID int

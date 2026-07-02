@@ -96,7 +96,7 @@ func testStore(t *testing.T) *Store {
 // one-shot reconcile engine — facility writes now go through the
 // internal/reconcile/{db,config} plan/apply pipeline — so tests that only
 // need a facility row to exercise read paths (ListReboksFacilities,
-// FacilityIDByVenue, booking/schedule FKs) seed it here instead.
+// booking FKs) seed it here instead.
 func insertFacilityFixture(ctx context.Context, t *testing.T, s *Store, f model.Facility) {
 	t.Helper()
 	if _, err := s.pool.Exec(ctx,
