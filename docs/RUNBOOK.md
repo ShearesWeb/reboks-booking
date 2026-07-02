@@ -51,6 +51,10 @@ the intranet `--rollback` while the bot is live.
 - [ ] Verify priorities: `psql "$DATABASE_URL" -c "SELECT priority, count(*) FROM booking_schedules WHERE reboks_activity IS NOT NULL GROUP BY priority ORDER BY priority"`
       → rows for priority 0,1,2,3.
 
+## Schedule configuration
+
+Schedules are now read from `config/schedules/{weekday}.csv` (baked into the image), NOT from the `booking_schedules` table. Edit the CSVs and rebuild the image to change what the bot books. The `book` run reads facility IDs from the reconciled `facilities` table at pre-warm.
+
 ## 6. reboks-booking — parity smoke (manual, before retiring yaml)
 
 - [ ] One live `book --dry-run` (read-only searches; may surface a captcha → Telegram). Confirm it

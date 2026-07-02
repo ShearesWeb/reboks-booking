@@ -43,6 +43,9 @@ COPY config/ ./config/
 RUN test -s ./config/reboks-catalog.json \
     || { echo "ERROR: config/reboks-catalog.json missing/empty — run 'make catalog' before building"; exit 1; }
 
+RUN test -s ./config/schedules/monday.csv \
+    || { echo "ERROR: config/schedules/*.csv missing — generate weekday schedules before building"; exit 1; }
+
 # Non-root.
 RUN useradd --create-home --uid 10001 app && chown -R app:app /app
 USER app
