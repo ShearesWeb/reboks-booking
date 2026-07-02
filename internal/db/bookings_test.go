@@ -13,9 +13,10 @@ func TestInsertBookingIdempotent(t *testing.T) {
 	ctx := context.Background()
 
 	insertFacilityFixture(ctx, t, s, model.Facility{Venue: "V", SubVenue: "S", Type: model.FacilityReboks, Active: true})
-	id, err := s.FacilityIDByVenue(ctx, "V", "S")
-	if err != nil {
-		t.Fatalf("FacilityIDByVenue: %v", err)
+	var id int
+	if err := s.pool.QueryRow(ctx,
+		`SELECT id FROM facilities WHERE venue=$1 AND sub_venue=$2`, "V", "S").Scan(&id); err != nil {
+		t.Fatalf("lookup facility id: %v", err)
 	}
 
 	d := time.Date(2026, 8, 25, 0, 0, 0, 0, time.UTC)
@@ -41,32 +42,5 @@ func TestInsertBookingIdempotent(t *testing.T) {
 	}
 	if status != string(model.StatusAvailable) {
 		t.Errorf("status = %q, want available (DB default)", status)
-	}
-}
-
-func TestHasColumn(t *testing.T) {
-	s := testStore(t)
-	ctx := context.Background()
-
-	ok, err := s.HasColumn(ctx, "booking_schedules", "priority")
-	if err != nil {
-		t.Fatalf("HasColumn priority: %v", err)
-	}
-	if !ok {
-		t.Error("priority column should exist")
-	}
-	ok, err = s.HasColumn(ctx, "booking_schedules", "reboks_activity")
-	if err != nil {
-		t.Fatalf("HasColumn reboks_activity: %v", err)
-	}
-	if !ok {
-		t.Error("reboks_activity column should exist")
-	}
-	ok, err = s.HasColumn(ctx, "booking_schedules", "does_not_exist")
-	if err != nil {
-		t.Fatalf("HasColumn missing: %v", err)
-	}
-	if ok {
-		t.Error("does_not_exist should be absent")
 	}
 }

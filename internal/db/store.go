@@ -64,14 +64,3 @@ func (s *Store) ListReboksFacilities(ctx context.Context) ([]model.Facility, err
 	}
 	return out, rows.Err()
 }
-
-// FacilityIDByVenue resolves a facility id; pgx.ErrNoRows if absent.
-func (s *Store) FacilityIDByVenue(ctx context.Context, venue, subVenue string) (int, error) {
-	var id int
-	err := s.pool.QueryRow(ctx,
-		`SELECT id FROM facilities WHERE venue=$1 AND sub_venue=$2`, venue, subVenue).Scan(&id)
-	if err != nil {
-		return 0, err
-	}
-	return id, nil
-}

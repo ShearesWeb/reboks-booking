@@ -11,9 +11,7 @@ import (
 	"github.com/ShearesWeb/reboks-booking/internal/auth"
 	"github.com/ShearesWeb/reboks-booking/internal/catalog"
 	"github.com/ShearesWeb/reboks-booking/internal/config"
-	"github.com/ShearesWeb/reboks-booking/internal/db"
 	"github.com/ShearesWeb/reboks-booking/internal/reboks"
-	"github.com/ShearesWeb/reboks-booking/internal/seed"
 )
 
 // baseURL is the REBOKS CodeIgniter entrypoint; paths are concatenated onto it.
@@ -21,7 +19,7 @@ const baseURL = "https://reboks.nus.edu.sg/nus_public_web/public/index.php"
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: reboks <catalog|seed-schedules|book|ocr-test> [flags]")
+		fmt.Fprintln(os.Stderr, "usage: reboks <catalog|book|ocr-test> [flags]")
 		os.Exit(2)
 	}
 	if _, err := time.LoadLocation("Asia/Singapore"); err != nil {
@@ -32,8 +30,6 @@ func main() {
 	switch os.Args[1] {
 	case "catalog":
 		err = runCatalog(ctx, os.Args[2:])
-	case "seed-schedules":
-		err = runSeedSchedules(ctx, os.Args[2:])
 	case "book":
 		err = runBook(ctx, os.Args[2:])
 	case "ocr-test":
@@ -103,31 +99,5 @@ func runCatalog(ctx context.Context, args []string) error {
 		return fmt.Errorf("write facilities csv: %w", err)
 	}
 	fmt.Printf("catalog: wrote %s — %d facilities\n", facilitiesCSV, len(facs))
-	return nil
-}
-
-// ---------------------------------------------------------------------------
-// seed-schedules subcommand
-// ---------------------------------------------------------------------------
-
-func runSeedSchedules(ctx context.Context, args []string) error {
-	fs := flag.NewFlagSet("seed-schedules", flag.ContinueOnError)
-	file := fs.String("file", "config/bookings.yaml", "path to bookings.yaml")
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	env, err := config.LoadEnv()
-	if err != nil {
-		return err
-	}
-	store, err := db.New(ctx, env.DatabaseURL)
-	if err != nil {
-		return err
-	}
-	defer store.Close()
-	if err := seed.Run(ctx, store, *file); err != nil {
-		return err
-	}
-	log.Println("seed-schedules: booking_schedules seeded from", *file)
 	return nil
 }

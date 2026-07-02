@@ -1,8 +1,9 @@
 # REBOKS Go cutover & deploy runbook
 
-Ordered and **coupled**: the intranet migration must land before this repo's `seed-schedules`
-runs, or its preflight (`internal/db.HasColumn`) fails fast. Do the steps in order; do not run
-the intranet `--rollback` while the bot is live.
+Ordered and **coupled**: land the intranet facilities migration before syncing facilities. Do the
+steps in order; do not run the intranet `--rollback` while the bot is live. (Schedules are no longer
+seeded to the DB — the bot reads them from `config/schedules/{weekday}.csv`; see §"Schedule
+configuration".)
 
 ## 0. Pre-checks
 
@@ -44,23 +45,16 @@ the intranet `--rollback` while the bot is live.
 - [ ] Verify: `psql "$DATABASE_URL" -c "SELECT count(*) FROM facilities WHERE type='reboks' AND active"`
       → 32 rows (the deduped venue/sub-venue pairs).
 
-## 5. reboks-booking — seed schedules (ONE-TIME)
+## Schedule configuration
 
-- [ ] `... command:["seed-schedules"]` → exit 0; log shows N upserts, no collision error.
-      (Preflight asserts the `priority`/`reboks_activity` columns exist and `facilities` has reboks rows.)
-- [ ] Verify priorities: `psql "$DATABASE_URL" -c "SELECT priority, count(*) FROM booking_schedules WHERE reboks_activity IS NOT NULL GROUP BY priority ORDER BY priority"`
-      → rows for priority 0,1,2,3.
+Schedules are now read from `config/schedules/{weekday}.csv` (baked into the image), NOT from the `booking_schedules` table. Edit the CSVs and rebuild the image to change what the bot books. The `book` run reads facility IDs from the reconciled `facilities` table at pre-warm.
 
-## 6. reboks-booking — parity smoke (manual, before retiring yaml)
+## 5. reboks-booking — parity smoke (manual)
 
 - [ ] One live `book --dry-run` (read-only searches; may surface a captcha → Telegram). Confirm it
-      finds bookable slots for the seeded waves and does NOT clear the cart / write the DB.
+      finds bookable slots for the scheduled waves and does NOT clear the cart / write the DB.
 
-## 7. Retire bookings.yaml
-
-- [ ] Delete `src/config/bookings.yaml` from the working tree (kept in git history). See cutover task.
-
-## 8. OCR captcha solver (OPTIONAL — off by default)
+## 6. OCR captcha solver (OPTIONAL — off by default)
 
 When `OCR_ENABLED=true`, the bot solves the captcha via OCR.space (`OCREngine=3`) first and, after 5
 failed attempts, hands off to humans by **posting the captcha to the channel AND DMing the
@@ -85,6 +79,7 @@ Validate before enabling in a scheduled run:
 
 ## Rollback
 
-- The bot read path tolerates a re-run: `reconcile` is idempotent (ON CONFLICT), `seed-schedules`
-  upserts are convergent. To revert the schema, stop the bot first, then run the intranet
-  migration's `--rollback`.
+- The bot read path tolerates a re-run: facilities reconcile (`apply-facilities`) is idempotent
+  (ON CONFLICT). Schedules are file-based (`config/schedules/*.csv`) — revert by rebuilding the image
+  from the previous CSVs. To revert the schema, stop the bot first, then run the intranet migration's
+  `--rollback`.

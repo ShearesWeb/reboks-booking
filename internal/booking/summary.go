@@ -120,15 +120,14 @@ type slotKey struct {
 	hour int
 }
 
-// summarizeScheduled enumerates the desired (sub_venue, date, hour) set from the
-// schedule groups across the window and returns the total count and the slots
-// that were scheduled but not booked. Pure + deterministic (the missed slice
-// order is unspecified; callers aggregate it).
-func summarizeScheduled(groups []bookingGroup, window []time.Time, booked []BookedSlot) (total int, missed []BookedSlot) {
+// summarizeScheduledByWeekday is the per-weekday desired-set variant: each date
+// contributes only its weekday's groups (CSV schedules book per weekday). Total
+// is the desired court-hour-date count; missed is desired minus booked.
+func summarizeScheduledByWeekday(groupsByWeekday map[time.Weekday][]bookingGroup, window []time.Time, booked []BookedSlot) (total int, missed []BookedSlot) {
 	desired := make(map[slotKey]bool)
-	for _, g := range groups {
-		for _, d := range window {
-			iso := d.Format("2006-01-02")
+	for _, d := range window {
+		iso := d.Format("2006-01-02")
+		for _, g := range groupsByWeekday[d.Weekday()] {
 			for h := range g.Hours {
 				desired[slotKey{sub: g.SubVenue, date: iso, hour: h}] = true
 			}
