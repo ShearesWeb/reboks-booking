@@ -13,9 +13,7 @@ func TestUpsertScheduleIdempotentAndReadOrder(t *testing.T) {
 
 	// Two reboks facilities (one active, one inactive) + one sheares.
 	mustInsert := func(f model.Facility) int {
-		if err := s.InsertFacility(ctx, f); err != nil {
-			t.Fatalf("InsertFacility %+v: %v", f, err)
-		}
+		insertFacilityFixture(ctx, t, s, f)
 		id, err := s.FacilityIDByVenue(ctx, f.Venue, f.SubVenue)
 		if err != nil {
 			t.Fatalf("id %+v: %v", f, err)
@@ -39,9 +37,7 @@ func TestUpsertScheduleIdempotentAndReadOrder(t *testing.T) {
 		}
 	}
 	// Deactivate one reboks facility -> its schedule must drop from ReadSchedules.
-	if err := s.DeactivateFacility(ctx, idInactive); err != nil {
-		t.Fatalf("DeactivateFacility: %v", err)
-	}
+	deactivateFacilityFixture(ctx, t, s, idInactive)
 
 	// Re-upsert idA with a new priority + activity: idempotent UPDATE, no dup row.
 	if err := s.UpsertSchedule(ctx, model.BookingSchedule{

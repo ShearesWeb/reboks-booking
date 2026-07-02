@@ -1,0 +1,110 @@
+name: Sync facilities (catalog → plan → apply)
+
+# Manual sync of the facilities table (type=reboks) via the intranet-mirrored
+# planear pipeline:
+#   1. catalog        — scrape the live REBOKS catalog (chromedp; AJAX, no captcha)
+#                       and emit config/facilities/reboks.csv (the reconcile source of truth)
+#   2. plan-facilities  — diff the CSV against the DB, write the plan JSON (always; safe preview)
+#   3. apply-facilities — upsert/deactivate facilities to match the CSV (only when apply=true)
+#
+# Connects directly to the Supabase pooler over the internet (no AWS/VPC needed):
+# DB_USER = postgres.<PROJECT_REF>, DB_PASSWORD secret, host = pooler.
+#
+# The scheduled live-fire (`book`) is intentionally NOT here — it runs on EventBridge.
+# Schedules are no longer seeded to the DB (they live in local CSVs read by `book`).
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "Write to the DB (apply-facilities). Leave unchecked for a safe preview: scrape + plan only, no writes."
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reboks-facilities-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    env:
+      TZ: Asia/Singapore
+      ENV: prd
+      DB_HOST: aws-1-ap-southeast-1.pooler.supabase.com
+      DB_PORT: "5432"
+      DB_USER: postgres.${{ vars.PROJECT_REF }}
+      DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+      DB_NAME: postgres
+      DATA_DIR: config/facilities
+      NUS_USERNAME: ${{ secrets.NUS_USERNAME }}
+      NUS_PASSWORD: ${{ secrets.NUS_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          cache: true
+
+      - name: Install Chrome (chromedp SAML login)
+        id: chrome
+        uses: browser-actions/setup-chrome@v1
+
+      - name: Export CHROME_BIN
+        run: echo "CHROME_BIN=${{ steps.chrome.outputs.chrome-path }}" >> "$GITHUB_ENV"
+
+      - name: 1) Scrape REBOKS catalog (emits config/facilities/reboks.csv)
+        run: go run ./cmd/reboks catalog --out config/reboks-catalog.json
+
+      - name: Upload facilities CSV
+        uses: actions/upload-artifact@v4
+        with:
+          name: facilities-csv
+          path: config/facilities/reboks.csv
+          if-no-files-found: error
+
+      - name: 2) Plan facilities reconcile (preview)
+        run: bash scripts/plan-data.sh
+
+      # plan.Generate REMOVES the plan file when there is no drift; apply.Run
+      # errors on a missing file. Gate the apply step on the plan file existing.
+      - name: Detect pending changes
+        id: plan
+        run: |
+          PLAN_FILE="config/facilities/generated/db.facilities-plan.${ENV}.json"
+          if [ -f "$PLAN_FILE" ]; then
+            echo "changes=true" >> "$GITHUB_OUTPUT"
+            echo "Facilities drift detected — plan written to \`$PLAN_FILE\`." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "changes=false" >> "$GITHUB_OUTPUT"
+            echo "No facilities drift — table already matches the CSV, nothing to apply." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload plan JSON
+        if: ${{ steps.plan.outputs.changes == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: facilities-plan
+          path: config/facilities/generated/db.facilities-plan.${{ env.ENV }}.json
+          if-no-files-found: error
+
+      - name: 3) Apply facilities reconcile
+        if: ${{ inputs.apply && steps.plan.outputs.changes == 'true' }}
+        run: bash scripts/apply-data.sh
+
+      - name: Summary
+        if: ${{ always() }}
+        run: |
+          if [ "${{ inputs.apply }}" = "true" ]; then
+            if [ "${{ steps.plan.outputs.changes }}" = "true" ]; then
+              echo "**Mode:** APPLY — facilities synced to the CSV." >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "**Mode:** APPLY requested, but no drift — no writes." >> "$GITHUB_STEP_SUMMARY"
+            fi
+          else
+            echo "**Mode:** PLAN only — no writes. Re-run with **apply** checked to sync." >> "$GITHUB_STEP_SUMMARY"
+          fi

@@ -42,3 +42,10 @@ captcha/
 
 # OS
 .DS_Store
+
+# generated reconcile plan artifacts
+config/facilities/generated/
+
+# stray compiled cmd binaries from `go build ./cmd/...`
+/plan-facilities
+/apply-facilities

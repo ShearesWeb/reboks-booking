@@ -65,41 +65,6 @@ func (s *Store) ListReboksFacilities(ctx context.Context) ([]model.Facility, err
 	return out, rows.Err()
 }
 
-// InsertFacility inserts a catalog row; idempotent on (venue, sub_venue).
-func (s *Store) InsertFacility(ctx context.Context, f model.Facility) error {
-	_, err := s.pool.Exec(ctx,
-		`INSERT INTO facilities (venue, sub_venue, type, active)
-		 VALUES ($1, $2, $3, $4)
-		 ON CONFLICT (venue, sub_venue) DO NOTHING`,
-		f.Venue, f.SubVenue, f.Type, f.Active)
-	if err != nil {
-		return fmt.Errorf("insert facility: %w", err)
-	}
-	return nil
-}
-
-// UpdateFacility updates the mutable columns of a facility by id.
-func (s *Store) UpdateFacility(ctx context.Context, f model.Facility) error {
-	_, err := s.pool.Exec(ctx,
-		`UPDATE facilities SET venue=$1, sub_venue=$2, type=$3, active=$4, updated_at=now() WHERE id=$5`,
-		f.Venue, f.SubVenue, f.Type, f.Active, f.ID)
-	if err != nil {
-		return fmt.Errorf("update facility %d: %w", f.ID, err)
-	}
-	return nil
-}
-
-// DeactivateFacility soft-deletes by id (active=false). Hard delete is never
-// used: FK ON DELETE CASCADE would wipe schedules + bookings (§4).
-func (s *Store) DeactivateFacility(ctx context.Context, id int) error {
-	_, err := s.pool.Exec(ctx,
-		`UPDATE facilities SET active=false, updated_at=now() WHERE id=$1`, id)
-	if err != nil {
-		return fmt.Errorf("deactivate facility %d: %w", id, err)
-	}
-	return nil
-}
-
 // FacilityIDByVenue resolves a facility id; pgx.ErrNoRows if absent.
 func (s *Store) FacilityIDByVenue(ctx context.Context, venue, subVenue string) (int, error) {
 	var id int

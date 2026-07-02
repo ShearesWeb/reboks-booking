@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ShearesWeb/reboks-booking/internal/model"
 )
 
 // dockerAvailable reports whether the docker CLI + daemon are usable.
@@ -87,4 +89,33 @@ func testStore(t *testing.T) *Store {
 		t.Fatalf("apply schema: %v", err)
 	}
 	return s
+}
+
+// insertFacilityFixture seeds a facility row directly against the pool. The
+// production write path (Store.InsertFacility) was removed with the old
+// one-shot reconcile engine — facility writes now go through the
+// internal/reconcile/{db,config} plan/apply pipeline — so tests that only
+// need a facility row to exercise read paths (ListReboksFacilities,
+// FacilityIDByVenue, booking/schedule FKs) seed it here instead.
+func insertFacilityFixture(ctx context.Context, t *testing.T, s *Store, f model.Facility) {
+	t.Helper()
+	if _, err := s.pool.Exec(ctx,
+		`INSERT INTO facilities (venue, sub_venue, type, active)
+		 VALUES ($1, $2, $3, $4)
+		 ON CONFLICT (venue, sub_venue) DO NOTHING`,
+		f.Venue, f.SubVenue, f.Type, f.Active); err != nil {
+		t.Fatalf("insertFacilityFixture %+v: %v", f, err)
+	}
+}
+
+// deactivateFacilityFixture flips active=false directly against the pool, for
+// tests that need to exercise a deactivated-facility read path (e.g.
+// ReadSchedules excluding inactive facilities) now that Store.DeactivateFacility
+// has been removed.
+func deactivateFacilityFixture(ctx context.Context, t *testing.T, s *Store, id int) {
+	t.Helper()
+	if _, err := s.pool.Exec(ctx,
+		`UPDATE facilities SET active=false, updated_at=now() WHERE id=$1`, id); err != nil {
+		t.Fatalf("deactivateFacilityFixture %d: %v", id, err)
+	}
 }
