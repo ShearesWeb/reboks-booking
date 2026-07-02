@@ -174,11 +174,17 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 	// Keepalive-as-search: warm the session AND pre-solve any captcha on an
 	// already-open date (newest date < target that has shots). Fall back to /home.
 	primeShot, havePrime := primeKeepaliveShot(window, target, shotsByISO)
+	// kaCtx scopes the keepalive-search tick so an in-flight searchWithCaptcha
+	// (which can take seconds waiting on a Telegram/OCR captcha solve) can be
+	// aborted immediately at fire time, rather than only stopping BETWEEN
+	// ticks like the plain done-channel stop() does.
+	kaCtx, kaCancel := context.WithCancel(ctx)
+	defer kaCancel()
 	tick := func() { _, _ = c.Get("/home") }
 	if havePrime {
 		tick = func() {
 			ps := reboks.BuildSearchURL(s, primeShot.IDs, primeShot.Human, primeShot.Human, c.CSRF())
-			if _, _, err := searchWithCaptcha(ctx, c, solver, ps); err != nil {
+			if _, _, err := searchWithCaptcha(kaCtx, c, solver, ps); err != nil {
 				log.Printf("prewarm keepalive-search %s: %v", primeShot.ISO, err)
 			} else {
 				log.Printf("prewarm keepalive-search %s: session warm (captcha cleared if any)", primeShot.ISO)
@@ -200,7 +206,10 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 	// shared lastSearchHTML (fire.go) and share the singleflight solver, so a
 	// captcha code can be solved against the wrong challenge image. Keepalive-
 	// as-search is scoped to pre-warm ONLY. stop() is idempotent (sync.Once), so
-	// the deferred call above is still safe.
+	// the deferred call above is still safe. kaCancel() aborts an in-flight
+	// keepalive searchWithCaptcha (mid-solve) so it can't outlive pre-warm and
+	// overlap the hot path's first solo-prime search.
+	kaCancel()
 	stop()
 
 	// ================= HOT PATH (concurrent, at fire) =================

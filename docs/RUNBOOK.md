@@ -44,27 +44,16 @@ the intranet `--rollback` while the bot is live.
 - [ ] Verify: `psql "$DATABASE_URL" -c "SELECT count(*) FROM facilities WHERE type='reboks' AND active"`
       → 32 rows (the deduped venue/sub-venue pairs).
 
-## 5. reboks-booking — seed schedules (ONE-TIME)
-
-- [ ] `... command:["seed-schedules"]` → exit 0; log shows N upserts, no collision error.
-      (Preflight asserts the `priority`/`reboks_activity` columns exist and `facilities` has reboks rows.)
-- [ ] Verify priorities: `psql "$DATABASE_URL" -c "SELECT priority, count(*) FROM booking_schedules WHERE reboks_activity IS NOT NULL GROUP BY priority ORDER BY priority"`
-      → rows for priority 0,1,2,3.
-
 ## Schedule configuration
 
 Schedules are now read from `config/schedules/{weekday}.csv` (baked into the image), NOT from the `booking_schedules` table. Edit the CSVs and rebuild the image to change what the bot books. The `book` run reads facility IDs from the reconciled `facilities` table at pre-warm.
 
-## 6. reboks-booking — parity smoke (manual, before retiring yaml)
+## 5. reboks-booking — parity smoke (manual)
 
 - [ ] One live `book --dry-run` (read-only searches; may surface a captcha → Telegram). Confirm it
-      finds bookable slots for the seeded waves and does NOT clear the cart / write the DB.
+      finds bookable slots for the scheduled waves and does NOT clear the cart / write the DB.
 
-## 7. Retire bookings.yaml
-
-- [ ] Delete `src/config/bookings.yaml` from the working tree (kept in git history). See cutover task.
-
-## 8. OCR captcha solver (OPTIONAL — off by default)
+## 6. OCR captcha solver (OPTIONAL — off by default)
 
 When `OCR_ENABLED=true`, the bot solves the captcha via OCR.space (`OCREngine=3`) first and, after 5
 failed attempts, hands off to humans by **posting the captcha to the channel AND DMing the
