@@ -145,14 +145,12 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 			}
 			searchURL := reboks.BuildSearchURL(s, ids, human, human, c.CSRF())
 			fallback := reboks.BuildParams(ids, iso, iso)
-			added, ferr := fireGroup(ctx, c, solver, searchURL, fallback, g.Hours, dryRun)
+			found, matched, added, ferr := fireGroup(ctx, c, solver, searchURL, fallback, g.Hours, dryRun)
 			if ferr != nil {
 				log.Printf("  %s %s: %v", g.SubVenue, iso, ferr)
 				return
 			}
-			if added {
-				log.Printf("  %s %s: added", g.SubVenue, iso)
-			}
+			log.Printf("  %s %s: found=%d matched=%d added=%t", g.SubVenue, iso, found, matched, added)
 		}
 
 		// First date: solo prime (one search via the shared solver) before the
@@ -196,11 +194,12 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 	for sub, id := range facilityIDByVenueSub {
 		subByFacilityID[id] = sub
 	}
+	var allBooked []BookedSlot
 	for _, b := range bookings {
 		if ierr := store.InsertBooking(ctx, b); ierr != nil {
 			log.Printf("  insert booking facility=%d %s h=%d: %v", b.FacilityID, b.BookedDate.Format("2006-01-02"), b.Hour, ierr)
 		}
-		sum.Booked = append(sum.Booked, BookedSlot{
+		allBooked = append(allBooked, BookedSlot{
 			SubVenue: subByFacilityID[b.FacilityID],
 			Date:     b.BookedDate.Format("2006-01-02"),
 			Hour:     b.Hour,
@@ -208,8 +207,11 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 	}
 	log.Printf("wrote %d facility_bookings rows", len(bookings))
 
-	sum.Total, sum.Missed = summarizeScheduled(groups, window, sum.Booked)
-	log.Printf("summary: booked %d / %d scheduled (%d missed)", len(sum.Booked), sum.Total, len(sum.Missed))
+	// Scope the success rate to the booking day (target); slots on the earlier
+	// window dates are reported as released-slot catches, not counted in the rate.
+	sum.Total, sum.Booked, sum.Missed, sum.Released = summarizeScheduled(groups, target, allBooked)
+	log.Printf("summary: booked %d / %d on %s (%d missed, %d released)",
+		len(sum.Booked), sum.Total, sum.Target, len(sum.Missed), len(sum.Released))
 	return sum, nil
 }
 

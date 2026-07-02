@@ -110,23 +110,26 @@ type reboksSlot = slot // model.Slot alias from rows.go
 // fireGroup searches one (booking,date), filters in-window rows, builds the
 // add-to-cart `result` token, and (unless dryRun) AddToCart with 3x backoff.
 // In dry-run it returns after the read-only search: NO AddToCart. Returns
-// whether a non-empty add succeeded.
-func fireGroup(ctx context.Context, sr searcher, solver notify.CaptchaSolver, searchURL, fallbackParams string, wanted map[int]bool, dryRun bool) (bool, error) {
+// `found` (slots the search returned), `matched` (those hitting the wanted
+// hours), and whether a non-empty add succeeded — for per-group diagnostics.
+func fireGroup(ctx context.Context, sr searcher, solver notify.CaptchaSolver, searchURL, fallbackParams string, wanted map[int]bool, dryRun bool) (found, matched int, added bool, err error) {
 	slots, serverParams, err := searchWithCaptcha(ctx, sr, solver, searchURL)
 	if err != nil {
-		return false, err
+		return 0, 0, false, err
 	}
+	found = len(slots)
 	inWin := inWindowRows(slots, wanted)
-	if len(inWin) == 0 {
-		return false, nil
+	matched = len(inWin)
+	if matched == 0 {
+		return found, 0, false, nil
 	}
 	result := buildResultToken(inWin)
 	if result == "" {
-		return false, nil
+		return found, matched, false, nil
 	}
 	if dryRun {
 		// --dry-run contract: read-only search done; do not mutate cart.
-		return false, nil
+		return found, matched, false, nil
 	}
 	params := serverParams
 	if params == "" {
@@ -136,21 +139,21 @@ func fireGroup(ctx context.Context, sr searcher, solver notify.CaptchaSolver, se
 	for attempt := 1; attempt <= addRetries; attempt++ {
 		ok, aerr := sr.AddToCart(result, params)
 		if aerr == nil && ok {
-			return true, nil
+			return found, matched, true, nil
 		}
 		lastErr = aerr
 		if attempt < addRetries {
 			select {
 			case <-ctx.Done():
-				return false, ctx.Err()
+				return found, matched, false, ctx.Err()
 			case <-time.After(time.Duration(1<<(attempt-1)) * time.Second):
 			}
 		}
 	}
 	if lastErr != nil {
-		return false, lastErr
+		return found, matched, false, lastErr
 	}
-	return false, nil
+	return found, matched, false, nil
 }
 
 // buildResultToken joins the in-window slot RowNums into the pipe-delimited

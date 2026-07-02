@@ -11,11 +11,11 @@ import (
 
 // fakeSearcher records mutating calls; GetHTML returns a canned search page.
 type fakeSearcher struct {
-	searchHTML  string
-	addCalls    int32
-	cartCalls   int32
-	clearCalls  int32
-	checkoutN   int32
+	searchHTML string
+	addCalls   int32
+	cartCalls  int32
+	clearCalls int32
+	checkoutN  int32
 }
 
 func (f *fakeSearcher) GetHTML(path string) (string, error) { return f.searchHTML, nil }
@@ -55,12 +55,15 @@ const oneRowSearchHTML = `<html><body>
 
 func TestFireGroup_dryRunDoesNotAddToCart(t *testing.T) {
 	f := &fakeSearcher{searchHTML: oneRowSearchHTML}
-	added, err := fireGroup(context.Background(), f, noopSolver{}, "/search?x=1", "fallback", map[int]bool{19: true}, true)
+	found, matched, added, err := fireGroup(context.Background(), f, noopSolver{}, "/search?x=1", "fallback", map[int]bool{19: true}, true)
 	if err != nil {
 		t.Fatalf("err: %v", err)
 	}
 	if added {
 		t.Fatal("dry-run reported a booking added")
+	}
+	if found != 1 || matched != 1 {
+		t.Fatalf("dry-run found=%d matched=%d, want 1/1 (search still runs read-only)", found, matched)
 	}
 	// SAFETY CONTRACT: dry-run must perform ZERO mutating calls. Assert every
 	// mutating method count is 0 so a future refactor that slips a ClearCart or
@@ -78,12 +81,15 @@ func TestFireGroup_dryRunDoesNotAddToCart(t *testing.T) {
 
 func TestFireGroup_liveAddsInWindowRow(t *testing.T) {
 	f := &fakeSearcher{searchHTML: oneRowSearchHTML}
-	added, err := fireGroup(context.Background(), f, noopSolver{}, "/search?x=1", "fallback", map[int]bool{19: true}, false)
+	found, matched, added, err := fireGroup(context.Background(), f, noopSolver{}, "/search?x=1", "fallback", map[int]bool{19: true}, false)
 	if err != nil {
 		t.Fatalf("err: %v", err)
 	}
 	if !added {
 		t.Fatal("live fire did not add the 19:00 row")
+	}
+	if found != 1 || matched != 1 {
+		t.Fatalf("found=%d matched=%d, want 1/1", found, matched)
 	}
 	if n := atomic.LoadInt32(&f.addCalls); n != 1 {
 		t.Fatalf("AddToCart called %d times, want 1", n)
@@ -93,12 +99,15 @@ func TestFireGroup_liveAddsInWindowRow(t *testing.T) {
 func TestFireGroup_noInWindowRowsSkips(t *testing.T) {
 	f := &fakeSearcher{searchHTML: oneRowSearchHTML}
 	// wanted hour 9 is not present in the page (only 19:00) -> nothing to add.
-	added, err := fireGroup(context.Background(), f, noopSolver{}, "/search?x=1", "fallback", map[int]bool{9: true}, false)
+	found, matched, added, err := fireGroup(context.Background(), f, noopSolver{}, "/search?x=1", "fallback", map[int]bool{9: true}, false)
 	if err != nil {
 		t.Fatalf("err: %v", err)
 	}
 	if added {
 		t.Fatal("reported added when no in-window rows")
+	}
+	if found != 1 || matched != 0 {
+		t.Fatalf("found=%d matched=%d, want 1/0 (slot exists but wrong hour)", found, matched)
 	}
 	if n := atomic.LoadInt32(&f.addCalls); n != 0 {
 		t.Fatalf("AddToCart called %d times, want 0", n)
@@ -139,7 +148,7 @@ func TestFireGroup_captchaResubmitCarriesFreshCSRF(t *testing.T) {
 <img src="/securimage/captcha_setup?x=1"></body></html>`,
 		resultsHTML: oneRowSearchHTML,
 	}
-	if _, err := fireGroup(context.Background(), s, codeSolver{code: "AB12"}, "/search?x=1", "fallback", map[int]bool{19: true}, false); err != nil {
+	if _, _, _, err := fireGroup(context.Background(), s, codeSolver{code: "AB12"}, "/search?x=1", "fallback", map[int]bool{19: true}, false); err != nil {
 		t.Fatalf("err: %v", err)
 	}
 	if got := s.lastForm.Get("csrf_test_name"); got == "" {

@@ -87,7 +87,7 @@ func TestDryRunFireThenFinalize_zeroMutations(t *testing.T) {
 	// Simulate the per-date fire over a 2-date window in dry-run.
 	for di := 0; di < 2; di++ {
 		for _, g := range groups {
-			added, err := fireGroup(context.Background(), f, noopSolver{}, "/search", "fallback", g.Hours, true)
+			_, _, added, err := fireGroup(context.Background(), f, noopSolver{}, "/search", "fallback", g.Hours, true)
 			if err != nil {
 				t.Fatalf("fireGroup err: %v", err)
 			}

@@ -135,58 +135,93 @@ func TestComposeSummaryMessage_missedOrderedByCountDesc(t *testing.T) {
 	}
 }
 
-func TestSummarizeScheduled_subtractsBookedFromScheduled(t *testing.T) {
-	loc := time.UTC
-	window := []time.Time{
-		time.Date(2026, 8, 28, 0, 0, 0, 0, loc),
-		time.Date(2026, 8, 29, 0, 0, 0, 0, loc),
-	}
+func TestSummarizeScheduled_targetDaySplit(t *testing.T) {
+	target := time.Date(2026, 9, 2, 0, 0, 0, 0, time.UTC) // the booking day
 	groups := []bookingGroup{
 		{SubVenue: "Tennis 1", Hours: map[int]bool{19: true, 20: true}},
 		{SubVenue: "Basketball 22", Hours: map[int]bool{9: true}},
 	}
-	// desired = Tennis1@{19,20}×2 dates (4) + Basketball22@9×2 dates (2) = 6
+	// target-day scheduled = Tennis1@{19,20} (2) + Basketball22@9 (1) = 3
 	booked := []BookedSlot{
-		{SubVenue: "Tennis 1", Date: "2026-08-28", Hour: 19},
-		{SubVenue: "Tennis 1", Date: "2026-08-29", Hour: 19},
-		{SubVenue: "Tennis 1", Date: "2026-08-28", Hour: 20},
+		{SubVenue: "Tennis 1", Date: "2026-09-02", Hour: 19},     // on target
+		{SubVenue: "Basketball 22", Date: "2026-09-02", Hour: 9}, // on target
+		{SubVenue: "Tennis 1", Date: "2026-08-28", Hour: 20},     // earlier date → released
 	}
-	total, missed := summarizeScheduled(groups, window, booked)
-	if total != 6 {
-		t.Fatalf("total = %d, want 6", total)
+	total, bookedTarget, missed, released := summarizeScheduled(groups, target, booked)
+	if total != 3 {
+		t.Fatalf("total = %d, want 3 (target-day scheduled)", total)
 	}
-	if len(missed) != 3 {
-		t.Fatalf("missed = %d, want 3", len(missed))
+	if len(bookedTarget) != 2 {
+		t.Fatalf("bookedTarget = %d, want 2", len(bookedTarget))
 	}
-	if len(booked)+len(missed) != total {
-		t.Fatalf("booked(%d)+missed(%d) != total(%d)", len(booked), len(missed), total)
+	if len(released) != 1 || released[0].SubVenue != "Tennis 1" || released[0].Date != "2026-08-28" {
+		t.Fatalf("released = %+v, want 1 (Tennis 1 on 2026-08-28)", released)
 	}
-	got := map[slotKey]bool{}
-	for _, m := range missed {
-		got[slotKey{m.SubVenue, m.Date, m.Hour}] = true
+	// missed = target scheduled (3) − bookedTarget (2) = 1 → Tennis 1 @20 on target
+	if len(missed) != 1 {
+		t.Fatalf("missed = %d, want 1", len(missed))
 	}
-	for _, want := range []slotKey{
-		{"Tennis 1", "2026-08-29", 20},
-		{"Basketball 22", "2026-08-28", 9},
-		{"Basketball 22", "2026-08-29", 9},
-	} {
-		if !got[want] {
-			t.Errorf("missing expected miss %+v", want)
-		}
+	if len(bookedTarget)+len(missed) != total {
+		t.Fatalf("bookedTarget(%d)+missed(%d) != total(%d)", len(bookedTarget), len(missed), total)
+	}
+	if missed[0].SubVenue != "Tennis 1" || missed[0].Hour != 20 || missed[0].Date != "2026-09-02" {
+		t.Fatalf("missed[0] = %+v, want Tennis 1 @20 on target", missed[0])
 	}
 }
 
 func TestSummarizeScheduled_courtSplitAcrossActivities(t *testing.T) {
-	window := []time.Time{time.Date(2026, 8, 29, 0, 0, 0, 0, time.UTC)}
+	target := time.Date(2026, 9, 2, 0, 0, 0, 0, time.UTC)
 	groups := []bookingGroup{
 		{SubVenue: "Stadium Field 1", ReboksActivity: "Daytime", Hours: map[int]bool{9: true}},
 		{SubVenue: "Stadium Field 1", ReboksActivity: "After Hours", Hours: map[int]bool{21: true}},
 	}
-	total, missed := summarizeScheduled(groups, window, nil)
+	total, bookedTarget, missed, released := summarizeScheduled(groups, target, nil)
 	if total != 2 {
 		t.Fatalf("total = %d, want 2", total)
 	}
+	if len(bookedTarget) != 0 || len(released) != 0 {
+		t.Fatalf("nothing booked → bookedTarget=%d released=%d, want 0/0", len(bookedTarget), len(released))
+	}
 	if len(missed) != 2 {
 		t.Fatalf("missed = %d, want 2 (nothing booked)", len(missed))
+	}
+}
+
+func TestComposeSummaryMessage_releasedSection(t *testing.T) {
+	sum := &Summary{
+		Target: "2026-09-02", Dates: 7, Total: 3,
+		Booked: []BookedSlot{{SubVenue: "Tennis 1", Date: "2026-09-02", Hour: 19}},
+		Missed: []BookedSlot{{SubVenue: "Tennis 1", Date: "2026-09-02", Hour: 20}},
+		Released: []BookedSlot{
+			{SubVenue: "Multipurpose Field 3", Date: "2026-08-28", Hour: 21},
+			{SubVenue: "Tennis 4", Date: "2026-08-27", Hour: 19},
+		},
+	}
+	msg := ComposeSummaryMessage(sum, nil)
+	if !strings.Contains(msg, "for 2026-09-02 (the booking day)") {
+		t.Fatalf("header missing booking-day date: %q", msg)
+	}
+	if !strings.Contains(msg, "Released slots also claimed (2)") {
+		t.Fatalf("missing released section: %q", msg)
+	}
+	if !strings.Contains(msg, "Multipurpose Field 3 (2026-08-28) ×1") {
+		t.Fatalf("released line missing court+date: %q", msg)
+	}
+}
+
+func TestComposeSummaryMessage_zeroBookedWithReleased(t *testing.T) {
+	sum := &Summary{
+		Target: "2026-09-02", Dates: 7, Total: 92,
+		Released: []BookedSlot{{SubVenue: "Tennis 4", Date: "2026-08-27", Hour: 19}},
+	}
+	msg := ComposeSummaryMessage(sum, nil)
+	if !strings.Contains(msg, "0</b>/<b>92") {
+		t.Fatalf("should show 0/92 on the day: %q", msg)
+	}
+	if !strings.Contains(msg, "released slot(s)") || !strings.Contains(msg, "Tennis 4 (2026-08-27) ×1") {
+		t.Fatalf("0-booked should still surface released: %q", msg)
+	}
+	if strings.Contains(msg, "Missed (") {
+		t.Fatalf("0-booked must not dump the miss list: %q", msg)
 	}
 }
