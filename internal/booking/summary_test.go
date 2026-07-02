@@ -190,3 +190,23 @@ func TestSummarizeScheduled_courtSplitAcrossActivities(t *testing.T) {
 		t.Fatalf("missed = %d, want 2 (nothing booked)", len(missed))
 	}
 }
+
+func TestSummarizeScheduledByWeekday(t *testing.T) {
+	loc := time.UTC
+	mon := time.Date(2026, 8, 24, 0, 0, 0, 0, loc) // Monday
+	tue := time.Date(2026, 8, 25, 0, 0, 0, 0, loc) // Tuesday
+	window := []time.Time{mon, tue}
+	byDay := map[time.Weekday][]bookingGroup{
+		time.Monday:  {{SubVenue: "Stadium Field 1", Hours: map[int]bool{19: true, 20: true}}},
+		time.Tuesday: {{SubVenue: "Squash Court 1", Hours: map[int]bool{17: true}}},
+	}
+	// Monday desired: 2 (19,20). Tuesday desired: 1 (17). Total 3.
+	booked := []BookedSlot{{SubVenue: "Stadium Field 1", Date: "2026-08-24", Hour: 19}}
+	total, missed := summarizeScheduledByWeekday(byDay, window, booked)
+	if total != 3 {
+		t.Fatalf("total = %d, want 3", total)
+	}
+	if len(missed) != 2 {
+		t.Fatalf("missed = %d, want 2 (Stadium 20 Mon, Squash 17 Tue)", len(missed))
+	}
+}

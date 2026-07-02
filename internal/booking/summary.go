@@ -147,3 +147,30 @@ func summarizeScheduled(groups []bookingGroup, window []time.Time, booked []Book
 	}
 	return total, missed
 }
+
+// summarizeScheduledByWeekday is the per-weekday desired-set variant: each date
+// contributes only its weekday's groups (CSV schedules book per weekday). Total
+// is the desired court-hour-date count; missed is desired minus booked.
+func summarizeScheduledByWeekday(groupsByWeekday map[time.Weekday][]bookingGroup, window []time.Time, booked []BookedSlot) (total int, missed []BookedSlot) {
+	desired := make(map[slotKey]bool)
+	for _, d := range window {
+		iso := d.Format("2006-01-02")
+		for _, g := range groupsByWeekday[d.Weekday()] {
+			for h := range g.Hours {
+				desired[slotKey{sub: g.SubVenue, date: iso, hour: h}] = true
+			}
+		}
+	}
+	total = len(desired)
+
+	bookedKeys := make(map[slotKey]bool, len(booked))
+	for _, b := range booked {
+		bookedKeys[slotKey{sub: b.SubVenue, date: b.Date, hour: b.Hour}] = true
+	}
+	for k := range desired {
+		if !bookedKeys[k] {
+			missed = append(missed, BookedSlot{SubVenue: k.sub, Date: k.date, Hour: k.hour})
+		}
+	}
+	return total, missed
+}
