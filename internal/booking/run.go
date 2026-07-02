@@ -30,10 +30,11 @@ type searcher interface {
 	Checkout(remark string) (success bool, err error)
 }
 
-// startKeepalive GETs /home every intervalSeconds while waiting for fire time,
-// keeping the CodeIgniter session warm. Returns a stop func; the goroutine also
+// startKeepalive runs tick every intervalSeconds while waiting for fire time
+// (keeps the CodeIgniter session warm; in pre-warm the tick also provokes and
+// solves any captcha early). Returns an idempotent stop func; the goroutine also
 // exits on ctx cancel. An interval < 1s is floored to 50ms (test mode).
-func startKeepalive(ctx context.Context, c *reboks.Client, intervalSeconds int) func() {
+func startKeepalive(ctx context.Context, intervalSeconds int, tick func()) func() {
 	d := time.Duration(intervalSeconds) * time.Second
 	if d < time.Second {
 		d = 50 * time.Millisecond
@@ -49,7 +50,7 @@ func startKeepalive(ctx context.Context, c *reboks.Client, intervalSeconds int) 
 			case <-done:
 				return
 			case <-t.C:
-				_, _ = c.Get("/home")
+				tick()
 			}
 		}
 	}()
@@ -117,7 +118,7 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 	log.Printf("target=%s window=%d dates", target.Format("2006-01-02"), len(window))
 
 	// --- WAIT FOR FIRE ---
-	stop := startKeepalive(ctx, c, s.KeepaliveIntervalSeconds)
+	stop := startKeepalive(ctx, s.KeepaliveIntervalSeconds, func() { _, _ = c.Get("/home") })
 	defer stop()
 	WaitUntil(ctx, FireTimestamp(now, s.FireTime))
 	if err := ctx.Err(); err != nil {
