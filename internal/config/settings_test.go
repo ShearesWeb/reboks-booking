@@ -10,9 +10,6 @@ func TestLoadSettings(t *testing.T) {
 	if s.BookingWindowDays != 62 {
 		t.Errorf("BookingWindowDays = %d, want 62", s.BookingWindowDays)
 	}
-	if s.BookingRangeDays != 7 {
-		t.Errorf("BookingRangeDays = %d, want 7", s.BookingRangeDays)
-	}
 	if s.FireTime != "09:00:00" {
 		t.Errorf("FireTime = %q, want 09:00:00", s.FireTime)
 	}

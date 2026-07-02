@@ -11,7 +11,6 @@ import (
 // Settings is the bot's tuning block (config/settings.yaml).
 type Settings struct {
 	BookingWindowDays        int    `yaml:"booking_window_days"`
-	BookingRangeDays         int    `yaml:"booking_range_days"`
 	FireTime                 string `yaml:"fire_time"`
 	PreWarmMinutes           int    `yaml:"pre_warm_minutes"`
 	KeepaliveIntervalSeconds int    `yaml:"keepalive_interval_seconds"`

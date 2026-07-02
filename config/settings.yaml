@@ -1,5 +1,4 @@
 booking_window_days: 62
-booking_range_days: 7
 fire_time: "09:00:00"
 pre_warm_minutes: 5
 keepalive_interval_seconds: 30

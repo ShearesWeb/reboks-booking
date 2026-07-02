@@ -155,8 +155,8 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 
 	now := time.Now()
 	target := CalcTargetDate(now, s.BookingWindowDays)
-	window := EnumerateDateWindow(target, s.BookingRangeDays)
-	log.Printf("target=%s window=%d dates", target.Format("2006-01-02"), len(window))
+	window := []time.Time{target} // single-date fire: only the newly-opened target date
+	log.Printf("target=%s (single-date fire)", target.Format("2006-01-02"))
 
 	// Precompute per-(date,group) shots off the hot path.
 	shotsByISO, skipped := buildShots(groupsByWeekday, window, ix)
@@ -172,8 +172,9 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 	}
 
 	// Keepalive-as-search: warm the session AND pre-solve any captcha on an
-	// already-open date (newest date < target that has shots). Fall back to /home.
-	primeShot, havePrime := primeKeepaliveShot(window, target, shotsByISO)
+	// already-open date (target-1; the target date itself opens only at fire).
+	// Fall back to /home when no group resolves ids for that day.
+	primeShot, havePrime := openPrimeShot(groupsByWeekday, target, ix)
 	// kaCtx scopes the keepalive-search tick so an in-flight searchWithCaptcha
 	// (which can take seconds waiting on a Telegram/OCR captcha solve) can be
 	// aborted immediately at fire time, rather than only stopping BETWEEN
@@ -287,18 +288,26 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 	return sum, nil
 }
 
-// primeKeepaliveShot returns the first shot of the newest open date (a date
-// strictly before target that has shots) to drive keepalive-as-search. The
-// target date itself is excluded (it opens at fire time). Returns ok=false when
-// no open date has shots (caller falls back to GET /home).
-func primeKeepaliveShot(window []time.Time, target time.Time, shotsByISO map[string][]shot) (shot, bool) {
-	for i := len(window) - 1; i >= 0; i-- {
-		d := window[i]
-		if !d.Before(target) {
-			continue // skip target (and anything not before it)
-		}
-		if s := shotsByISO[d.Format("2006-01-02")]; len(s) > 0 {
-			return s[0], true
+// openPrimeShot builds a keepalive-as-search shot on an already-open date
+// (target-1) to warm the session and pre-solve any captcha before fire. The
+// target date itself opens only at fire time, so it can't be used to prime;
+// target-1 is bookable now and shares the captcha/session state. Returns
+// ok=false when no group on that weekday resolves catalog ids (caller falls
+// back to GET /home). This shot is used ONLY for priming, never booked.
+func openPrimeShot(groupsByWeekday map[time.Weekday][]bookingGroup, target time.Time, ix *config.CatalogIndex) (shot, bool) {
+	primeDate := target.AddDate(0, 0, -1)
+	iso := primeDate.Format("2006-01-02")
+	human := reboks.FormatDateHuman(primeDate)
+	for _, g := range groupsByWeekday[primeDate.Weekday()] {
+		if ids, ok := ix.Lookup(g.Venue, g.SubVenue, g.ReboksActivity); ok {
+			return shot{
+				Date:     primeDate,
+				Group:    g,
+				Human:    human,
+				ISO:      iso,
+				IDs:      ids,
+				Fallback: reboks.BuildParams(ids, iso, iso),
+			}, true
 		}
 	}
 	return shot{}, false
