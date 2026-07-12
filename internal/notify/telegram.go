@@ -64,16 +64,6 @@ type tgUpdates struct {
 	Result []tgUpdate `json:"result"`
 }
 
-// extractReplyText keeps the channel+linked-chat accept semantics for the
-// Telegram-group solver; it delegates to extractReplyFrom.
-func extractReplyText(raw []byte, channelID, linkedChatID string, botID int64) string {
-	accept := map[string]bool{channelID: true}
-	if linkedChatID != "" {
-		accept[linkedChatID] = true
-	}
-	return extractReplyFrom(raw, accept, channelID, botID)
-}
-
 // extractReplyFrom scans 4 update kinds newest-first and returns the first
 // trimmed text from a chat in accept, rejecting auto-forward / service 777000 /
 // channel-echo (vs channelID) / own-bot. channelID is used only for the

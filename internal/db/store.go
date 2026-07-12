@@ -1,6 +1,6 @@
-// Package db is the pgxpool-backed store for facilities, booking_schedules,
-// and facility_bookings. Connect as the Postgres owner role (bypasses RLS).
-// All methods take ctx first and are goroutine-safe (pool, not single conn).
+// Package db is the pgxpool-backed store for facilities and facility_bookings.
+// Connect as the Postgres owner role (bypasses RLS). All methods take ctx
+// first and are goroutine-safe (pool, not single conn).
 package db
 
 import (
@@ -34,16 +34,6 @@ func (s *Store) Close() {
 	if s.pool != nil {
 		s.pool.Close()
 	}
-}
-
-// ApplySchema executes arbitrary DDL against the pool. It is intended for test
-// helpers that need to bootstrap a throwaway database (e.g. integration tests
-// in other packages, which can pass db.SchemaDDLForTests).
-func (s *Store) ApplySchema(ctx context.Context, ddl string) error {
-	if _, err := s.pool.Exec(ctx, ddl); err != nil {
-		return fmt.Errorf("apply schema: %w", err)
-	}
-	return nil
 }
 
 // ListReboksFacilities returns every type='reboks' facility (active or not).

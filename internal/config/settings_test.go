@@ -13,14 +13,11 @@ func TestLoadSettings(t *testing.T) {
 	if s.FireTime != "09:00:00" {
 		t.Errorf("FireTime = %q, want 09:00:00", s.FireTime)
 	}
-	if s.PreWarmMinutes != 5 {
-		t.Errorf("PreWarmMinutes = %d, want 5", s.PreWarmMinutes)
+	if s.CatchupDays != 0 {
+		t.Errorf("CatchupDays = %d, want 0", s.CatchupDays)
 	}
 	if s.KeepaliveIntervalSeconds != 30 {
 		t.Errorf("KeepaliveIntervalSeconds = %d, want 30", s.KeepaliveIntervalSeconds)
-	}
-	if s.SearchConcurrency != 3 {
-		t.Errorf("SearchConcurrency = %d, want 3", s.SearchConcurrency)
 	}
 	if s.GroupSID != "5456-104358" {
 		t.Errorf("GroupSID = %q", s.GroupSID)
@@ -30,16 +27,6 @@ func TestLoadSettings(t *testing.T) {
 	}
 	if s.GroupTwo != "Other Sports Activity" {
 		t.Errorf("GroupTwo = %q", s.GroupTwo)
-	}
-}
-
-func TestLoadSettingsDefaultsConcurrency(t *testing.T) {
-	s, err := LoadSettings("testdata/settings_no_concurrency.yaml")
-	if err != nil {
-		t.Fatalf("LoadSettings: %v", err)
-	}
-	if s.SearchConcurrency != 3 {
-		t.Errorf("SearchConcurrency default = %d, want 3", s.SearchConcurrency)
 	}
 }
 
@@ -59,5 +46,27 @@ func TestEffectiveFireTime(t *testing.T) {
 	// No env → fall back to the settings value.
 	if got := EffectiveFireTime("09:00:00", ""); got != "09:00:00" {
 		t.Errorf("fallback = %q, want 09:00:00", got)
+	}
+}
+
+func TestEffectiveCatchupDays(t *testing.T) {
+	// Env override wins (the noon schedule injects CATCHUP_DAYS=7).
+	if got := EffectiveCatchupDays(0, "7"); got != 7 {
+		t.Errorf("env override = %d, want 7", got)
+	}
+	// No env → settings value.
+	if got := EffectiveCatchupDays(3, ""); got != 3 {
+		t.Errorf("fallback = %d, want 3", got)
+	}
+	// Garbage env → settings value.
+	if got := EffectiveCatchupDays(2, "week"); got != 2 {
+		t.Errorf("garbage env = %d, want 2", got)
+	}
+	// Negative values clamp to 0 (never a forward window).
+	if got := EffectiveCatchupDays(-4, ""); got != 0 {
+		t.Errorf("negative settings = %d, want 0", got)
+	}
+	if got := EffectiveCatchupDays(0, "-2"); got != 0 {
+		t.Errorf("negative env = %d, want 0", got)
 	}
 }

@@ -1,10 +1,32 @@
 package reboks
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+)
 
 type idName = struct {
 	ID   string
 	Name string
+}
+
+// ResolveCategoryID resolves a group-two category display name (settings.yaml
+// group_two, e.g. "Other Sports Activity") to its numeric id via the same AJAX
+// endpoint the catalog walk uses. group_filter_two in the search URL must be
+// the id, not the name.
+func (c *Client) ResolveCategoryID(name string) (string, error) {
+	cats, err := c.GetCategories(groupOneID)
+	if err != nil {
+		return "", fmt.Errorf("resolve category %q: %w", name, err)
+	}
+	names := make([]string, 0, len(cats))
+	for _, cat := range cats {
+		if cat.Name == name {
+			return cat.ID, nil
+		}
+		names = append(names, cat.Name)
+	}
+	return "", fmt.Errorf("resolve category %q: not in [%s]", name, strings.Join(names, ", "))
 }
 
 // GetCategories: /facilities/ajax/getGroupFilterLevelTwoByFilterOne/{groupOneID}.

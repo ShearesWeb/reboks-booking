@@ -57,16 +57,15 @@ func inWindowRows(slots []model.Slot, wantedHours map[int]bool) []model.Slot {
 
 // bookingRowsFromCart turns secured cart items into one FacilityBooking per
 // (facility, date, hour). BookedDate is SGT midnight of the item's ISO date;
-// Hour is the slot's start hour. An item whose sub-venue is unknown is a hard
-// error (we must not silently drop a secured booking from the DB write).
-func bookingRowsFromCart(items []model.CartItem, facilityIDByVenueSub map[string]int) ([]model.FacilityBooking, error) {
+// Hour is the slot's start hour. Cart items carry only the sub-venue name,
+// which repeats across venues, so the facility id is resolved through
+// idBySlot — the (sub, date, hour)→facility map built from this run's own
+// venue-qualified shots. An item with no mapping is a hard error (we must not
+// silently drop or mis-attribute a secured booking in the DB write).
+func bookingRowsFromCart(items []model.CartItem, idBySlot map[slotKey]int) ([]model.FacilityBooking, error) {
 	loc := sgt()
 	out := make([]model.FacilityBooking, 0, len(items))
 	for _, it := range items {
-		fid, ok := facilityIDByVenueSub[it.SubVenue]
-		if !ok {
-			return nil, fmt.Errorf("bookingRowsFromCart: no facility id for sub-venue %q", it.SubVenue)
-		}
 		d, err := parseISODate(it.Date, loc)
 		if err != nil {
 			return nil, fmt.Errorf("bookingRowsFromCart: bad date %q: %w", it.Date, err)
@@ -76,6 +75,10 @@ func bookingRowsFromCart(items []model.CartItem, facilityIDByVenueSub map[string
 		h, _, err := hourOf(it.TimeFrom)
 		if err != nil {
 			return nil, fmt.Errorf("bookingRowsFromCart: %w", err)
+		}
+		fid, ok := idBySlot[slotKey{sub: it.SubVenue, date: it.Date, hour: h}]
+		if !ok {
+			return nil, fmt.Errorf("bookingRowsFromCart: no facility id for %q %s hour %d", it.SubVenue, it.Date, h)
 		}
 		out = append(out, model.FacilityBooking{FacilityID: fid, BookedDate: d, Hour: h})
 	}

@@ -3,17 +3,15 @@ package booking
 import (
 	"context"
 	"fmt"
+	"log"
 	"net/url"
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/ShearesWeb/reboks-booking/internal/notify"
 	"github.com/ShearesWeb/reboks-booking/internal/reboks"
 )
-
-const addRetries = 3
 
 // captchaSubmitCap bounds the captcha solve→submit loop. Default 4 (the
 // Telegram-only path, unchanged). SetCaptchaSubmitCap raises it when OCR is
@@ -75,8 +73,16 @@ func searchWithCaptcha(ctx context.Context, sr searcher, solver notify.CaptchaSo
 	if err != nil {
 		return nil, "", err
 	}
-	setLastSearchHTML(html) // share the live page HTML with the captcha fetchImage closure
+	// Share the live page HTML with the captcha fetchImage closure — but never
+	// from a cancelled caller (a pre-warm keepalive tick straddling fire time
+	// must not clobber the hot path's challenge page).
+	if ctx.Err() == nil {
+		setLastSearchHTML(html)
+	}
 	for attempt := 1; attempt <= captchaSubmitCap && reboks.IsCaptchaPage(html); attempt++ {
+		if cerr := ctx.Err(); cerr != nil {
+			return nil, "", cerr
+		}
 		code, serr := solver.Solve(ctx)
 		if serr != nil {
 			return nil, "", fmt.Errorf("captcha solve: %w", serr)
@@ -91,7 +97,9 @@ func searchWithCaptcha(ctx context.Context, sr searcher, solver notify.CaptchaSo
 		if err != nil {
 			return nil, "", err
 		}
-		setLastSearchHTML(html) // refresh shared HTML so the next challenge re-fetches its image
+		if ctx.Err() == nil {
+			setLastSearchHTML(html) // refresh shared HTML so the next challenge re-fetches its image
+		}
 		if reboks.IsCaptchaPage(html) {
 			solver.Invalidate(code)
 		} else {
@@ -108,49 +116,54 @@ func searchWithCaptcha(ctx context.Context, sr searcher, solver notify.CaptchaSo
 type reboksSlot = slot // model.Slot alias from rows.go
 
 // fireGroup searches one (booking,date), filters in-window rows, builds the
-// add-to-cart `result` token, and (unless dryRun) AddToCart with 3x backoff.
-// In dry-run it returns after the read-only search: NO AddToCart. Returns
-// whether a non-empty add succeeded.
-func fireGroup(ctx context.Context, sr searcher, solver notify.CaptchaSolver, searchURL, fallbackParams string, wanted map[int]bool, dryRun bool) (bool, error) {
+// add-to-cart `result` token, and (unless dryRun) issues ONE AddToCart. In
+// dry-run it returns after the read-only search: NO AddToCart. It never retries
+// — retry policy lives in the retryQueue so a failing shot cannot stall a
+// firing wave. Returns the set of start hours actually added to the cart (nil
+// in dry-run or when nothing was available), so the caller can re-queue the
+// still-missing hours of a partially-filled shot.
+func fireGroup(ctx context.Context, sr searcher, solver notify.CaptchaSolver, searchURL, fallbackParams string, wanted map[int]bool, dryRun bool) (map[int]bool, error) {
 	slots, serverParams, err := searchWithCaptcha(ctx, sr, solver, searchURL)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	inWin := inWindowRows(slots, wanted)
 	if len(inWin) == 0 {
-		return false, nil
+		if len(slots) == 0 && serverParams == "" {
+			// A real results page carries the hidden #params token even with few
+			// rows; both missing smells like an interstitial/markup change rather
+			// than genuine emptiness. Surface it — silent zero reads as "nothing
+			// available".
+			log.Printf("  search %s: no rows AND no params token — possible interstitial or markup change", searchURL)
+		}
+		return nil, nil
 	}
 	result := buildResultToken(inWin)
 	if result == "" {
-		return false, nil
+		return nil, nil
 	}
 	if dryRun {
 		// --dry-run contract: read-only search done; do not mutate cart.
-		return false, nil
+		return nil, nil
 	}
 	params := serverParams
 	if params == "" {
 		params = fallbackParams
 	}
-	var lastErr error
-	for attempt := 1; attempt <= addRetries; attempt++ {
-		ok, aerr := sr.AddToCart(result, params)
-		if aerr == nil && ok {
-			return true, nil
-		}
-		lastErr = aerr
-		if attempt < addRetries {
-			select {
-			case <-ctx.Done():
-				return false, ctx.Err()
-			case <-time.After(time.Duration(1<<(attempt-1)) * time.Second):
-			}
+	ok, err := sr.AddToCart(result, params)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, fmt.Errorf("add to cart: non-OK response")
+	}
+	added := make(map[int]bool, len(inWin))
+	for _, s := range inWin {
+		if h, onHour, herr := hourOf(s.TimeFrom); herr == nil && onHour {
+			added[h] = true
 		}
 	}
-	if lastErr != nil {
-		return false, lastErr
-	}
-	return false, nil
+	return added, nil
 }
 
 // buildResultToken joins the in-window slot RowNums into the pipe-delimited

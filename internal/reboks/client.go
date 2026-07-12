@@ -37,6 +37,12 @@ type Client struct {
 	csrf  string
 }
 
+// httpTimeout caps a single REBOKS round-trip. The hot path runs on a
+// deadline-less context and the client does not thread ctx into requests, so
+// without this one hung TCP connection would stall a wave slot (or the serial
+// solo-prime) forever; a bounded failure falls to the retry queue instead.
+const httpTimeout = 30 * time.Second
+
 // NewClient seeds the cookie jar from the given name->value map (typically the
 // chromedp SAML cookies for reboks.nus.edu.sg).
 func NewClient(cookies map[string]string) *Client {
@@ -44,7 +50,25 @@ func NewClient(cookies map[string]string) *Client {
 	for k, v := range cookies {
 		jar[k] = v
 	}
-	return &Client{httpc: &http.Client{}, jar: jar}
+	c := &Client{jar: jar}
+	c.httpc = &http.Client{
+		Timeout: httpTimeout,
+		// Auto-followed redirects only surface the FINAL response to the caller,
+		// so a Set-Cookie on an intermediate hop (CodeIgniter rotating ci_session
+		// on a 302) would be lost. Capture each hop's cookies before following,
+		// and re-send the updated jar on the next hop.
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 10 {
+				return http.ErrUseLastResponse
+			}
+			if req.Response != nil {
+				c.updateCookies(req.Response)
+			}
+			req.Header.Set("Cookie", c.cookieHeader())
+			return nil
+		},
+	}
+	return c
 }
 
 // CSRF returns the last-scraped csrf_test_name token.
@@ -199,6 +223,7 @@ func (c *Client) PostHTML(path string, form url.Values) (string, error) {
 func (c *Client) PostFollowRedirect(path string, form url.Values) (string, error) {
 	noRedir := &http.Client{
 		Transport: c.httpc.Transport,
+		Timeout:   httpTimeout,
 		CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse
 		},
@@ -215,7 +240,13 @@ func (c *Client) PostFollowRedirect(path string, form url.Values) (string, error
 	}
 	c.updateCookies(res)
 	current := res.Request.URL
-	for redirects := 0; (res.StatusCode == 301 || res.StatusCode == 302 || res.StatusCode == 303) && redirects < 5; redirects++ {
+	// 307/308 technically preserve the POST, but this loop exists to discover
+	// the post-checkout landing URL; following them as GET matches how the
+	// original client observed the success page.
+	isRedirect := func(code int) bool {
+		return code == 301 || code == 302 || code == 303 || code == 307 || code == 308
+	}
+	for redirects := 0; isRedirect(res.StatusCode) && redirects < 5; redirects++ {
 		loc := res.Header.Get("Location")
 		io.Copy(io.Discard, res.Body)
 		res.Body.Close()
@@ -254,17 +285,32 @@ func (c *Client) GetFullURL(rawurl string) ([]byte, error) {
 	return io.ReadAll(res.Body)
 }
 
-// updateCookies merges Set-Cookie headers into the jar (name=value, first segment).
+// updateCookies merges Set-Cookie headers into the jar (name=value, first
+// segment). A deletion (empty value or Max-Age=0) removes the cookie: keeping
+// a server-invalidated session cookie would send a dead token on every
+// subsequent request.
 func (c *Client) updateCookies(res *http.Response) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	for _, sc := range res.Header["Set-Cookie"] {
-		first := strings.SplitN(sc, ";", 2)[0]
+		segs := strings.Split(sc, ";")
+		first := segs[0]
 		eq := strings.Index(first, "=")
-		if eq > 0 {
-			name := strings.TrimSpace(first[:eq])
-			value := strings.TrimSpace(first[eq+1:])
-			c.jar[name] = value
+		if eq <= 0 {
+			continue
 		}
+		name := strings.TrimSpace(first[:eq])
+		value := strings.TrimSpace(first[eq+1:])
+		expired := value == ""
+		for _, attr := range segs[1:] {
+			if strings.EqualFold(strings.TrimSpace(attr), "Max-Age=0") {
+				expired = true
+			}
+		}
+		if expired {
+			delete(c.jar, name)
+			continue
+		}
+		c.jar[name] = value
 	}
 }

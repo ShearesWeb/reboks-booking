@@ -28,11 +28,12 @@ func TestBookingRowsFromCart_onePerHourWithFacilityAndDate(t *testing.T) {
 		{SubVenue: "Stadium Field 1", Date: "2026-08-25", From: "20:00", To: "21:00"},
 		{SubVenue: "Whole USC Sport Halls", Date: "2026-08-25", From: "9:30 PM", To: "10:30 PM"}, // 21:30 -> hour 21
 	}
-	idByVenueSub := map[string]int{
-		"Stadium Field 1":       1,
-		"Whole USC Sport Halls": 7,
+	idBySlot := map[slotKey]int{
+		{sub: "Stadium Field 1", date: "2026-08-25", hour: 19}:       1,
+		{sub: "Stadium Field 1", date: "2026-08-25", hour: 20}:       1,
+		{sub: "Whole USC Sport Halls", date: "2026-08-25", hour: 21}: 7,
 	}
-	got, err := bookingRowsFromCart(toModelCart(items), idByVenueSub)
+	got, err := bookingRowsFromCart(toModelCart(items), idBySlot)
 	if err != nil {
 		t.Fatalf("unexpected err: %v", err)
 	}
@@ -53,19 +54,21 @@ func TestBookingRowsFromCart_onePerHourWithFacilityAndDate(t *testing.T) {
 	}
 }
 
-func TestBookingRowsFromCart_unknownSubVenueIsError(t *testing.T) {
+func TestBookingRowsFromCart_unknownSlotIsError(t *testing.T) {
 	items := []cartFixture{{SubVenue: "Mystery Court", Date: "2026-08-25", From: "19:00", To: "20:00"}}
-	_, err := bookingRowsFromCart(toModelCart(items), map[string]int{"Known": 1})
+	_, err := bookingRowsFromCart(toModelCart(items), map[slotKey]int{
+		{sub: "Known", date: "2026-08-25", hour: 19}: 1,
+	})
 	if err == nil {
-		t.Fatal("expected error for unknown sub-venue, got nil")
+		t.Fatal("expected error for unknown cart slot, got nil")
 	}
 }
 
 func TestBookingRowsFromCart_unparseableTimeFromIsError(t *testing.T) {
-	idByVenueSub := map[string]int{"Stadium Field 1": 1}
+	idBySlot := map[slotKey]int{{sub: "Stadium Field 1", date: "2026-08-25", hour: 19}: 1}
 	for _, bad := range []string{"", "bogus", "noon"} {
 		items := []cartFixture{{SubVenue: "Stadium Field 1", Date: "2026-08-25", From: bad, To: "20:00"}}
-		got, err := bookingRowsFromCart(toModelCart(items), idByVenueSub)
+		got, err := bookingRowsFromCart(toModelCart(items), idBySlot)
 		if err == nil {
 			t.Fatalf("From=%q: expected error for unparseable time, got nil (rows=%+v)", bad, got)
 		}

@@ -31,10 +31,16 @@ resource "aws_scheduler_schedule" "booking" {
     input = jsonencode({
       containerOverrides = [{
         name = "bot"
-        environment = [{
-          name  = "FIRE_TIME"
-          value = each.value.fire_time
-        }]
+        environment = [
+          {
+            name  = "FIRE_TIME"
+            value = each.value.fire_time
+          },
+          {
+            name  = "CATCHUP_DAYS"
+            value = tostring(each.value.catchup_days)
+          },
+        ]
       }]
     })
 

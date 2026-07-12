@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestComposeSummaryMessage_failure(t *testing.T) {
@@ -135,18 +134,15 @@ func TestComposeSummaryMessage_missedOrderedByCountDesc(t *testing.T) {
 	}
 }
 
-func TestSummarizeScheduledByWeekday(t *testing.T) {
-	loc := time.UTC
-	mon := time.Date(2026, 8, 24, 0, 0, 0, 0, loc) // Monday
-	tue := time.Date(2026, 8, 25, 0, 0, 0, 0, loc) // Tuesday
-	window := []time.Time{mon, tue}
-	byDay := map[time.Weekday][]bookingGroup{
-		time.Monday:  {{SubVenue: "Stadium Field 1", Hours: map[int]bool{19: true, 20: true}}},
-		time.Tuesday: {{SubVenue: "Squash Court 1", Hours: map[int]bool{17: true}}},
+func TestSummarizeDesired(t *testing.T) {
+	desired := map[slotKey]int{
+		{sub: "Stadium Field 1", date: "2026-08-24", hour: 19}: 1,
+		{sub: "Stadium Field 1", date: "2026-08-24", hour: 20}: 1,
+		{sub: "Squash Court 1", date: "2026-08-25", hour: 17}:  2,
 	}
 	// Monday desired: 2 (19,20). Tuesday desired: 1 (17). Total 3.
 	booked := []BookedSlot{{SubVenue: "Stadium Field 1", Date: "2026-08-24", Hour: 19}}
-	total, missed := summarizeScheduledByWeekday(byDay, window, booked)
+	total, missed := summarizeDesired(desired, booked)
 	if total != 3 {
 		t.Fatalf("total = %d, want 3", total)
 	}

@@ -46,19 +46,22 @@ variable "schedule_timezone" {
 }
 
 variable "schedules" {
-  description = "Map of schedule name to config (cron + fire_time)"
+  description = "Map of schedule name to config (cron + fire_time + catchup_days)"
   type = map(object({
-    cron      = string
-    fire_time = string
+    cron         = string
+    fire_time    = string
+    catchup_days = number
   }))
   default = {
     morning = {
-      cron      = "cron(55 8 * * ? *)"
-      fire_time = "09:00:00"
+      cron         = "cron(55 8 * * ? *)"
+      fire_time    = "09:00:00"
+      catchup_days = 0
     }
     afternoon = {
-      cron      = "cron(55 11 * * ? *)"
-      fire_time = "12:00:00"
+      cron         = "cron(55 11 * * ? *)"
+      fire_time    = "12:00:00"
+      catchup_days = 7
     }
   }
 }

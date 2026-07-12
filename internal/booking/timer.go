@@ -2,8 +2,7 @@ package booking
 
 import (
 	"context"
-	"strconv"
-	"strings"
+	"log"
 	"time"
 )
 
@@ -27,25 +26,31 @@ func CalcTargetDate(now time.Time, windowDays int) time.Time {
 	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, loc)
 }
 
+// BuildWindow returns the dates this run fires, NEWEST FIRST: the target date
+// (t-0), then t-1 ... t-catchupDays. The 09:00 wave runs catchupDays=0 (only
+// the newly-opened date); the 12:00 catch-up wave runs catchupDays=7 to re-fire
+// the trailing week for anything the morning waves missed.
+func BuildWindow(target time.Time, catchupDays int) []time.Time {
+	window := make([]time.Time, 0, catchupDays+1)
+	for i := 0; i <= catchupDays; i++ {
+		window = append(window, target.AddDate(0, 0, -i))
+	}
+	return window
+}
+
 // FireTimestamp returns the SGT wall-clock instant of today (the SGT calendar
-// day of now) at fireTime ("HH:MM:SS"). A bad string falls back to 09:00:00.
+// day of now) at fireTime ("HH:MM:SS"). The string must parse as a whole; a bad
+// value falls back to 09:00:00 with a log line rather than silently merging
+// parseable fragments over the default (e.g. "xx:30:00" must not fire at 9:30).
 func FireTimestamp(now time.Time, fireTime string) time.Time {
 	loc := sgt()
 	n := now.In(loc)
-	h, m, s := 9, 0, 0
-	parts := strings.Split(fireTime, ":")
-	if len(parts) == 3 {
-		if v, err := strconv.Atoi(parts[0]); err == nil {
-			h = v
-		}
-		if v, err := strconv.Atoi(parts[1]); err == nil {
-			m = v
-		}
-		if v, err := strconv.Atoi(parts[2]); err == nil {
-			s = v
-		}
+	t, err := time.Parse("15:04:05", fireTime)
+	if err != nil {
+		log.Printf("bad fire time %q (%v) — falling back to 09:00:00", fireTime, err)
+		t = time.Date(0, 1, 1, 9, 0, 0, 0, time.UTC)
 	}
-	return time.Date(n.Year(), n.Month(), n.Day(), h, m, s, 0, loc)
+	return time.Date(n.Year(), n.Month(), n.Day(), t.Hour(), t.Minute(), t.Second(), 0, loc)
 }
 
 // parseISODate parses "YYYY-MM-DD" as SGT midnight.

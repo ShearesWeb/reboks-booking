@@ -121,15 +121,11 @@ func strings_Contains(s, sub string) bool {
 	}())
 }
 
-func TestAddToCartRetriesThenSucceeds(t *testing.T) {
+func TestAddToCartSingleAttemptSucceeds(t *testing.T) {
 	var calls int32
 	mux := http.NewServeMux()
 	mux.HandleFunc("/facilities/group_booking", func(w http.ResponseWriter, r *http.Request) {
-		// fail twice (500), succeed on the 3rd.
-		if atomic.AddInt32(&calls, 1) < 3 {
-			w.WriteHeader(500)
-			return
-		}
+		atomic.AddInt32(&calls, 1)
 		w.WriteHeader(200)
 	})
 	srv := httptest.NewServer(mux)
@@ -143,12 +139,15 @@ func TestAddToCartRetriesThenSucceeds(t *testing.T) {
 	if !ok {
 		t.Fatal("AddToCart returned false")
 	}
-	if atomic.LoadInt32(&calls) != 3 {
-		t.Fatalf("calls = %d, want 3", calls)
+	if atomic.LoadInt32(&calls) != 1 {
+		t.Fatalf("calls = %d, want 1", calls)
 	}
 }
 
-func TestAddToCartGivesUpAfter3(t *testing.T) {
+func TestAddToCartSingleAttemptNoInternalRetry(t *testing.T) {
+	// Retries are owned by the booking layer's retry queue; the client must
+	// issue exactly ONE request per call (a second layer would multiply
+	// attempts and hold a firing slot through the backoff).
 	var calls int32
 	mux := http.NewServeMux()
 	mux.HandleFunc("/facilities/group_booking", func(w http.ResponseWriter, r *http.Request) {
@@ -161,10 +160,10 @@ func TestAddToCartGivesUpAfter3(t *testing.T) {
 	c.csrf = "tok"
 	ok, _ := c.AddToCart("1", "p")
 	if ok {
-		t.Fatal("AddToCart should fail after 3 tries")
+		t.Fatal("AddToCart should report failure on a 500")
 	}
-	if atomic.LoadInt32(&calls) != 3 {
-		t.Fatalf("calls = %d, want 3", calls)
+	if atomic.LoadInt32(&calls) != 1 {
+		t.Fatalf("calls = %d, want 1", calls)
 	}
 }
 

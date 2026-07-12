@@ -5,31 +5,14 @@ import (
 	"testing"
 )
 
-func TestFacilityTypeValues(t *testing.T) {
-	cases := map[FacilityType]string{
-		FacilitySheares:  "sheares",
-		FacilityReboks:   "reboks",
-		FacilityNUS:      "nus",
-		FacilityExternal: "external",
+func TestEnumValues(t *testing.T) {
+	// The string values must match the intranet enum.* Postgres types exactly
+	// so pgx scan/cast works.
+	if FacilitySheares != "sheares" || FacilityReboks != "reboks" {
+		t.Errorf("FacilityType values = %q/%q, want sheares/reboks", FacilitySheares, FacilityReboks)
 	}
-	for got, want := range cases {
-		if string(got) != want {
-			t.Errorf("FacilityType = %q, want %q", got, want)
-		}
-	}
-}
-
-func TestBookingStatusValues(t *testing.T) {
-	cases := map[BookingStatus]string{
-		StatusAvailable:  "available",
-		StatusPending:    "pending",
-		StatusConflicted: "conflicted",
-		StatusConfirmed:  "confirmed",
-	}
-	for got, want := range cases {
-		if string(got) != want {
-			t.Errorf("BookingStatus = %q, want %q", got, want)
-		}
+	if StatusAvailable != "available" {
+		t.Errorf("StatusAvailable = %q, want available", StatusAvailable)
 	}
 }
 

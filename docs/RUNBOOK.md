@@ -36,18 +36,38 @@ configuration".)
       → task exit 0; the log prints the venue/sub-venue/activity summary.
 - [ ] Commit the regenerated `config/reboks-catalog.json` so the next image bakes it in.
 
-## 4. reboks-booking — reconcile facilities
+## 4. reboks-booking — sync facilities
 
-- [ ] Dry-run first (default prints the plan, no writes):
-      `... command:["reconcile"]` → log shows the add/update/deactivate plan.
-- [ ] Apply: `... command:["reconcile","--apply"]` → log shows `Added/Updated/Deactivated/Failed`
-      counts and **Failed == 0**. (Per-op failures surface only via the report — confirm the count.)
+Facilities sync runs as the `Sync facilities` GitHub workflow (`4-sync-facilities.yml`), not as a
+bot subcommand.
+
+- [ ] Plan first (scrape + diff preview, no writes): `make sync-facilities-plan`.
+      The workflow log shows the add/update/deactivate plan.
+- [ ] Apply: `make sync-facilities-apply` → confirm the apply step reports zero failures.
 - [ ] Verify: `psql "$DATABASE_URL" -c "SELECT count(*) FROM facilities WHERE type='reboks' AND active"`
       → 32 rows (the deduped venue/sub-venue pairs).
 
 ## Schedule configuration
 
-Schedules are now read from `config/schedules/{weekday}.csv` (baked into the image), NOT from the `booking_schedules` table. Edit the CSVs and rebuild the image to change what the bot books. The `book` run reads facility IDs from the reconciled `facilities` table at pre-warm.
+Schedules are read from `config/schedules/{weekday}.csv` (baked into the image), NOT from the
+`booking_schedules` table.
+Edit the CSVs and rebuild the image to change what the bot books.
+The `book` run reads facility IDs from the reconciled `facilities` table at pre-warm.
+
+The `priority` CSV column is the firing wave: at fire time all shots of the lowest priority tier
+launch in parallel goroutines, the run waits for every shot of the tier to return, then the next
+tier fires.
+A failed shot drops to the channel-fed retry queue (3 retries, 1s/2s/4s backoff, 2 dedicated
+workers) so retries never stall a wave.
+
+Two EventBridge schedules run the same container with different env overrides:
+
+| schedule  | wake  | FIRE_TIME | CATCHUP_DAYS | fires                                    |
+|-----------|-------|-----------|--------------|------------------------------------------|
+| morning   | 08:55 | 09:00:00  | 0            | the newly-opened date (today + 62) only  |
+| afternoon | 11:55 | 12:00:00  | 7            | t-0 back to t-7, newest first (catch-up) |
+
+The catch-up run collates against `facility_bookings` first and skips slot-hours already secured.
 
 ## 5. reboks-booking — parity smoke (manual)
 
