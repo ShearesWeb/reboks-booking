@@ -6,8 +6,6 @@ SHELL          := /bin/bash
 BIN            := reboks
 PKG            := ./cmd/reboks
 CATALOG        := config/reboks-catalog.json
-SETTINGS       := config/settings.yaml
-BOOKINGS       := config/bookings.yaml
 IMAGE          := reboks-booking-bot:dev
 
 # --- AWS / GitHub (prod) ---
@@ -16,7 +14,7 @@ LOG_GROUP      := /ecs/prd-app-loggroup-reboks-booking-bot
 CLUSTER        := prd-app-ecscluster-reboks-booking-bot
 TASK_FAMILY    := prd-app-ecstask-reboks-booking-bot
 DEPLOY_WF      := 3-prd-deploy.yml
-BOOTSTRAP_WF   := 4-bootstrap-data.yml
+SYNC_WF        := 4-sync-facilities.yml
 
 .DEFAULT_GOAL := help
 
@@ -64,18 +62,6 @@ check: vet test ## vet + test
 catalog: ## Scrape live REBOKS catalog -> $(CATALOG) (NUS login; no DB)
 	go run $(PKG) catalog --out $(CATALOG)
 
-.PHONY: reconcile-plan
-reconcile-plan: $(CATALOG) ## Reconcile facilities, PLAN only (no DB writes)
-	go run $(PKG) reconcile --catalog $(CATALOG)
-
-.PHONY: reconcile-apply
-reconcile-apply: $(CATALOG) ## Reconcile facilities, APPLY (writes DB)
-	go run $(PKG) reconcile --catalog $(CATALOG) --apply
-
-.PHONY: seed
-seed: ## Seed booking_schedules from $(BOOKINGS) (writes DB)
-	go run $(PKG) seed-schedules --file $(BOOKINGS)
-
 .PHONY: ocr-test
 ocr-test: ## Run a local captcha image through OCR.space:  make ocr-test IMG=captcha.png
 	@[ -n "$(IMG)" ] || { echo "usage: make ocr-test IMG=path/to/captcha.png"; exit 1; }
@@ -111,13 +97,13 @@ docker-book-dry: docker-build ## Run book --dry-run in the container (.env injec
 ## Prod ops (needs `gh` auth; logs need `aws` auth)
 ## ----------------------------------------------------------------------------
 
-.PHONY: bootstrap-plan
-bootstrap-plan: ## Run bootstrap workflow, PLAN (scrape + reconcile preview, no writes)
-	gh workflow run $(BOOTSTRAP_WF)
+.PHONY: sync-facilities-plan
+sync-facilities-plan: ## Run facilities-sync workflow, PLAN (scrape + diff preview, no writes)
+	gh workflow run $(SYNC_WF)
 
-.PHONY: bootstrap-apply
-bootstrap-apply: ## Run bootstrap workflow, APPLY (reconcile --apply + seed)
-	gh workflow run $(BOOTSTRAP_WF) -f apply=true
+.PHONY: sync-facilities-apply
+sync-facilities-apply: ## Run facilities-sync workflow, APPLY (writes facilities table)
+	gh workflow run $(SYNC_WF) -f apply=true
 
 .PHONY: deploy
 deploy: ## Trigger prod deploy for a tag:  make deploy TAG=v1.1.8  (tag must exist & be pushed)
@@ -145,5 +131,5 @@ logs-last: ## Show the last 10m of ECS task logs (needs AWS creds)
 ## ----------------------------------------------------------------------------
 
 .PHONY: clean
-clean: ## Remove built binary + generated catalog
-	rm -f $(BIN) $(CATALOG)
+clean: ## Remove built binary (the catalog JSON is git-tracked; regenerate with `make catalog`)
+	rm -f $(BIN)

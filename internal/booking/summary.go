@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"sort"
 	"strings"
-	"time"
 )
 
 // BookedSlot is one secured hour, name-resolved for the run summary.
@@ -16,12 +15,13 @@ type BookedSlot struct {
 
 // Summary is the outcome of a book run, used to build the Telegram notification.
 type Summary struct {
-	DryRun bool
-	Target string // ISO target date (far edge of the window)
-	Dates  int    // window size in days
-	Booked []BookedSlot
-	Total  int          // denominator: |scheduled| (court-hour-dates across the window)
-	Missed []BookedSlot // scheduled − booked
+	DryRun    bool
+	Target    string // ISO target date (far edge of the window)
+	Dates     int    // window size in days
+	Booked    []BookedSlot
+	Total     int          // denominator: |attempted| (court-hour-dates after collation)
+	Missed    []BookedSlot // attempted − booked
+	PreBooked int          // slot-hours skipped at collation (already in facility_bookings)
 }
 
 func escapeHTML(s string) string {
@@ -40,17 +40,21 @@ func ComposeSummaryMessage(sum *Summary, runErr error) string {
 		return "⚠️ <b>REBOKS</b>: booking run finished with no result."
 	}
 	if sum.DryRun {
-		return fmt.Sprintf("🧪 <b>REBOKS dry-run OK</b> — searches ran, no booking made (target %s, %d-day window).",
+		return fmt.Sprintf("🧪 <b>REBOKS dry-run OK</b> — searches ran, no booking made (target %s, %d-date window).",
 			sum.Target, sum.Dates)
 	}
+	preNote := ""
+	if sum.PreBooked > 0 {
+		preNote = fmt.Sprintf(", %d already booked", sum.PreBooked)
+	}
 	if len(sum.Booked) == 0 {
-		return fmt.Sprintf("⚠️ <b>REBOKS</b>: ran but secured <b>0</b>/<b>%d</b> slots — nothing available (target %s, %d-day window).",
-			sum.Total, sum.Target, sum.Dates)
+		return fmt.Sprintf("⚠️ <b>REBOKS</b>: ran but secured <b>0</b>/<b>%d</b> slots — nothing available (target %s, %d-date window%s).",
+			sum.Total, sum.Target, sum.Dates, preNote)
 	}
 
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "✅ <b>REBOKS</b>: booked <b>%d</b>/<b>%d</b> slots (target %s, %d-day window)\n",
-		len(sum.Booked), sum.Total, sum.Target, sum.Dates)
+	fmt.Fprintf(&sb, "✅ <b>REBOKS</b>: booked <b>%d</b>/<b>%d</b> slots (target %s, %d-date window%s)\n",
+		len(sum.Booked), sum.Total, sum.Target, sum.Dates, preNote)
 
 	sb.WriteString("\nBooked:\n")
 	writeSection(&sb, sum.Booked, sortAlpha)
@@ -120,21 +124,14 @@ type slotKey struct {
 	hour int
 }
 
-// summarizeScheduledByWeekday is the per-weekday desired-set variant: each date
-// contributes only its weekday's groups (CSV schedules book per weekday). Total
-// is the desired court-hour-date count; missed is desired minus booked.
-func summarizeScheduledByWeekday(groupsByWeekday map[time.Weekday][]bookingGroup, window []time.Time, booked []BookedSlot) (total int, missed []BookedSlot) {
-	desired := make(map[slotKey]bool)
-	for _, d := range window {
-		iso := d.Format("2006-01-02")
-		for _, g := range groupsByWeekday[d.Weekday()] {
-			for h := range g.Hours {
-				desired[slotKey{sub: g.SubVenue, date: iso, hour: h}] = true
-			}
-		}
-	}
+// summarizeDesired computes the run outcome against the attempted set: desired
+// is the pre-fire (sub, date, hour)→facility map (already-booked hours were
+// removed at collation and are reported separately via Summary.PreBooked);
+// total is its size and missed is desired minus booked. It must be the PRE-fire
+// snapshot: fireShot deletes hours from shot.Wanted as they are secured, so the
+// shots themselves no longer describe what this run attempted.
+func summarizeDesired(desired map[slotKey]int, booked []BookedSlot) (total int, missed []BookedSlot) {
 	total = len(desired)
-
 	bookedKeys := make(map[slotKey]bool, len(booked))
 	for _, b := range booked {
 		bookedKeys[slotKey{sub: b.SubVenue, date: b.Date, hour: b.Hour}] = true

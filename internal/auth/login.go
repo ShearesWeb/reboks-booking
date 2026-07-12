@@ -15,6 +15,12 @@ import (
 // chromedp has no :has-text), wait for the ADFS host, fill UserName/Password,
 // submit, wait for /home, then export cookies.
 func Login(ctx context.Context, baseURL, username, password string) (map[string]string, error) {
+	// Hard deadline on the whole SAML dance: wrong credentials or a changed
+	// ADFS page otherwise hang the wait-loops forever, and the scheduled run
+	// dies at the container cap with no Telegram alert. 3 minutes is ample for
+	// the redirect chain and leaves the cron lead time intact.
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
+	defer cancel()
 	// Build the exec allocator explicitly: Chrome runs as root inside the
 	// container (Fargate/CI), which requires --no-sandbox, and CHROME_BIN points
 	// at the installed chromium. chromedp's default allocator does neither.

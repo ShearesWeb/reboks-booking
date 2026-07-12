@@ -4,6 +4,8 @@ package config
 import (
 	"fmt"
 	"os"
+	"strconv"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
@@ -12,16 +14,14 @@ import (
 type Settings struct {
 	BookingWindowDays        int    `yaml:"booking_window_days"`
 	FireTime                 string `yaml:"fire_time"`
-	PreWarmMinutes           int    `yaml:"pre_warm_minutes"`
+	CatchupDays              int    `yaml:"catchup_days"`
 	KeepaliveIntervalSeconds int    `yaml:"keepalive_interval_seconds"`
-	SearchConcurrency        int    `yaml:"search_concurrency"`
 	GroupSID                 string `yaml:"group_sid"`
 	GroupOne                 string `yaml:"group_one"`
 	GroupTwo                 string `yaml:"group_two"`
 }
 
-// LoadSettings reads settings.yaml. SearchConcurrency defaults to 3 when unset
-// (mirrors schema.ts), so callers always get a usable worker-pool size.
+// LoadSettings reads settings.yaml.
 func LoadSettings(path string) (Settings, error) {
 	var s Settings
 	b, err := os.ReadFile(path)
@@ -30,9 +30,6 @@ func LoadSettings(path string) (Settings, error) {
 	}
 	if err := yaml.Unmarshal(b, &s); err != nil {
 		return s, fmt.Errorf("parse settings %q: %w", path, err)
-	}
-	if s.SearchConcurrency == 0 {
-		s.SearchConcurrency = 3
 	}
 	return s, nil
 }
@@ -48,4 +45,21 @@ func EffectiveFireTime(settingsFireTime, envFireTime string) string {
 		return envFireTime
 	}
 	return settingsFireTime
+}
+
+// EffectiveCatchupDays resolves how many days behind the target date this run
+// re-fires. The EventBridge scheduler injects CATCHUP_DAYS per schedule (0 for
+// the 09:00 single-date wave, 7 for the 12:00 week catch-up); when present and
+// valid it overrides the settings.yaml default. Negative values are clamped to 0.
+func EffectiveCatchupDays(settingsDays int, envDays string) int {
+	d := settingsDays
+	if envDays != "" {
+		if v, err := strconv.Atoi(strings.TrimSpace(envDays)); err == nil {
+			d = v
+		}
+	}
+	if d < 0 {
+		return 0
+	}
+	return d
 }

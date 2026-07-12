@@ -50,7 +50,6 @@ const groupOneID = "94"
 var rowRe = regexp.MustCompile(`<tr>\s*<td>(\d+)</td>\s*<td>([^<]+)</td>\s*<td>([^<]+)</td>\s*<td>([^<]+)</td>\s*<td>([^<]+)</td>\s*<td>([^<]+)</td>\s*</tr>`)
 var paramsRe = regexp.MustCompile(`id="params"[^>]*value="([^"]*)"`)
 
-
 // BuildSearchURL ports buildSearchUrl: an ordered query against group_booking.
 // group_filter_one is the locked constant 94; group_filter_two is the resolved
 // category id carried in s.GroupTwo. Param order is INSERTION order (matching

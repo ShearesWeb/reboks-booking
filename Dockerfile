@@ -36,10 +36,11 @@ COPY --from=build /out/reboks /usr/local/bin/reboks
 # Baked-in config (catalog JSON + settings.yaml) produced by earlier phases.
 COPY config/ ./config/
 
-# Fail the build loudly if the generated catalog is absent/empty. It is NOT
-# committed by default — run `make catalog` first. Without this guard a missing
-# catalog only surfaces at runtime as `book`/`reconcile` exit 1 (the cause of the
-# v1.1.7 deploy failure: "open config/reboks-catalog.json: no such file").
+# Fail the build loudly if the generated catalog is absent/empty (it is
+# git-tracked, but a bad checkout/filter could still drop it; regenerate with
+# `make catalog`). Without this guard a missing catalog only surfaces at
+# runtime as `book` exit 1 (the cause of the v1.1.7 deploy failure:
+# "open config/reboks-catalog.json: no such file").
 RUN test -s ./config/reboks-catalog.json \
     || { echo "ERROR: config/reboks-catalog.json missing/empty — run 'make catalog' before building"; exit 1; }
 
@@ -50,6 +51,9 @@ RUN test -s ./config/schedules/monday.csv \
 RUN useradd --create-home --uid 10001 app && chown -R app:app /app
 USER app
 
-# Hard wall-clock cap: SIGTERM at 600s, SIGKILL 30s later if it ignores it.
-ENTRYPOINT ["timeout", "-k", "30", "600", "/usr/local/bin/reboks"]
+# Hard wall-clock cap: SIGTERM at 1500s, SIGKILL 30s later if it ignores it.
+# Budget: ~5 min cron lead (wake :55 → fire :00) + the noon catch-up's 8-date
+# wave/retry sequence + checkout + a possible 120s human captcha wait. The old
+# 600s cap left the noon run ~5 min of fire time and could kill it mid-checkout.
+ENTRYPOINT ["timeout", "-k", "30", "1500", "/usr/local/bin/reboks"]
 CMD ["book"]

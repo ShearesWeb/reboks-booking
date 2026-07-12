@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/ShearesWeb/reboks-booking/internal/auth"
@@ -25,7 +27,12 @@ func main() {
 	if _, err := time.LoadLocation("Asia/Singapore"); err != nil {
 		log.Fatalf("Asia/Singapore timezone unavailable: %v", err)
 	}
-	ctx := context.Background()
+	// The container entrypoint wraps the binary in `timeout` (SIGTERM, then
+	// SIGKILL 30s later). Turn SIGTERM/SIGINT into ctx cancellation so the run
+	// unwinds through runBook's deferred Telegram summary instead of dying
+	// silently mid-fire.
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	defer stop()
 	var err error
 	switch os.Args[1] {
 	case "catalog":

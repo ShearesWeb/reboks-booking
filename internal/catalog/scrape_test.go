@@ -14,8 +14,8 @@ type fakeFilters struct {
 	initSessionCalls int
 }
 
-func (f *fakeFilters) SelectGroup(sid string) error      { f.selectGroupCalls++; return nil }
-func (f *fakeFilters) InitExclusiveSession() error       { f.initSessionCalls++; return nil }
+func (f *fakeFilters) SelectGroup(sid string) error { f.selectGroupCalls++; return nil }
+func (f *fakeFilters) InitExclusiveSession() error  { f.initSessionCalls++; return nil }
 
 func (f *fakeFilters) GetCategories(groupOneID string) ([]struct{ ID, Name string }, error) {
 	if groupOneID != "94" {

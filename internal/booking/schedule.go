@@ -77,16 +77,28 @@ func parseScheduleCSV(f *os.File, name string) ([]bookingGroup, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", name, err)
 	}
+	// The header must actually BE a header: a file saved without one would
+	// otherwise silently lose its first booking group to the index-based skip.
+	if len(records) > 0 && strings.TrimSpace(records[0][0]) != "priority" {
+		return nil, fmt.Errorf("%s: first row %q is not the header (expected it to start with \"priority\")", name, records[0][0])
+	}
 	var groups []bookingGroup
 	for i, rec := range records {
 		if i == 0 {
 			continue // header
 		}
-		priStr, venue, sub, activity, hoursField := rec[0], rec[1], rec[2], rec[3], rec[4]
-		if strings.TrimSpace(venue) == "" || strings.TrimSpace(sub) == "" || strings.TrimSpace(activity) == "" {
+		// Trim every field: catalog and facility matching are exact-string, so
+		// stray padding (quoted-field spaces survive TrimLeadingSpace) would
+		// silently skip the group at prewarm.
+		priStr := strings.TrimSpace(rec[0])
+		venue := strings.TrimSpace(rec[1])
+		sub := strings.TrimSpace(rec[2])
+		activity := strings.TrimSpace(rec[3])
+		hoursField := rec[4]
+		if venue == "" || sub == "" || activity == "" {
 			return nil, fmt.Errorf("%s row %d: empty venue/sub_venue/activity", name, i+1)
 		}
-		priority, err := strconv.Atoi(strings.TrimSpace(priStr))
+		priority, err := strconv.Atoi(priStr)
 		if err != nil {
 			return nil, fmt.Errorf("%s row %d: bad priority %q: %w", name, i+1, priStr, err)
 		}

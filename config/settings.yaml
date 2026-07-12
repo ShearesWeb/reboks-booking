@@ -1,8 +1,7 @@
 booking_window_days: 62
 fire_time: "09:00:00"
-pre_warm_minutes: 5
+catchup_days: 0
 keepalive_interval_seconds: 30
-search_concurrency: 3
 group_sid: "5456-104358"
 group_one: "NUS Halls & Residential Colleges"
 group_two: "Other Sports Activity"

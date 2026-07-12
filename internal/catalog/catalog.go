@@ -154,13 +154,6 @@ func scrapeWith(ctx context.Context, c filterClient, sid, groupOneID, groupOneNa
 	return cat, deriveFacilities(cat), nil
 }
 
-// DeriveFacilities is the exported form of deriveFacilities for callers (the
-// reconcile CLI) that load a catalog from disk and need its desired-state
-// facility set without re-scraping.
-func DeriveFacilities(cat *model.Catalog) []model.Facility {
-	return deriveFacilities(cat)
-}
-
 // deriveFacilities collapses the activity-grained catalog into distinct
 // (venue, sub_venue) pairs, each tagged type=reboks, active=true. Order is
 // first-seen so the output is deterministic for tests and diffs. ID stays 0:

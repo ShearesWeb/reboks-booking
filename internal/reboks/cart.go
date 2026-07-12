@@ -2,6 +2,7 @@ package reboks
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/url"
 	"regexp"
 	"strings"
@@ -70,7 +71,9 @@ func parseCartDeletions(html string) []cartDeletion {
 }
 
 // ClearCart ports clearCart: re-fetch /cart (refreshes csrf) before EACH delete
-// POST; stop on empty cart, non-ok delete, or the 500-guard. Returns count.
+// POST; stop on empty cart or the 500-guard. Returns count. A non-2xx delete is
+// an ERROR, not a silent break: items left in the cart get checked out with the
+// next run's bookings, so the caller must know the clear was incomplete.
 func (c *Client) ClearCart() (int, error) {
 	deleted := 0
 	for guard := 0; guard < 500; guard++ {
@@ -92,29 +95,19 @@ func (c *Client) ClearCart() (int, error) {
 			return deleted, err
 		}
 		if res.StatusCode < 200 || res.StatusCode >= 300 {
-			break
+			return deleted, fmt.Errorf("clear cart: delete item %s: status %d (cart not empty)", d.itemID, res.StatusCode)
 		}
 		deleted++
 	}
 	return deleted, nil
 }
 
-// AddToCart ports addToCart with the spec §6 3x retry: GET the add-to-cart URL
-// built from the current csrf; success = res.ok. Retries up to 3 attempts.
+// AddToCart GETs the add-to-cart URL built from the current csrf; success =
+// res.ok. Single attempt: the booking layer's retry queue owns retries, so a
+// second retry layer here would multiply attempts (3x3=9) and hold a firing
+// slot through the backoff.
 func (c *Client) AddToCart(resultRows, params string) (bool, error) {
-	var lastErr error
-	for attempt := 0; attempt < 3; attempt++ {
-		path := BuildAddToCartURL(c.CSRF(), resultRows, params)
-		ok, err := c.Get(path)
-		if err != nil {
-			lastErr = err
-			continue
-		}
-		if ok {
-			return true, nil
-		}
-	}
-	return false, lastErr
+	return c.Get(BuildAddToCartURL(c.CSRF(), resultRows, params))
 }
 
 // Checkout ports checkout: refresh csrf via GET /cart, POST /cart with

@@ -13,7 +13,7 @@ import (
 
 func TestFinalize_dryRunSkipsCheckoutAndClear(t *testing.T) {
 	f := &fakeSearcher{searchHTML: oneRowSearchHTML}
-	rows, err := finalize(context.Background(), f, true /*dryRun*/, "remark", map[string]int{})
+	rows, err := finalize(context.Background(), f, true /*dryRun*/, "remark", map[slotKey]int{})
 	if err != nil {
 		t.Fatalf("err: %v", err)
 	}
@@ -39,7 +39,8 @@ func TestFinalize_liveCheckoutBuildsBookingRows(t *testing.T) {
 		},
 		ok: true,
 	}
-	rows, err := finalize(context.Background(), f, false /*dryRun*/, "remark", map[string]int{"Stadium Field 1": 1})
+	idBySlot := map[slotKey]int{{sub: "Stadium Field 1", date: "2026-08-25", hour: 19}: 1}
+	rows, err := finalize(context.Background(), f, false /*dryRun*/, "remark", idBySlot)
 	if err != nil {
 		t.Fatalf("err: %v", err)
 	}
@@ -51,18 +52,23 @@ func TestFinalize_liveCheckoutBuildsBookingRows(t *testing.T) {
 	}
 }
 
-func TestFinalize_liveCheckoutFailureNoRows(t *testing.T) {
+func TestFinalize_liveCheckoutFailureIsErrorAfterRetry(t *testing.T) {
 	f := &checkoutSearcher{
 		fakeSearcher: fakeSearcher{},
 		cart:         []model.CartItem{{SubVenue: "Stadium Field 1", Date: "2026-08-25", TimeFrom: "7:00 PM", TimeTo: "8:00 PM"}},
-		ok:           false, // checkout fails
+		ok:           false, // checkout never reaches the success page
 	}
-	rows, err := finalize(context.Background(), f, false, "remark", map[string]int{"Stadium Field 1": 1})
-	if err != nil {
-		t.Fatalf("err: %v", err)
+	idBySlot := map[slotKey]int{{sub: "Stadium Field 1", date: "2026-08-25", hour: 19}: 1}
+	rows, err := finalize(context.Background(), f, false, "remark", idBySlot)
+	if err == nil {
+		t.Fatal("checkout failure with a non-empty cart must be an error (slots were secured then lost)")
 	}
 	if rows != nil {
 		t.Fatalf("checkout failure still produced %d rows", len(rows))
+	}
+	// One retry: soft failure is attempted twice before giving up.
+	if n := atomic.LoadInt32(&f.checkoutN); n != 2 {
+		t.Fatalf("Checkout called %d times, want 2 (initial + one retry)", n)
 	}
 }
 
@@ -94,12 +100,12 @@ func TestDryRunFireThenFinalize_zeroMutations(t *testing.T) {
 			if err != nil {
 				t.Fatalf("fireGroup err: %v", err)
 			}
-			if added {
-				t.Fatal("dry-run fireGroup reported added")
+			if len(added) != 0 {
+				t.Fatal("dry-run fireGroup reported added hours")
 			}
 		}
 	}
-	rows, err := finalize(context.Background(), f, true, "remark", map[string]int{"Stadium Field 1": 1})
+	rows, err := finalize(context.Background(), f, true, "remark", map[slotKey]int{})
 	if err != nil {
 		t.Fatalf("finalize err: %v", err)
 	}
@@ -112,26 +118,59 @@ func TestDryRunFireThenFinalize_zeroMutations(t *testing.T) {
 	}
 }
 
-func TestActiveFacilityIDsBySubVenue_onlyActiveKeyedBySubVenue(t *testing.T) {
+func TestActiveFacilityIDsByVenueSub_onlyActiveVenueQualified(t *testing.T) {
 	facs := []model.Facility{
 		{ID: 1, Venue: "UTown", SubVenue: "Stadium Field 1", Active: true},
 		{ID: 2, Venue: "UTown", SubVenue: "Stadium Field 2", Active: false},
 		{ID: 3, Venue: "Kent Ridge", SubVenue: "Court A", Active: true},
+		// Same sub-venue name under a different venue must get its own key
+		// (real catalog case: identical swimming-lane names under two pools).
+		{ID: 4, Venue: "Kent Ridge Indoor", SubVenue: "Court A", Active: true},
 	}
-	got := activeFacilityIDsBySubVenue(facs)
-	want := map[string]int{"Stadium Field 1": 1, "Court A": 3}
+	got := activeFacilityIDsByVenueSub(facs)
+	want := map[string]int{
+		venueSubKey("UTown", "Stadium Field 1"):     1,
+		venueSubKey("Kent Ridge", "Court A"):        3,
+		venueSubKey("Kent Ridge Indoor", "Court A"): 4,
+	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v, want %+v", got, want)
 	}
-	if _, ok := got["Stadium Field 2"]; ok {
-		t.Fatal("inactive facility's sub-venue leaked into map")
+	if _, ok := got[venueSubKey("UTown", "Stadium Field 2")]; ok {
+		t.Fatal("inactive facility leaked into map")
 	}
 }
 
-func TestActiveFacilityIDsBySubVenue_empty(t *testing.T) {
-	got := activeFacilityIDsBySubVenue(nil)
+func TestActiveFacilityIDsByVenueSub_empty(t *testing.T) {
+	got := activeFacilityIDsByVenueSub(nil)
 	if len(got) != 0 {
 		t.Fatalf("got %+v, want empty map", got)
+	}
+}
+
+func TestBuildSlotFacilityMap_ambiguousSlotIsError(t *testing.T) {
+	idByVenueSub := map[string]int{
+		venueSubKey("Indoor Pool", "Swimming Lane 4"):  10,
+		venueSubKey("Outdoor Pool", "Swimming Lane 4"): 20,
+	}
+	shotsByISO := map[string][]shot{
+		"2026-09-12": {
+			{Group: bookingGroup{Venue: "Indoor Pool", SubVenue: "Swimming Lane 4"}, Wanted: map[int]bool{19: true}},
+			{Group: bookingGroup{Venue: "Outdoor Pool", SubVenue: "Swimming Lane 4"}, Wanted: map[int]bool{19: true}},
+		},
+	}
+	if _, err := buildSlotFacilityMap(shotsByISO, idByVenueSub); err == nil {
+		t.Fatal("same (sub,date,hour) under two venues must be a hard error — cart items cannot be attributed")
+	}
+	// Different hours do not collide.
+	shotsByISO["2026-09-12"][1].Wanted = map[int]bool{20: true}
+	m, err := buildSlotFacilityMap(shotsByISO, idByVenueSub)
+	if err != nil {
+		t.Fatalf("unexpected err: %v", err)
+	}
+	if m[slotKey{sub: "Swimming Lane 4", date: "2026-09-12", hour: 19}] != 10 ||
+		m[slotKey{sub: "Swimming Lane 4", date: "2026-09-12", hour: 20}] != 20 {
+		t.Fatalf("map = %+v, want hour 19 -> 10, hour 20 -> 20", m)
 	}
 }
 
@@ -180,14 +219,17 @@ func TestOpenPrimeShot_falseWhenNothingResolves(t *testing.T) {
 func TestFilterGroupsWithFacilityID_keepsOnlyGroupsWithID(t *testing.T) {
 	groupsByWeekday := map[time.Weekday][]bookingGroup{
 		time.Monday: {
-			{SubVenue: "Stadium Field 1"},
-			{SubVenue: "Unreconciled Court"},
+			{Venue: "UTown", SubVenue: "Stadium Field 1"},
+			{Venue: "UTown", SubVenue: "Unreconciled Court"},
 		},
 		time.Tuesday: {
-			{SubVenue: "Court A"},
+			{Venue: "Kent Ridge", SubVenue: "Court A"},
 		},
 	}
-	idBySub := map[string]int{"Stadium Field 1": 1, "Court A": 3}
+	idBySub := map[string]int{
+		venueSubKey("UTown", "Stadium Field 1"): 1,
+		venueSubKey("Kent Ridge", "Court A"):    3,
+	}
 
 	kept, total := filterGroupsWithFacilityID(groupsByWeekday, idBySub)
 
@@ -204,7 +246,7 @@ func TestFilterGroupsWithFacilityID_keepsOnlyGroupsWithID(t *testing.T) {
 
 func TestFilterGroupsWithFacilityID_dropsAllYieldsZeroTotal(t *testing.T) {
 	groupsByWeekday := map[time.Weekday][]bookingGroup{
-		time.Monday: {{SubVenue: "Not Reconciled"}},
+		time.Monday: {{Venue: "V", SubVenue: "Not Reconciled"}},
 	}
 	kept, total := filterGroupsWithFacilityID(groupsByWeekday, map[string]int{})
 

@@ -8,8 +8,6 @@ import (
 	"sync"
 	"time"
 
-	"golang.org/x/sync/semaphore"
-
 	"github.com/ShearesWeb/reboks-booking/internal/config"
 	"github.com/ShearesWeb/reboks-booking/internal/db"
 	"github.com/ShearesWeb/reboks-booking/internal/model"
@@ -62,8 +60,11 @@ func startKeepalive(ctx context.Context, intervalSeconds int, tick func()) func(
 
 // finalize runs the post-fire step. In dry-run it is a strict no-op (no GetCart,
 // no Checkout, no ClearCart, no DB rows). In live mode it reads the cart, checks
-// out, and on success returns the per-hour FacilityBooking rows to insert.
-func finalize(ctx context.Context, sr searcher, dryRun bool, remark string, facilityIDByVenueSub map[string]int) ([]model.FacilityBooking, error) {
+// out (one retry on a soft failure), and on success returns the per-hour
+// FacilityBooking rows to insert. A checkout that never reaches the success
+// page with a non-empty cart is an ERROR: slots were secured and then lost, and
+// the summary must say so instead of reporting "nothing available".
+func finalize(ctx context.Context, sr searcher, dryRun bool, remark string, idBySlot map[slotKey]int) ([]model.FacilityBooking, error) {
 	if dryRun {
 		return nil, nil
 	}
@@ -75,38 +76,49 @@ func finalize(ctx context.Context, sr searcher, dryRun bool, remark string, faci
 		return nil, nil
 	}
 	ok, err := sr.Checkout(remark)
+	if err == nil && !ok {
+		log.Print("checkout: success page not reached — retrying once")
+		ok, err = sr.Checkout(remark)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("checkout: %w", err)
 	}
 	if !ok {
-		return nil, nil
+		return nil, fmt.Errorf("checkout failed: cart held %d item(s) but the success page was never reached", len(cart))
 	}
-	return bookingRowsFromCart(cart, facilityIDByVenueSub)
+	return bookingRowsFromCart(cart, idBySlot)
 }
 
-// activeFacilityIDsBySubVenue builds the sub-venue→id map used for the
-// post-checkout write, from the reconciled facilities table (active reboks rows).
-// Cart items carry only sub-venue, so the write keys on sub-venue.
-func activeFacilityIDsBySubVenue(facs []model.Facility) map[string]int {
+// venueSubKey is the venue-qualified facility key. Sub-venue names repeat
+// across venues (identical swimming-lane/court names under different venues),
+// so nothing may key on sub-venue alone.
+func venueSubKey(venue, sub string) string {
+	return venue + "\x00" + sub
+}
+
+// activeFacilityIDsByVenueSub builds the (venue, sub-venue)→id map used for the
+// post-checkout write and the collation, from the reconciled facilities table
+// (active reboks rows).
+func activeFacilityIDsByVenueSub(facs []model.Facility) map[string]int {
 	m := make(map[string]int, len(facs))
 	for _, f := range facs {
 		if f.Active {
-			m[f.SubVenue] = f.ID
+			m[venueSubKey(f.Venue, f.SubVenue)] = f.ID
 		}
 	}
 	return m
 }
 
 // filterGroupsWithFacilityID returns a new map keeping only the groups whose
-// SubVenue has an entry in idBySub (groups that can't be written even if
-// booked are dropped), plus the total count of groups kept across all
+// (venue, sub-venue) has an entry in idByVenueSub (groups that can't be written
+// even if booked are dropped), plus the total count of groups kept across all
 // weekdays. Pure: no logging, no mutation of the input map.
-func filterGroupsWithFacilityID(groupsByWeekday map[time.Weekday][]bookingGroup, idBySub map[string]int) (kept map[time.Weekday][]bookingGroup, total int) {
+func filterGroupsWithFacilityID(groupsByWeekday map[time.Weekday][]bookingGroup, idByVenueSub map[string]int) (kept map[time.Weekday][]bookingGroup, total int) {
 	kept = make(map[time.Weekday][]bookingGroup, len(groupsByWeekday))
 	for wd, gs := range groupsByWeekday {
 		var keptGroups []bookingGroup
 		for _, g := range gs {
-			if _, ok := idBySub[g.SubVenue]; ok {
+			if _, ok := idByVenueSub[venueSubKey(g.Venue, g.SubVenue)]; ok {
 				keptGroups = append(keptGroups, g)
 			}
 		}
@@ -114,6 +126,29 @@ func filterGroupsWithFacilityID(groupsByWeekday map[time.Weekday][]bookingGroup,
 		total += len(keptGroups)
 	}
 	return kept, total
+}
+
+// buildSlotFacilityMap flattens the post-collation shots into the
+// (sub, date, hour)→facility-id map used to resolve cart items (which carry no
+// venue) and to snapshot the attempted set for the summary. Two shots mapping
+// the same (sub, date, hour) to DIFFERENT facilities is a hard error: the cart
+// line would be ambiguous and the DB write could credit the wrong facility.
+func buildSlotFacilityMap(shotsByISO map[string][]shot, idByVenueSub map[string]int) (map[slotKey]int, error) {
+	out := make(map[slotKey]int)
+	for iso, shots := range shotsByISO {
+		for _, sh := range shots {
+			fid := idByVenueSub[venueSubKey(sh.Group.Venue, sh.Group.SubVenue)]
+			for h := range sh.Wanted {
+				k := slotKey{sub: sh.Group.SubVenue, date: iso, hour: h}
+				if prev, dup := out[k]; dup && prev != fid {
+					return nil, fmt.Errorf("ambiguous schedule: %q %s hour %d is booked under two venues (facilities %d and %d) — cart items cannot be attributed",
+						sh.Group.SubVenue, iso, h, prev, fid)
+				}
+				out[k] = fid
+			}
+		}
+	}
+	return out, nil
 }
 
 // Run is the live-fire orchestration, split into a serial pre-warm phase and a
@@ -127,6 +162,17 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 		return nil, fmt.Errorf("init exclusive session: %w", err)
 	}
 
+	// group_filter_two must be the NUMERIC category id in every search URL.
+	// settings.yaml may carry the human category name; resolve it once here.
+	if !allDigits(s.GroupTwo) {
+		id, rerr := c.ResolveCategoryID(s.GroupTwo)
+		if rerr != nil {
+			return nil, fmt.Errorf("prewarm: %w", rerr)
+		}
+		log.Printf("prewarm: resolved group_two %q -> id %s", s.GroupTwo, id)
+		s.GroupTwo = id
+	}
+
 	groupsByWeekday, err := LoadWeekdaySchedules(schedulesDir)
 	if err != nil {
 		return nil, fmt.Errorf("load schedules: %w", err)
@@ -137,14 +183,14 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 	if err != nil {
 		return nil, fmt.Errorf("list facilities: %w", err)
 	}
-	facilityIDByVenueSub := activeFacilityIDsBySubVenue(facs)
+	facilityIDByVenueSub := activeFacilityIDsByVenueSub(facs)
 
-	// Drop groups whose sub-venue has no active facility id (can't be written
-	// even if booked). Log each drop before handing off to the pure filter.
+	// Drop groups whose (venue, sub-venue) has no active facility id (can't be
+	// written even if booked). Log each drop before handing off to the pure filter.
 	for _, gs := range groupsByWeekday {
 		for _, g := range gs {
-			if _, ok := facilityIDByVenueSub[g.SubVenue]; !ok {
-				log.Printf("  prewarm: %s: no facility id (not reconciled) — skipping group", g.SubVenue)
+			if _, ok := facilityIDByVenueSub[venueSubKey(g.Venue, g.SubVenue)]; !ok {
+				log.Printf("  prewarm: %s / %s: no facility id (not reconciled) — skipping group", g.Venue, g.SubVenue)
 			}
 		}
 	}
@@ -155,8 +201,9 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 
 	now := time.Now()
 	target := CalcTargetDate(now, s.BookingWindowDays)
-	window := []time.Time{target} // single-date fire: only the newly-opened target date
-	log.Printf("target=%s (single-date fire)", target.Format("2006-01-02"))
+	window := BuildWindow(target, s.CatchupDays)
+	log.Printf("target=%s catchup_days=%d (%d-date window, newest first)",
+		target.Format("2006-01-02"), s.CatchupDays, len(window))
 
 	// Precompute per-(date,group) shots off the hot path.
 	shotsByISO, skipped := buildShots(groupsByWeekday, window, ix)
@@ -164,9 +211,49 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 		log.Printf("  prewarm: %s", msg)
 	}
 
-	// Clear a prior run's stale cart now (live only) — no reason to wait for fire.
+	// Collate: drop (shot,hour) pairs already secured in facility_bookings so
+	// the catch-up wave re-fires only what is still missing. Read-only, so it
+	// also runs in dry-run for parity.
+	type venueSub struct{ venue, sub string }
+	facByID := make(map[int]venueSub, len(facs))
+	subByFacilityID := make(map[int]string, len(facs))
+	for _, f := range facs {
+		facByID[f.ID] = venueSub{venue: f.Venue, sub: f.SubVenue}
+		subByFacilityID[f.ID] = f.SubVenue
+	}
+	preRows, err := store.ListBookedSlots(ctx, window)
+	if err != nil {
+		return nil, fmt.Errorf("list booked slots: %w", err)
+	}
+	preBookedSet := make(map[collateKey]bool, len(preRows))
+	for _, b := range preRows {
+		if vs, ok := facByID[b.FacilityID]; ok {
+			preBookedSet[collateKey{venue: vs.venue, sub: vs.sub, date: b.BookedDate.Format("2006-01-02"), hour: b.Hour}] = true
+		}
+	}
+	var preBooked int
+	shotsByISO, preBooked = collateShots(shotsByISO, preBookedSet)
+	if preBooked > 0 {
+		log.Printf("collate: skipped %d already-booked slot-hours", preBooked)
+	}
+
+	// Snapshot the attempted set BEFORE firing: fireShot consumes shot.Wanted
+	// hours as they are secured. idBySlot both resolves cart items to facility
+	// ids (fail-fast on cross-venue ambiguity) and is the summary denominator.
+	idBySlot, err := buildSlotFacilityMap(shotsByISO, facilityIDByVenueSub)
+	if err != nil {
+		return nil, err
+	}
+
+	// Clear a prior run's stale cart now (live only) — no reason to wait for
+	// fire. An incomplete clear is fatal: whatever stays in the cart would be
+	// checked out with this run's bookings.
 	if !dryRun {
-		if n, _ := c.ClearCart(); n > 0 {
+		n, cerr := c.ClearCart()
+		if cerr != nil {
+			return nil, fmt.Errorf("prewarm clear cart (%d deleted): %w", n, cerr)
+		}
+		if n > 0 {
 			log.Printf("prewarm: cleared %d stale cart items", n)
 		}
 	}
@@ -215,62 +302,102 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 
 	// ================= HOT PATH (concurrent, at fire) =================
 	log.Print("=== FIRING ===")
-	sem := semaphore.NewWeighted(int64(maxInt(1, s.SearchConcurrency)))
+	targetISO := target.Format("2006-01-02")
+	totalShots := 0
+	for _, shots := range shotsByISO {
+		totalShots += len(shots)
+	}
+	// fireShot runs ONE attempt and reports whether the shot is resolved
+	// (everything wanted secured, or nothing left worth retrying). Hours that
+	// were added are consumed from sh.Wanted, so a partial fill re-queues only
+	// the missing hours. Unresolved shots go to the retry queue; a retry is
+	// worthwhile on any error, and on missing hours only for the target date
+	// (it opens at fire time, so the first search can race the server's window
+	// flip). Older catch-up dates have been open for days — missing there means
+	// taken, not early.
+	fireShot := func(sh shot) bool {
+		searchURL := reboks.BuildSearchURL(s, sh.IDs, sh.Human, sh.Human, c.CSRF())
+		added, ferr := fireGroup(ctx, c, solver, searchURL, sh.Fallback, sh.Wanted, dryRun)
+		if ferr != nil {
+			log.Printf("  %s %s: %v", sh.Group.SubVenue, sh.ISO, ferr)
+			return false
+		}
+		if len(added) > 0 {
+			for h := range added {
+				delete(sh.Wanted, h)
+			}
+			log.Printf("  %s %s: added %d hour(s), %d still wanted", sh.Group.SubVenue, sh.ISO, len(added), len(sh.Wanted))
+		}
+		if len(sh.Wanted) == 0 {
+			return true
+		}
+		return dryRun || sh.ISO != targetISO
+	}
+	retries := newRetryQueue(ctx, totalShots, fireShot)
+
+	// Dates fire serially, newest first (t-0, t-1, ...): the freshly-opened
+	// target is the contested race, so it gets the wire first.
 	for _, date := range window {
-		iso := date.Format("2006-01-02")
-		shots := shotsByISO[iso]
+		shots := shotsByISO[date.Format("2006-01-02")]
 		if len(shots) == 0 {
 			continue
 		}
-		fire := func(sh shot) {
-			searchURL := reboks.BuildSearchURL(s, sh.IDs, sh.Human, sh.Human, c.CSRF())
-			added, ferr := fireGroup(ctx, c, solver, searchURL, sh.Fallback, sh.Group.Hours, dryRun)
-			if ferr != nil {
-				log.Printf("  %s %s: %v", sh.Group.SubVenue, iso, ferr)
-				return
-			}
-			if added {
-				log.Printf("  %s %s: added", sh.Group.SubVenue, iso)
-			}
+		if err := ctx.Err(); err != nil {
+			break
 		}
-
-		// Solo-prime the first shot of EVERY date (serial) so a fresh captcha is
-		// solved once before the burst — closes the lastSearchHTML race and lets
-		// the burst ride the solved session.
-		var wg sync.WaitGroup
-		runOne := func(sh shot) {
-			defer wg.Done()
-			defer sem.Release(1)
-			fire(sh)
-		}
-		fire(shots[0])
-		for i := 1; i < len(shots); i++ {
-			if err := sem.Acquire(ctx, 1); err != nil {
-				log.Printf("  %s: acquire aborted: %v", iso, err)
+		// Solo-prime the first shot of EVERY date so a fresh captcha is solved
+		// once before the waves — closes the lastSearchHTML race and lets the
+		// waves ride the solved session. The prime is the captcha GATE: the spec
+		// says dispatch only after the fire-time solve, so a failed prime is
+		// retried SERIALLY here (bounded: maxShotRetries × 1s/2s/4s), never
+		// concurrently with the waves it is supposed to gate. If it still fails,
+		// dispatch anyway — the failure may not be captcha-related, and each
+		// wave shot self-gates on the singleflight solver if a challenge is up.
+		for attempt := 0; ; attempt++ {
+			if fireShot(shots[0]) {
 				break
 			}
-			wg.Add(1)
-			go runOne(shots[i])
+			if attempt >= maxShotRetries {
+				log.Printf("  prime %s %s: unresolved after %d serial retries — dispatching waves anyway",
+					shots[0].Group.SubVenue, shots[0].ISO, maxShotRetries)
+				break
+			}
+			if !sleepCtx(ctx, retryBackoff(attempt+1)) {
+				break
+			}
 		}
-		wg.Wait()
+		// Waves by CSV priority tier: one goroutine per shot, full barrier
+		// between tiers. Failures fall to the retry queue instead of blocking
+		// the wave, so the barrier is only as slow as the slowest first attempt.
+		for _, wave := range wavesByPriority(shots[1:]) {
+			var wg sync.WaitGroup
+			for _, sh := range wave {
+				wg.Add(1)
+				go func(sh shot) {
+					defer wg.Done()
+					if !fireShot(sh) {
+						retries.push(sh, 0)
+					}
+				}(sh)
+			}
+			wg.Wait()
+		}
 	}
+	// All waves done; wait for the retry tail before checkout.
+	retries.Drain()
 
 	// ================= CHECKOUT + WRITE (live only) =================
 	remark := "booking"
-	bookings, err := finalize(ctx, c, dryRun, remark, facilityIDByVenueSub)
+	bookings, err := finalize(ctx, c, dryRun, remark, idBySlot)
 	if err != nil {
 		return nil, err
 	}
-	sum := &Summary{DryRun: dryRun, Target: target.Format("2006-01-02"), Dates: len(window)}
+	sum := &Summary{DryRun: dryRun, Target: targetISO, Dates: len(window), PreBooked: preBooked}
 	if dryRun {
 		log.Print("DRY RUN — no checkout, no DB write")
 		return sum, nil
 	}
 
-	subByFacilityID := make(map[int]string, len(facilityIDByVenueSub))
-	for sub, id := range facilityIDByVenueSub {
-		subByFacilityID[id] = sub
-	}
 	for _, b := range bookings {
 		if ierr := store.InsertBooking(ctx, b); ierr != nil {
 			log.Printf("  insert booking facility=%d %s h=%d: %v", b.FacilityID, b.BookedDate.Format("2006-01-02"), b.Hour, ierr)
@@ -283,9 +410,24 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 	}
 	log.Printf("wrote %d facility_bookings rows", len(bookings))
 
-	sum.Total, sum.Missed = summarizeScheduledByWeekday(groupsByWeekday, window, sum.Booked)
-	log.Printf("summary: booked %d / %d scheduled (%d missed)", len(sum.Booked), sum.Total, len(sum.Missed))
+	sum.Total, sum.Missed = summarizeDesired(idBySlot, sum.Booked)
+	log.Printf("summary: booked %d / %d attempted (%d missed, %d pre-booked)",
+		len(sum.Booked), sum.Total, len(sum.Missed), preBooked)
 	return sum, nil
+}
+
+// allDigits reports whether s is non-empty and entirely ASCII digits (a
+// numeric REBOKS id rather than a display name).
+func allDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 // openPrimeShot builds a keepalive-as-search shot on an already-open date
@@ -311,11 +453,4 @@ func openPrimeShot(groupsByWeekday map[time.Weekday][]bookingGroup, target time.
 		}
 	}
 	return shot{}, false
-}
-
-func maxInt(a, b int) int {
-	if a > b {
-		return a
-	}
-	return b
 }

@@ -4,25 +4,20 @@ package model
 
 import "time"
 
-// FacilityType mirrors enum.facility_type.
+// FacilityType mirrors enum.facility_type. Only the values the bot actually
+// writes or seeds are named here; the full enum lives in the intranet schema.
 type FacilityType string
 
 const (
-	FacilitySheares  FacilityType = "sheares"
-	FacilityReboks   FacilityType = "reboks"
-	FacilityNUS      FacilityType = "nus"
-	FacilityExternal FacilityType = "external"
+	FacilitySheares FacilityType = "sheares"
+	FacilityReboks  FacilityType = "reboks"
 )
 
-// BookingStatus mirrors enum.booking_status.
+// BookingStatus mirrors enum.booking_status. The bot only ever relies on the
+// DB default 'available'; the claims trigger owns the other transitions.
 type BookingStatus string
 
-const (
-	StatusAvailable  BookingStatus = "available"
-	StatusPending    BookingStatus = "pending"
-	StatusConflicted BookingStatus = "conflicted"
-	StatusConfirmed  BookingStatus = "confirmed"
-)
+const StatusAvailable BookingStatus = "available"
 
 // Facility is a catalog row in facilities. csv tags drive planear's
 // field-level RecordUpdate.Changes (only tagged fields are diffed for updates).

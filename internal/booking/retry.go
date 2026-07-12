@@ -1,0 +1,107 @@
+package booking
+
+import (
+	"context"
+	"log"
+	"sync"
+	"time"
+)
+
+// Retry policy: a shot that fails its wave attempt gets up to maxShotRetries
+// more attempts, each preceded by exponential backoff (1s, 2s, 4s). Retries run
+// on a small dedicated worker pool fed by a channel, so a retrying shot never
+// occupies a wave goroutine and the backoff never stalls wave dispatch.
+const (
+	maxShotRetries   = 3
+	retryWorkerCount = 2
+)
+
+// retryBackoffBase is the backoff unit (shrunk in tests).
+var retryBackoffBase = time.Second
+
+// retryBackoff returns the delay before retry n (1-based): 1s, 2s, 4s.
+func retryBackoff(n int) time.Duration {
+	return retryBackoffBase * time.Duration(1<<(n-1))
+}
+
+// sleepCtx sleeps for d or until ctx is cancelled; reports whether the full
+// sleep elapsed.
+func sleepCtx(ctx context.Context, d time.Duration) bool {
+	select {
+	case <-ctx.Done():
+		return false
+	case <-time.After(d):
+		return true
+	}
+}
+
+// retryItem is one queued re-attempt. retriesDone counts retries already
+// consumed (0 = only the wave attempt has run).
+type retryItem struct {
+	sh          shot
+	retriesDone int
+}
+
+// retryQueue drains failed shots through fire on retryWorkerCount workers.
+// Each unresolved item holds one wg count from push until it terminally
+// resolves (success, retries exhausted, or ctx cancelled), so Drain can block
+// checkout until every retry has settled. The channel is buffered to the total
+// shot count — a shot has at most one outstanding item, so sends never block.
+type retryQueue struct {
+	ch   chan retryItem
+	wg   sync.WaitGroup
+	fire func(sh shot) bool // one attempt; true = resolved (added or nothing left to do)
+}
+
+// newRetryQueue starts the workers. capacity must be >= the total number of
+// shots that can ever be pushed.
+func newRetryQueue(ctx context.Context, capacity int, fire func(sh shot) bool) *retryQueue {
+	q := &retryQueue{ch: make(chan retryItem, capacity), fire: fire}
+	for i := 0; i < retryWorkerCount; i++ {
+		go q.worker(ctx)
+	}
+	return q
+}
+
+// push schedules the next retry for sh after its backoff. retriesDone is the
+// number of retries already consumed; callers push with 0 after a failed wave
+// attempt.
+func (q *retryQueue) push(sh shot, retriesDone int) {
+	if retriesDone >= maxShotRetries {
+		return
+	}
+	q.wg.Add(1)
+	time.AfterFunc(retryBackoff(retriesDone+1), func() {
+		q.ch <- retryItem{sh: sh, retriesDone: retriesDone}
+	})
+}
+
+func (q *retryQueue) worker(ctx context.Context) {
+	for it := range q.ch {
+		if ctx.Err() != nil {
+			q.wg.Done() // cancelled: resolve without firing so Drain can return
+			continue
+		}
+		done := it.retriesDone + 1
+		if q.fire(it.sh) {
+			log.Printf("  retry %d/%d %s %s: resolved", done, maxShotRetries, it.sh.Group.SubVenue, it.sh.ISO)
+			q.wg.Done()
+			continue
+		}
+		if done < maxShotRetries {
+			// Re-arm BEFORE releasing this item's count so wg never hits zero early.
+			q.push(it.sh, done)
+			q.wg.Done()
+			continue
+		}
+		log.Printf("  retry %d/%d %s %s: exhausted", done, maxShotRetries, it.sh.Group.SubVenue, it.sh.ISO)
+		q.wg.Done()
+	}
+}
+
+// Drain blocks until every pushed item has terminally resolved, then stops the
+// workers. Call exactly once, after the last possible push.
+func (q *retryQueue) Drain() {
+	q.wg.Wait()
+	close(q.ch)
+}

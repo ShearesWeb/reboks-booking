@@ -11,11 +11,11 @@ import (
 
 // fakeSearcher records mutating calls; GetHTML returns a canned search page.
 type fakeSearcher struct {
-	searchHTML  string
-	addCalls    int32
-	cartCalls   int32
-	clearCalls  int32
-	checkoutN   int32
+	searchHTML string
+	addCalls   int32
+	cartCalls  int32
+	clearCalls int32
+	checkoutN  int32
 }
 
 func (f *fakeSearcher) GetHTML(path string) (string, error) { return f.searchHTML, nil }
@@ -59,8 +59,8 @@ func TestFireGroup_dryRunDoesNotAddToCart(t *testing.T) {
 	if err != nil {
 		t.Fatalf("err: %v", err)
 	}
-	if added {
-		t.Fatal("dry-run reported a booking added")
+	if len(added) != 0 {
+		t.Fatal("dry-run reported booking hours added")
 	}
 	// SAFETY CONTRACT: dry-run must perform ZERO mutating calls. Assert every
 	// mutating method count is 0 so a future refactor that slips a ClearCart or
@@ -82,8 +82,8 @@ func TestFireGroup_liveAddsInWindowRow(t *testing.T) {
 	if err != nil {
 		t.Fatalf("err: %v", err)
 	}
-	if !added {
-		t.Fatal("live fire did not add the 19:00 row")
+	if !added[19] || len(added) != 1 {
+		t.Fatalf("added = %v, want exactly hour 19", added)
 	}
 	if n := atomic.LoadInt32(&f.addCalls); n != 1 {
 		t.Fatalf("AddToCart called %d times, want 1", n)
@@ -97,8 +97,8 @@ func TestFireGroup_noInWindowRowsSkips(t *testing.T) {
 	if err != nil {
 		t.Fatalf("err: %v", err)
 	}
-	if added {
-		t.Fatal("reported added when no in-window rows")
+	if len(added) != 0 {
+		t.Fatal("reported added hours when no in-window rows")
 	}
 	if n := atomic.LoadInt32(&f.addCalls); n != 0 {
 		t.Fatalf("AddToCart called %d times, want 0", n)

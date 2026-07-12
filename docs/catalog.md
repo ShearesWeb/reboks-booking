@@ -1,7 +1,7 @@
 # REBOKS Venue Catalog
 _Auto-generated on 2026-06-01_
 
-> Use these exact names in your `config/bookings.yaml`.
+> Use these exact names in the `config/schedules/{weekday}.csv` files.
 
 ## NUS Halls & Residential Colleges (ID: 94)
 

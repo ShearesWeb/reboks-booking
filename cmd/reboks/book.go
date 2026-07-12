@@ -32,11 +32,14 @@ func runBook(ctx context.Context, args []string) (err error) {
 	if err != nil {
 		return fmt.Errorf("load settings: %w", err)
 	}
-	// The EventBridge schedule injects FIRE_TIME per wave (09:00 / 12:00). Honor
-	// it so each wave wakes ~5 min early (cron lead), logs in, then fires at its
-	// own exact window — not at the single settings default.
+	// The EventBridge schedule injects FIRE_TIME + CATCHUP_DAYS per wave
+	// (09:00/0 for the single-date morning fire, 12:00/7 for the week catch-up).
+	// Honor them so each wave wakes ~5 min early (cron lead), logs in, then
+	// fires its own window at its own exact time — not the settings defaults.
 	s.FireTime = config.EffectiveFireTime(s.FireTime, os.Getenv("FIRE_TIME"))
-	log.Printf("fire time: %s (FIRE_TIME=%q)", s.FireTime, os.Getenv("FIRE_TIME"))
+	s.CatchupDays = config.EffectiveCatchupDays(s.CatchupDays, os.Getenv("CATCHUP_DAYS"))
+	log.Printf("fire time: %s (FIRE_TIME=%q) catchup days: %d (CATCHUP_DAYS=%q)",
+		s.FireTime, os.Getenv("FIRE_TIME"), s.CatchupDays, os.Getenv("CATCHUP_DAYS"))
 
 	env, err := config.LoadEnv()
 	if err != nil {
