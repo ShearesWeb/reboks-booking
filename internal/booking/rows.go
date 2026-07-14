@@ -2,6 +2,7 @@ package booking
 
 import (
 	"fmt"
+	"log"
 	"strconv"
 	"strings"
 
@@ -78,7 +79,14 @@ func bookingRowsFromCart(items []model.CartItem, idBySlot map[slotKey]int) ([]mo
 		}
 		fid, ok := idBySlot[slotKey{sub: it.SubVenue, date: it.Date, hour: h}]
 		if !ok {
-			return nil, fmt.Errorf("bookingRowsFromCart: no facility id for %q %s hour %d", it.SubVenue, it.Date, h)
+			// Foreign cart item: human-added or stale on the shared account, or a
+			// slot this run never scheduled. Skip it (logged for visibility)
+			// instead of hard-erroring — one unattributed item must not fail the
+			// whole checkout and discard the run's real bookings.
+			// Regression: 2026-07-13, a 07:00 "Outdoor Handball Court 2" item (the
+			// schedule is 19-22) crashed the run and lost every secured slot.
+			log.Printf("bookingRowsFromCart: skipping unattributed cart item %q %s hour %d (not in this run's schedule)", it.SubVenue, it.Date, h)
+			continue
 		}
 		out = append(out, model.FacilityBooking{FacilityID: fid, BookedDate: d, Hour: h})
 	}
