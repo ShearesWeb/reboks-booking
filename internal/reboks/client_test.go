@@ -95,3 +95,26 @@ func TestWarmConnections_firesNConcurrentGets(t *testing.T) {
 		t.Fatalf("warm GETs = %d, want 5", got)
 	}
 }
+
+// TestMaxConnsPerHost_fallbackDefaults asserts every invalid form of
+// REBOKS_MAX_CONNS_PER_HOST (empty, non-numeric, zero, negative) falls back to
+// the 64 default rather than propagating a nonsensical or zero pool ceiling.
+func TestMaxConnsPerHost_fallbackDefaults(t *testing.T) {
+	cases := []struct {
+		name string
+		val  string
+	}{
+		{"empty", ""},
+		{"non-numeric", "abc"},
+		{"zero", "0"},
+		{"negative", "-5"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("REBOKS_MAX_CONNS_PER_HOST", tc.val)
+			if n := MaxConnsPerHost(); n != 64 {
+				t.Fatalf("MaxConnsPerHost() = %d, want 64 (fallback for %q)", n, tc.val)
+			}
+		})
+	}
+}

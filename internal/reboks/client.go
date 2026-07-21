@@ -44,12 +44,14 @@ type Client struct {
 // solo-prime) forever; a bounded failure falls to the retry queue instead.
 const httpTimeout = 30 * time.Second
 
-// maxConnsPerHost is the per-host connection ceiling for the fire-time blast.
+// MaxConnsPerHost is the per-host connection ceiling for the fire-time blast.
 // Go's default MaxIdleConnsPerHost is 2, which serializes concurrent shots onto
 // two sockets (each extra request pays a fresh TLS handshake). Read per call
 // (like reboksBaseURL) so it is env-tunable and testable; default 64 covers the
-// ~40 concurrent shots on a target date.
-func maxConnsPerHost() int {
+// ~40 concurrent shots on a target date. Exported so callers outside this
+// package (the booking package's pre-fire warm-burst sizing) can clamp their
+// own connection-bound tunables to this same ceiling.
+func MaxConnsPerHost() int {
 	if v := os.Getenv("REBOKS_MAX_CONNS_PER_HOST"); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n > 0 {
 			return n
@@ -63,7 +65,7 @@ func maxConnsPerHost() int {
 // instead of handshaking a new connection per request.
 func newTransport() *http.Transport {
 	t := http.DefaultTransport.(*http.Transport).Clone()
-	n := maxConnsPerHost()
+	n := MaxConnsPerHost()
 	t.MaxConnsPerHost = n
 	t.MaxIdleConnsPerHost = n
 	t.MaxIdleConns = n

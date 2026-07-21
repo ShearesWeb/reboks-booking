@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"log"
 	"net/url"
+	"os"
+	"strconv"
 	"sync"
 	"time"
 
@@ -22,6 +24,23 @@ const (
 	connWarmBudget = 2500 * time.Millisecond // cap the warm wait; the rest of connWarmLead lets WaitUntil land on fireAt
 	connWarmCount  = 24
 )
+
+// warmCount is the pre-fire connection-burst size: REBOKS_WARM_COUNT (default
+// connWarmCount), clamped to the pool ceiling so the burst can't exceed the
+// idle connections that will survive to fire. Env-tunable so the burst can be
+// dialled back if REBOKS rate-limits it.
+func warmCount() int {
+	n := connWarmCount
+	if v := os.Getenv("REBOKS_WARM_COUNT"); v != "" {
+		if p, err := strconv.Atoi(v); err == nil && p > 0 {
+			n = p
+		}
+	}
+	if max := reboks.MaxConnsPerHost(); n > max {
+		n = max
+	}
+	return n
+}
 
 // searcher is the subset of *reboks.Client the fire path uses. Splitting it out
 // lets tests inject a fake that records every mutating call, so the --dry-run
@@ -380,11 +399,12 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 	fireAt := FireTimestamp(now, s.FireTime)
 	WaitUntil(ctx, fireAt.Add(-connWarmLead))
 	if ctx.Err() == nil {
+		n := warmCount()
 		warmed := make(chan struct{})
-		go func() { c.WarmConnections("/home", connWarmCount); close(warmed) }()
+		go func() { c.WarmConnections("/home", n); close(warmed) }()
 		select {
 		case <-warmed:
-			log.Printf("prewarm: opened %d warm connection(s) before fire", connWarmCount)
+			log.Printf("prewarm: opened %d warm connection(s) before fire", n)
 		case <-time.After(connWarmBudget):
 			log.Printf("prewarm: warm burst still in flight after %s — proceeding to fire on time", connWarmBudget)
 		case <-ctx.Done():

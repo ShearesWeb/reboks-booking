@@ -10,7 +10,10 @@ import (
 // Retry policy: a shot that fails its wave attempt gets up to maxShotRetries
 // more attempts, each preceded by exponential backoff (1s, 2s, 4s). Retries run
 // on a small dedicated worker pool fed by a channel, so a retrying shot never
-// occupies a wave goroutine and the backoff never stalls wave dispatch.
+// occupies a wave goroutine and the backoff never stalls wave dispatch. The
+// contested target date is the exception: it gets just ONE immediate
+// (zero-backoff) retry rather than the full ladder — see
+// maxRetriesFor/backoffFor below.
 const (
 	maxShotRetries   = 3
 	retryWorkerCount = 2
@@ -94,7 +97,7 @@ func (q *retryQueue) worker(ctx context.Context) {
 		}
 		done := it.retriesDone + 1
 		if q.fire(it.sh) {
-			log.Printf("  retry %d/%d %s %s: resolved", done, maxShotRetries, it.sh.Group.SubVenue, it.sh.ISO)
+			log.Printf("  retry %d/%d %s %s: resolved", done, q.maxRetriesFor(it.sh), it.sh.Group.SubVenue, it.sh.ISO)
 			q.wg.Done()
 			continue
 		}
@@ -104,7 +107,7 @@ func (q *retryQueue) worker(ctx context.Context) {
 			q.wg.Done()
 			continue
 		}
-		log.Printf("  retry %d/%d %s %s: exhausted", done, maxShotRetries, it.sh.Group.SubVenue, it.sh.ISO)
+		log.Printf("  retry %d/%d %s %s: exhausted", done, q.maxRetriesFor(it.sh), it.sh.Group.SubVenue, it.sh.ISO)
 		q.wg.Done()
 	}
 }
