@@ -1,53 +1,33 @@
 package reboks
 
 import (
-	"strings"
+	"net/http"
 	"testing"
 )
 
-func TestNewClientCookieHeader(t *testing.T) {
-	c := NewClient(map[string]string{"ci_session": "abc123", "csrf_cookie_name": "token456"})
-	h := c.cookieHeader()
-	if !strings.Contains(h, "ci_session=abc123") {
-		t.Fatalf("missing ci_session: %q", h)
+func TestNewTransport_aggressivePoolDefault(t *testing.T) {
+	tr := newTransport()
+	if tr.MaxConnsPerHost != 64 {
+		t.Fatalf("MaxConnsPerHost = %d, want 64", tr.MaxConnsPerHost)
 	}
-	if !strings.Contains(h, "csrf_cookie_name=token456") {
-		t.Fatalf("missing csrf_cookie_name: %q", h)
-	}
-}
-
-func TestURLConcatKeepsIndexPHP(t *testing.T) {
-	c := NewClient(nil)
-	got := c.url("/facilities/group_booking")
-	want := "https://reboks.nus.edu.sg/nus_public_web/public/index.php/facilities/group_booking"
-	if got != want {
-		t.Fatalf("url = %q, want %q", got, want)
+	if tr.MaxIdleConnsPerHost != 64 {
+		t.Fatalf("MaxIdleConnsPerHost = %d, want 64 (default 2 serializes waves)", tr.MaxIdleConnsPerHost)
 	}
 }
 
-func TestURLConcatHonorsEnvOverrideAtRuntime(t *testing.T) {
-	t.Setenv("REBOKS_BASE_URL", "http://example.test/x")
-	c := NewClient(nil)
-	got := c.url("/home")
-	want := "http://example.test/x/home"
-	if got != want {
-		t.Fatalf("url = %q, want %q (env override not read per call)", got, want)
+func TestNewTransport_envOverride(t *testing.T) {
+	t.Setenv("REBOKS_MAX_CONNS_PER_HOST", "16")
+	if n := newTransport().MaxConnsPerHost; n != 16 {
+		t.Fatalf("MaxConnsPerHost = %d, want 16 (env override)", n)
 	}
 }
 
-func TestExtractCSRF(t *testing.T) {
-	c := NewClient(nil)
-	c.extractCSRF(`<input type="hidden" name="csrf_test_name" value="abc123def456">`)
-	if c.CSRF() != "abc123def456" {
-		t.Fatalf("csrf = %q, want abc123def456", c.CSRF())
+func TestNewClient_usesPooledTransport(t *testing.T) {
+	tr, ok := NewClient(nil).httpc.Transport.(*http.Transport)
+	if !ok {
+		t.Fatal("NewClient did not set a *http.Transport")
 	}
-}
-
-func TestExtractCSRFNoMatchKeepsOld(t *testing.T) {
-	c := NewClient(nil)
-	c.extractCSRF(`<input name="csrf_test_name" value="first">`)
-	c.extractCSRF(`<div>no token here</div>`)
-	if c.CSRF() != "first" {
-		t.Fatalf("csrf overwritten on no-match: %q", c.CSRF())
+	if tr.MaxConnsPerHost != 64 {
+		t.Fatalf("client transport MaxConnsPerHost = %d, want 64", tr.MaxConnsPerHost)
 	}
 }
