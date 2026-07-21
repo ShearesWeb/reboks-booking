@@ -126,27 +126,3 @@ func TestCollateShots_noBookedIsPassthrough(t *testing.T) {
 		t.Fatalf("passthrough failed: skipped=%d out=%+v", skipped, out)
 	}
 }
-
-func TestWavesByPriority_partitionsTiersInOrder(t *testing.T) {
-	mk := func(p int, sub string) shot {
-		return shot{Group: bookingGroup{Priority: p, SubVenue: sub}}
-	}
-	// Loader order: priority-sorted.
-	shots := []shot{mk(0, "a"), mk(0, "b"), mk(1, "c"), mk(2, "d"), mk(2, "e"), mk(2, "f")}
-	waves := wavesByPriority(shots)
-	if len(waves) != 3 {
-		t.Fatalf("waves = %d, want 3", len(waves))
-	}
-	if len(waves[0]) != 2 || len(waves[1]) != 1 || len(waves[2]) != 3 {
-		t.Fatalf("wave sizes = %d/%d/%d, want 2/1/3", len(waves[0]), len(waves[1]), len(waves[2]))
-	}
-	if waves[0][0].Group.SubVenue != "a" || waves[2][0].Group.SubVenue != "d" {
-		t.Fatalf("wave contents out of order: %+v", waves)
-	}
-}
-
-func TestWavesByPriority_empty(t *testing.T) {
-	if waves := wavesByPriority(nil); len(waves) != 0 {
-		t.Fatalf("waves = %+v, want none", waves)
-	}
-}

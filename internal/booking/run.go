@@ -201,6 +201,33 @@ func buildSlotFacilityMap(shotsByISO map[string][]shot, idByVenueSub map[string]
 	return out, nil
 }
 
+// fireDate fires one date's shots: prime the first shot with a SINGLE search to
+// clear a fresh fire-time captcha (so the concurrent blast doesn't race the
+// single-flight solver), then blast every remaining shot concurrently. There is
+// NO serial prime retry and NO inter-priority barrier — the shots slice is
+// already priority-sorted, so launching in order gives premium venues the wire
+// first while everything runs in parallel. Unresolved shots (including a failed
+// prime) go to the retry queue.
+func fireDate(shots []shot, fire func(sh shot) bool, retries *retryQueue) {
+	if len(shots) == 0 {
+		return
+	}
+	if !fire(shots[0]) {
+		retries.push(shots[0], 0)
+	}
+	var wg sync.WaitGroup
+	for _, sh := range shots[1:] {
+		wg.Add(1)
+		go func(sh shot) {
+			defer wg.Done()
+			if !fire(sh) {
+				retries.push(sh, 0)
+			}
+		}(sh)
+	}
+	wg.Wait()
+}
+
 // Run is the live-fire orchestration, split into a serial pre-warm phase and a
 // concurrent hot path at fire time.
 func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settings, ix *config.CatalogIndex, solver notify.CaptchaSolver, schedulesDir string, dryRun bool) (*Summary, error) {
@@ -426,43 +453,7 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 		if err := ctx.Err(); err != nil {
 			break
 		}
-		// Solo-prime the first shot of EVERY date so a fresh captcha is solved
-		// once before the waves — closes the lastSearchHTML race and lets the
-		// waves ride the solved session. The prime is the captcha GATE: the spec
-		// says dispatch only after the fire-time solve, so a failed prime is
-		// retried SERIALLY here (bounded: maxShotRetries × 1s/2s/4s), never
-		// concurrently with the waves it is supposed to gate. If it still fails,
-		// dispatch anyway — the failure may not be captcha-related, and each
-		// wave shot self-gates on the singleflight solver if a challenge is up.
-		for attempt := 0; ; attempt++ {
-			if fireShot(shots[0]) {
-				break
-			}
-			if attempt >= maxShotRetries {
-				log.Printf("  prime %s %s: unresolved after %d serial retries — dispatching waves anyway",
-					shots[0].Group.SubVenue, shots[0].ISO, maxShotRetries)
-				break
-			}
-			if !sleepCtx(ctx, retryBackoff(attempt+1)) {
-				break
-			}
-		}
-		// Waves by CSV priority tier: one goroutine per shot, full barrier
-		// between tiers. Failures fall to the retry queue instead of blocking
-		// the wave, so the barrier is only as slow as the slowest first attempt.
-		for _, wave := range wavesByPriority(shots[1:]) {
-			var wg sync.WaitGroup
-			for _, sh := range wave {
-				wg.Add(1)
-				go func(sh shot) {
-					defer wg.Done()
-					if !fireShot(sh) {
-						retries.push(sh, 0)
-					}
-				}(sh)
-			}
-			wg.Wait()
-		}
+		fireDate(shots, fireShot, retries)
 	}
 	// All waves done; wait for the retry tail before checkout.
 	retries.Drain()

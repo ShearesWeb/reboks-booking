@@ -94,18 +94,3 @@ func collateShots(byISO map[string][]shot, booked map[collateKey]bool) (map[stri
 	}
 	return out, skipped
 }
-
-// wavesByPriority partitions a date's priority-sorted shots into firing waves:
-// one wave per distinct Priority value, in ascending order. Wave N+1 dispatches
-// only after every goroutine of wave N has returned.
-func wavesByPriority(shots []shot) [][]shot {
-	var waves [][]shot
-	for _, sh := range shots {
-		if n := len(waves); n == 0 || waves[n-1][0].Group.Priority != sh.Group.Priority {
-			waves = append(waves, []shot{sh})
-			continue
-		}
-		waves[len(waves)-1] = append(waves[len(waves)-1], sh)
-	}
-	return waves
-}
