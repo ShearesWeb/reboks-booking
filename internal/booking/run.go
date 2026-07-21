@@ -18,8 +18,9 @@ import (
 // Connection pre-warming: open connWarmCount connections connWarmLead before fire
 // so the hot-path blast reuses warm TLS sockets instead of handshaking at 09:00:00.
 const (
-	connWarmLead  = 3 * time.Second
-	connWarmCount = 24
+	connWarmLead   = 3 * time.Second
+	connWarmBudget = 2500 * time.Millisecond // cap the warm wait; the rest of connWarmLead lets WaitUntil land on fireAt
+	connWarmCount  = 24
 )
 
 // searcher is the subset of *reboks.Client the fire path uses. Splitting it out
@@ -352,8 +353,15 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 	fireAt := FireTimestamp(now, s.FireTime)
 	WaitUntil(ctx, fireAt.Add(-connWarmLead))
 	if ctx.Err() == nil {
-		c.WarmConnections("/home", connWarmCount)
-		log.Printf("prewarm: opened %d warm connection(s) %s before fire", connWarmCount, connWarmLead)
+		warmed := make(chan struct{})
+		go func() { c.WarmConnections("/home", connWarmCount); close(warmed) }()
+		select {
+		case <-warmed:
+			log.Printf("prewarm: opened %d warm connection(s) before fire", connWarmCount)
+		case <-time.After(connWarmBudget):
+			log.Printf("prewarm: warm burst still in flight after %s — proceeding to fire on time", connWarmBudget)
+		case <-ctx.Done():
+		}
 	}
 	WaitUntil(ctx, fireAt)
 	if err := ctx.Err(); err != nil {
