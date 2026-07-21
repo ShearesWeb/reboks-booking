@@ -54,13 +54,23 @@ func TestBookingRowsFromCart_onePerHourWithFacilityAndDate(t *testing.T) {
 	}
 }
 
-func TestBookingRowsFromCart_unknownSlotIsError(t *testing.T) {
-	items := []cartFixture{{SubVenue: "Mystery Court", Date: "2026-08-25", From: "19:00", To: "20:00"}}
-	_, err := bookingRowsFromCart(toModelCart(items), map[slotKey]int{
-		{sub: "Known", date: "2026-08-25", hour: 19}: 1,
-	})
-	if err == nil {
-		t.Fatal("expected error for unknown cart slot, got nil")
+func TestBookingRowsFromCart_foreignItemSkippedNotError(t *testing.T) {
+	// A foreign / unattributed cart item (human-added or stale on the shared
+	// account, or a slot this run never scheduled) must be SKIPPED, not crash the
+	// whole run — the run's own bookings still record. Regression for the
+	// 2026-07-13 handball-7am incident (cart 24h "07:00:00" -> hour 7, but the
+	// schedule only had 19-22).
+	items := []cartFixture{
+		{SubVenue: "Stadium Field 1", Date: "2026-08-25", From: "19:00:00", To: "20:00:00"},          // scheduled
+		{SubVenue: "Outdoor Handball Court 2", Date: "2026-08-25", From: "07:00:00", To: "08:00:00"}, // FOREIGN 7am
+	}
+	idBySlot := map[slotKey]int{{sub: "Stadium Field 1", date: "2026-08-25", hour: 19}: 1}
+	got, err := bookingRowsFromCart(toModelCart(items), idBySlot)
+	if err != nil {
+		t.Fatalf("foreign cart item must not error: %v", err)
+	}
+	if len(got) != 1 || got[0].FacilityID != 1 || got[0].Hour != 19 {
+		t.Fatalf("got %+v, want exactly the scheduled Stadium Field 1 @19 (foreign item skipped)", got)
 	}
 }
 

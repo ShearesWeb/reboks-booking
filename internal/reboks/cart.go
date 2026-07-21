@@ -102,6 +102,82 @@ func (c *Client) ClearCart() (int, error) {
 	return deleted, nil
 }
 
+// cartRowRe captures a cart line's slot details AND its delete handle from the
+// SAME <a class="deleteFacility"> element, so a specific item can be correlated
+// to the id needed to remove it (parseCart and parseCartDeletions read the two
+// halves independently and cannot be zipped reliably: parseCart dedups, and a
+// row rendered without a delete control appears in one but not the other).
+var cartRowRe = regexp.MustCompile(`class="deleteFacility"\s+data-id="(\d+)"\s+data-booking-id="(\d+)"\s+data-options='(\{[^']+\})'`)
+
+type cartRow struct {
+	item      model.CartItem
+	itemID    string
+	bookingID string
+}
+
+func parseCartRows(html string) []cartRow {
+	var rows []cartRow
+	for _, m := range cartRowRe.FindAllStringSubmatch(html, -1) {
+		var o cartOpts
+		if err := json.Unmarshal([]byte(m[3]), &o); err != nil {
+			continue
+		}
+		rows = append(rows, cartRow{
+			item: model.CartItem{
+				Activity: o.ActivityID,
+				SubVenue: o.SubvenueName,
+				Date:     o.BookingAt,
+				TimeFrom: o.TimeFrom,
+				TimeTo:   o.TimeTo,
+			},
+			itemID:    m[1],
+			bookingID: m[2],
+		})
+	}
+	return rows
+}
+
+// PruneCartExcept deletes every cart item for which keep(item) is false,
+// re-fetching /cart before each delete for a fresh csrf (like ClearCart) and
+// stopping when nothing prunable remains. Returns the number removed. It strips
+// slots the run never intended: the positional add-to-cart can land a wrong slot
+// in the cart (the row-number race), and Checkout commits the WHOLE cart, so a
+// stray item would otherwise be booked. A non-2xx delete is a hard error — the
+// wrong item staying in the cart means it gets booked.
+func (c *Client) PruneCartExcept(keep func(model.CartItem) bool) (int, error) {
+	pruned := 0
+	for guard := 0; guard < 500; guard++ {
+		html, err := c.GetHTML("/cart")
+		if err != nil {
+			return pruned, err
+		}
+		rows := parseCartRows(html)
+		var target *cartRow
+		for i := range rows {
+			if !keep(rows[i].item) {
+				target = &rows[i]
+				break
+			}
+		}
+		if target == nil {
+			break
+		}
+		res, _, err := c.post("/cart/ajax/deleteFacility", url.Values{
+			"csrf_test_name":        {c.CSRF()},
+			"booking_id":            {target.bookingID},
+			"shopping_cart_item_id": {target.itemID},
+		})
+		if err != nil {
+			return pruned, err
+		}
+		if res.StatusCode < 200 || res.StatusCode >= 300 {
+			return pruned, fmt.Errorf("prune cart: delete item %s: status %d", target.itemID, res.StatusCode)
+		}
+		pruned++
+	}
+	return pruned, nil
+}
+
 // AddToCart GETs the add-to-cart URL built from the current csrf; success =
 // res.ok. Single attempt: the booking layer's retry queue owns retries, so a
 // second retry layer here would multiply attempts (3x3=9) and hold a firing

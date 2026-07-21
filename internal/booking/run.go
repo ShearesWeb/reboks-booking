@@ -25,6 +25,7 @@ type searcher interface {
 	AddToCart(resultRows, params string) (bool, error)
 	GetCart() ([]model.CartItem, error)
 	ClearCart() (int, error)
+	PruneCartExcept(keep func(model.CartItem) bool) (int, error)
 	Checkout(remark string) (success bool, err error)
 }
 
@@ -68,12 +69,33 @@ func finalize(ctx context.Context, sr searcher, dryRun bool, remark string, idBy
 	if dryRun {
 		return nil, nil
 	}
+	// Positional-race guard: the add-to-cart identifies slots by ROW NUMBER, which
+	// the server resolves against a live result set that shifts as slots are
+	// booked during the 9am rush — so a row the bot read as 9pm can land a 7am
+	// slot in the cart. Checkout commits the WHOLE cart, so strip every item not
+	// in this run's intended (sub,date,hour) set BEFORE checkout; otherwise a
+	// wrong slot (e.g. a 7am handball court) gets booked.
+	pruned, err := sr.PruneCartExcept(func(it model.CartItem) bool {
+		return intendedCartItem(it, idBySlot)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("prune cart: %w", err)
+	}
+	if pruned > 0 {
+		log.Printf("prune: removed %d unintended cart item(s) before checkout (positional add-to-cart guard)", pruned)
+	}
 	cart, err := sr.GetCart()
 	if err != nil {
 		return nil, fmt.Errorf("get cart: %w", err)
 	}
 	if len(cart) == 0 {
 		return nil, nil
+	}
+	// Log exactly what is about to be checked out, with each item's date+time —
+	// after pruning this should be only intended slots, and it pairs with the
+	// fire-diag lines to trace any slot that still slips through.
+	for _, it := range cart {
+		log.Printf("  pre-checkout cart item: %q %s %s-%s", it.SubVenue, it.Date, it.TimeFrom, it.TimeTo)
 	}
 	ok, err := sr.Checkout(remark)
 	if err == nil && !ok {
@@ -107,6 +129,26 @@ func activeFacilityIDsByVenueSub(facs []model.Facility) map[string]int {
 		}
 	}
 	return m
+}
+
+// syntheticFacilityIDs assigns a placeholder facility id to every scheduled
+// (venue, sub-venue) so a dry-run — which never writes the DB and cannot reach
+// the prod-only facilities table — still passes the facility-id gate and fires
+// every catalog-resolvable group. The ids are positional and meaningless; only
+// the write path (skipped in dry-run) needs real facility ids.
+func syntheticFacilityIDs(groupsByWeekday map[time.Weekday][]bookingGroup) map[string]int {
+	out := make(map[string]int)
+	next := 1
+	for _, gs := range groupsByWeekday {
+		for _, g := range gs {
+			k := venueSubKey(g.Venue, g.SubVenue)
+			if _, ok := out[k]; !ok {
+				out[k] = next
+				next++
+			}
+		}
+	}
+	return out
 }
 
 // filterGroupsWithFacilityID returns a new map keeping only the groups whose
@@ -178,12 +220,22 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 		return nil, fmt.Errorf("load schedules: %w", err)
 	}
 
-	// Facility-id map for the post-checkout write (from the reconciled table).
-	facs, err := store.ListReboksFacilities(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("list facilities: %w", err)
+	// Facility-id map for the post-checkout write (from the reconciled table). A
+	// dry-run writes nothing and cannot reach the prod-only DB, so it synthesizes
+	// the map from the schedule instead — every scheduled (venue, sub) gets a
+	// placeholder id so catalog-resolvable groups still fire and search. Real
+	// facility ids only matter for the DB write, which dry-run skips.
+	var facs []model.Facility
+	var facilityIDByVenueSub map[string]int
+	if store == nil { // --no-db: gate off the local schedule, no prod DB reachable
+		facilityIDByVenueSub = syntheticFacilityIDs(groupsByWeekday)
+	} else {
+		facs, err = store.ListReboksFacilities(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("list facilities: %w", err)
+		}
+		facilityIDByVenueSub = activeFacilityIDsByVenueSub(facs)
 	}
-	facilityIDByVenueSub := activeFacilityIDsByVenueSub(facs)
 
 	// Drop groups whose (venue, sub-venue) has no active facility id (can't be
 	// written even if booked). Log each drop before handing off to the pure filter.
@@ -221,14 +273,20 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 		facByID[f.ID] = venueSub{venue: f.Venue, sub: f.SubVenue}
 		subByFacilityID[f.ID] = f.SubVenue
 	}
-	preRows, err := store.ListBookedSlots(ctx, window)
-	if err != nil {
-		return nil, fmt.Errorf("list booked slots: %w", err)
-	}
-	preBookedSet := make(map[collateKey]bool, len(preRows))
-	for _, b := range preRows {
-		if vs, ok := facByID[b.FacilityID]; ok {
-			preBookedSet[collateKey{venue: vs.venue, sub: vs.sub, date: b.BookedDate.Format("2006-01-02"), hour: b.Hour}] = true
+	// Skip the already-booked lookup when there's no DB (--no-db): collateShots
+	// reads a nil map as "nothing pre-booked", so every scheduled shot is searched
+	// — which is what a DB-less dry-run wants anyway.
+	var preBookedSet map[collateKey]bool
+	if store != nil {
+		preRows, lerr := store.ListBookedSlots(ctx, window)
+		if lerr != nil {
+			return nil, fmt.Errorf("list booked slots: %w", lerr)
+		}
+		preBookedSet = make(map[collateKey]bool, len(preRows))
+		for _, b := range preRows {
+			if vs, ok := facByID[b.FacilityID]; ok {
+				preBookedSet[collateKey{venue: vs.venue, sub: vs.sub, date: b.BookedDate.Format("2006-01-02"), hour: b.Hour}] = true
+			}
 		}
 	}
 	var preBooked int
@@ -398,11 +456,12 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 		return sum, nil
 	}
 
+	var allBooked []BookedSlot
 	for _, b := range bookings {
 		if ierr := store.InsertBooking(ctx, b); ierr != nil {
 			log.Printf("  insert booking facility=%d %s h=%d: %v", b.FacilityID, b.BookedDate.Format("2006-01-02"), b.Hour, ierr)
 		}
-		sum.Booked = append(sum.Booked, BookedSlot{
+		allBooked = append(allBooked, BookedSlot{
 			SubVenue: subByFacilityID[b.FacilityID],
 			Date:     b.BookedDate.Format("2006-01-02"),
 			Hour:     b.Hour,
@@ -410,9 +469,10 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 	}
 	log.Printf("wrote %d facility_bookings rows", len(bookings))
 
-	sum.Total, sum.Missed = summarizeDesired(idBySlot, sum.Booked)
-	log.Printf("summary: booked %d / %d attempted (%d missed, %d pre-booked)",
-		len(sum.Booked), sum.Total, len(sum.Missed), preBooked)
+	// Scope the rate to the target day; earlier-date wins are reported as catch-up.
+	sum.Total, sum.Booked, sum.Missed, sum.Catchup = summarizeDesired(idBySlot, allBooked, targetISO)
+	log.Printf("summary: booked %d / %d on target %s (%d missed, %d catch-up, %d pre-booked)",
+		len(sum.Booked), sum.Total, targetISO, len(sum.Missed), len(sum.Catchup), preBooked)
 	return sum, nil
 }
 

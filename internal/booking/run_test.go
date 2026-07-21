@@ -83,9 +83,53 @@ func (c *checkoutSearcher) GetCart() ([]model.CartItem, error) {
 	atomic.AddInt32(&c.cartCalls, 1)
 	return c.cart, nil
 }
+
+// PruneCartExcept filters the fake cart in place, mirroring the real client so
+// finalize's pre-checkout pruning is exercised end-to-end.
+func (c *checkoutSearcher) PruneCartExcept(keep func(model.CartItem) bool) (int, error) {
+	var kept []model.CartItem
+	pruned := 0
+	for _, it := range c.cart {
+		if keep(it) {
+			kept = append(kept, it)
+		} else {
+			pruned++
+		}
+	}
+	c.cart = kept
+	return pruned, nil
+}
 func (c *checkoutSearcher) Checkout(remark string) (bool, error) {
 	atomic.AddInt32(&c.checkoutN, 1)
 	return c.ok, nil
+}
+
+func TestFinalize_prunesUnintendedCartItemBeforeCheckout(t *testing.T) {
+	// The cart holds an intended slot (Stadium Field 1 @ 19:00) plus a
+	// positional-race stray (Outdoor Handball Court 2 @ 07:00) that idBySlot never
+	// scheduled. finalize must prune the stray so it is neither booked nor
+	// recorded, and record only the intended one.
+	f := &checkoutSearcher{
+		fakeSearcher: fakeSearcher{},
+		cart: []model.CartItem{
+			{SubVenue: "Stadium Field 1", Date: "2026-09-14", TimeFrom: "19:00:00", TimeTo: "20:00:00"},
+			{SubVenue: "Outdoor Handball Court 2", Date: "2026-09-14", TimeFrom: "07:00:00", TimeTo: "08:00:00"},
+		},
+		ok: true,
+	}
+	idBySlot := map[slotKey]int{{sub: "Stadium Field 1", date: "2026-09-14", hour: 19}: 1}
+	rows, err := finalize(context.Background(), f, false, "remark", idBySlot)
+	if err != nil {
+		t.Fatalf("err: %v", err)
+	}
+	if len(rows) != 1 || rows[0].FacilityID != 1 || rows[0].Hour != 19 {
+		t.Fatalf("rows = %+v, want only the Stadium Field 1 @19 row (handball pruned)", rows)
+	}
+	for _, it := range f.cart {
+		if it.SubVenue == "Outdoor Handball Court 2" {
+			t.Fatal("handball 07:00 item was not pruned from the cart before checkout")
+		}
+	}
 }
 
 func TestDryRunFireThenFinalize_zeroMutations(t *testing.T) {

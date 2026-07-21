@@ -22,10 +22,14 @@ import (
 func runBook(ctx context.Context, args []string) (err error) {
 	fs := flag.NewFlagSet("book", flag.ContinueOnError)
 	dryRun := fs.Bool("dry-run", false, "read-only searches; no cart clear, no checkout, no DB write")
+	noDB := fs.Bool("no-db", false, "skip the DB connection (requires --dry-run); source the facility gate from the local catalog. Lets a dry-run reproduce the fire diagnostics without reaching the prod-only DB.")
 	settingsPath := fs.String("settings", "config/settings.yaml", "path to settings.yaml")
 	catalogPath := fs.String("catalog", "config/reboks-catalog.json", "path to reboks-catalog.json")
 	if err = fs.Parse(args); err != nil {
 		return err
+	}
+	if *noDB && !*dryRun {
+		return fmt.Errorf("--no-db requires --dry-run (a real run must write bookings to the DB)")
 	}
 
 	s, err := config.LoadSettings(*settingsPath)
@@ -67,11 +71,18 @@ func runBook(ctx context.Context, args []string) (err error) {
 	}
 	ix := config.NewCatalogIndex(cat)
 
-	store, err := db.New(ctx, env.DatabaseURL)
-	if err != nil {
-		return fmt.Errorf("db connect: %w", err)
+	// With --no-db (dry-run only), skip the connection entirely — the prod
+	// Supabase pooler is unreachable from a normal client, and booking.Run sources
+	// the facility gate from the local catalog when store is nil. A real run always
+	// connects (it must write bookings).
+	var store *db.Store
+	if !*noDB {
+		store, err = db.New(ctx, env.DatabaseURL)
+		if err != nil {
+			return fmt.Errorf("db connect: %w", err)
+		}
+		defer store.Close()
 	}
-	defer store.Close()
 
 	cookies, err := auth.Login(ctx, baseURL, env.ReboksUser, env.ReboksPass)
 	if err != nil {
