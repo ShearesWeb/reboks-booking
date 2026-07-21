@@ -15,6 +15,13 @@ import (
 	"github.com/ShearesWeb/reboks-booking/internal/reboks"
 )
 
+// Connection pre-warming: open connWarmCount connections connWarmLead before fire
+// so the hot-path blast reuses warm TLS sockets instead of handshaking at 09:00:00.
+const (
+	connWarmLead  = 3 * time.Second
+	connWarmCount = 24
+)
+
 // searcher is the subset of *reboks.Client the fire path uses. Splitting it out
 // lets tests inject a fake that records every mutating call, so the --dry-run
 // contract (no ClearCart, no Checkout, no AddToCart) is asserted directly.
@@ -340,7 +347,15 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 	stop := startKeepalive(ctx, s.KeepaliveIntervalSeconds, tick)
 	defer stop()
 
-	WaitUntil(ctx, FireTimestamp(now, s.FireTime))
+	// Warm a burst of connections ~3s before fire so the concurrent blast reuses
+	// warm TLS sockets (the pool from newTransport holds them; idle < IdleConnTimeout).
+	fireAt := FireTimestamp(now, s.FireTime)
+	WaitUntil(ctx, fireAt.Add(-connWarmLead))
+	if ctx.Err() == nil {
+		c.WarmConnections("/home", connWarmCount)
+		log.Printf("prewarm: opened %d warm connection(s) %s before fire", connWarmCount, connWarmLead)
+	}
+	WaitUntil(ctx, fireAt)
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
