@@ -104,11 +104,50 @@ func TestComposeSummaryMessage_allBooked(t *testing.T) {
 		},
 	}
 	msg := ComposeSummaryMessage(sum, nil)
-	if !strings.Contains(msg, "all scheduled slots booked") {
+	if !strings.Contains(msg, "all of today's slots booked") {
 		t.Fatalf("all-booked line missing: %q", msg)
 	}
 	if strings.Contains(msg, "Missed") {
 		t.Fatalf("all-booked must not have a Missed section: %q", msg)
+	}
+}
+
+func TestComposeSummaryMessage_catchupSection(t *testing.T) {
+	// Target day fully won (1/1); two earlier-date slots re-claimed on the same
+	// court+date must render as one catch-up line tallied ×2.
+	sum := &Summary{
+		Target: "2026-08-25", Dates: 7, Total: 1,
+		Booked: []BookedSlot{{SubVenue: "Tennis 1", Date: "2026-08-25", Hour: 19}},
+		Catchup: []BookedSlot{
+			{SubVenue: "Squash 2", Date: "2026-08-20", Hour: 18},
+			{SubVenue: "Squash 2", Date: "2026-08-20", Hour: 19},
+		},
+	}
+	msg := ComposeSummaryMessage(sum, nil)
+	if !strings.Contains(msg, "1</b>/<b>1") {
+		t.Fatalf("rate must stay target-scoped 1/1, not diluted by catch-up: %q", msg)
+	}
+	if !strings.Contains(msg, "Catch-up") {
+		t.Fatalf("missing catch-up section: %q", msg)
+	}
+	if !strings.Contains(msg, "Squash 2 (2026-08-20) ×2") {
+		t.Fatalf("catch-up per court+date line wrong: %q", msg)
+	}
+}
+
+func TestComposeSummaryMessage_zeroBookedWithCatchup(t *testing.T) {
+	// Nothing on the target day, but a released slot re-claimed on an earlier
+	// date — the zero-booked message must still surface the catch-up.
+	sum := &Summary{
+		Target: "2026-08-25", Dates: 7, Total: 10,
+		Catchup: []BookedSlot{{SubVenue: "Squash 2", Date: "2026-08-20", Hour: 18}},
+	}
+	msg := ComposeSummaryMessage(sum, nil)
+	if !strings.Contains(msg, "0</b>/<b>10") {
+		t.Fatalf("zero-booked should show 0/10: %q", msg)
+	}
+	if !strings.Contains(msg, "Squash 2 (2026-08-20) ×1") {
+		t.Fatalf("zero-booked must still surface catch-up: %q", msg)
 	}
 }
 
@@ -135,18 +174,29 @@ func TestComposeSummaryMessage_missedOrderedByCountDesc(t *testing.T) {
 }
 
 func TestSummarizeDesired(t *testing.T) {
+	// Target day 2026-08-25 has 2 desired (Squash 17, Squash 18). An earlier
+	// window date 2026-08-24 has 1 desired (Stadium 19). Total (the rate
+	// denominator) must be the TARGET day only = 2, never diluted by back-dates.
 	desired := map[slotKey]int{
 		{sub: "Stadium Field 1", date: "2026-08-24", hour: 19}: 1,
-		{sub: "Stadium Field 1", date: "2026-08-24", hour: 20}: 1,
 		{sub: "Squash Court 1", date: "2026-08-25", hour: 17}:  2,
+		{sub: "Squash Court 1", date: "2026-08-25", hour: 18}:  2,
 	}
-	// Monday desired: 2 (19,20). Tuesday desired: 1 (17). Total 3.
-	booked := []BookedSlot{{SubVenue: "Stadium Field 1", Date: "2026-08-24", Hour: 19}}
-	total, missed := summarizeDesired(desired, booked)
-	if total != 3 {
-		t.Fatalf("total = %d, want 3", total)
+	booked := []BookedSlot{
+		{SubVenue: "Squash Court 1", Date: "2026-08-25", Hour: 17},  // target day
+		{SubVenue: "Stadium Field 1", Date: "2026-08-24", Hour: 19}, // earlier -> catch-up
 	}
-	if len(missed) != 2 {
-		t.Fatalf("missed = %d, want 2 (Stadium 20 Mon, Squash 17 Tue)", len(missed))
+	total, bookedTarget, missed, catchup := summarizeDesired(desired, booked, "2026-08-25")
+	if total != 2 {
+		t.Fatalf("total = %d, want 2 (target-day desired only)", total)
+	}
+	if len(bookedTarget) != 1 || bookedTarget[0].SubVenue != "Squash Court 1" {
+		t.Fatalf("bookedTarget = %+v, want 1 (Squash 17 on target)", bookedTarget)
+	}
+	if len(missed) != 1 || missed[0].Hour != 18 {
+		t.Fatalf("missed = %+v, want 1 (Squash 18 on target)", missed)
+	}
+	if len(catchup) != 1 || catchup[0].SubVenue != "Stadium Field 1" {
+		t.Fatalf("catchup = %+v, want 1 (Stadium 19, earlier date)", catchup)
 	}
 }

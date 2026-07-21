@@ -128,6 +128,20 @@ func fireGroup(ctx context.Context, sr searcher, solver notify.CaptchaSolver, se
 		return nil, err
 	}
 	inWin := inWindowRows(slots, wanted)
+	result := buildResultToken(inWin)
+	params := serverParams
+	if params == "" {
+		params = fallbackParams
+	}
+	// DEBUG (handball-7am incident): log the parse shape + what we'd post for
+	// EVERY search — even when nothing is in-window. The block-book search can
+	// ignore the single-date filter and return the whole booking window (params
+	// spans ~62 days) with 7am/8am "after hours" rows interleaved among 9pm/10pm;
+	// a booked-out date still reveals the date span (M dates) that drives the
+	// RowNum→server misalignment. Logged in dry-run too (read-only), so
+	// `book --dry-run` reproduces the diagnostic without booking. Pairs with
+	// finalize's pre-checkout cart dump.
+	logFireDiag(searchURL, slots, inWin, result, params)
 	if len(inWin) == 0 {
 		if len(slots) == 0 && serverParams == "" {
 			// A real results page carries the hidden #params token even with few
@@ -138,17 +152,12 @@ func fireGroup(ctx context.Context, sr searcher, solver notify.CaptchaSolver, se
 		}
 		return nil, nil
 	}
-	result := buildResultToken(inWin)
 	if result == "" {
 		return nil, nil
 	}
 	if dryRun {
 		// --dry-run contract: read-only search done; do not mutate cart.
 		return nil, nil
-	}
-	params := serverParams
-	if params == "" {
-		params = fallbackParams
 	}
 	ok, err := sr.AddToCart(result, params)
 	if err != nil {
@@ -164,6 +173,36 @@ func fireGroup(ctx context.Context, sr searcher, solver notify.CaptchaSolver, se
 		}
 	}
 	return added, nil
+}
+
+// logFireDiag records, for one add-to-cart, what the search returned vs what we
+// post: the parsed row count and how many distinct DATES it spans (a value > 1
+// means the server ignored our single-date filter, so posted row numbers resolve
+// against a wider set than we parsed), each in-window row we selected
+// (No/subvenue/date/time), and the exact result+params tokens sent. Counterpart
+// to finalize's pre-checkout cart dump for tracing mis-mapped cart items.
+func logFireDiag(searchURL string, parsed, selected []reboksSlot, result, params string) {
+	dates := make(map[string]struct{}, len(parsed))
+	for _, s := range parsed {
+		dates[s.Date] = struct{}{}
+	}
+	log.Printf("  fire-diag [%s]: parsed %d row(s) across %d date(s); posting %d in-window row(s) result=%q params=%q",
+		searchTag(searchURL), len(parsed), len(dates), len(selected), result, params)
+	for _, s := range selected {
+		log.Printf("    post No=%d %q %s %s-%s", s.RowNum, s.SubVenue, s.Date, s.TimeFrom, s.TimeTo)
+	}
+}
+
+// searchTag extracts a compact activity/venue/subvenue identifier from a search
+// URL so each fire-diag line names its group even when the search returned zero
+// rows (nothing to read a sub-venue name from).
+func searchTag(searchURL string) string {
+	u, err := url.Parse(searchURL)
+	if err != nil {
+		return searchURL
+	}
+	q := u.Query()
+	return fmt.Sprintf("act=%s ven=%s sub=%s", q.Get("group_activity_filter"), q.Get("group_venue_filter"), q.Get("group_subvenue_filter"))
 }
 
 // buildResultToken joins the in-window slot RowNums into the pipe-delimited

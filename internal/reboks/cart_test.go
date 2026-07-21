@@ -5,6 +5,8 @@ import (
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
+
+	"github.com/ShearesWeb/reboks-booking/internal/model"
 )
 
 func TestParseCart(t *testing.T) {
@@ -119,6 +121,52 @@ func strings_Contains(s, sub string) bool {
 		}
 		return false
 	}())
+}
+
+func TestPruneCartExcept(t *testing.T) {
+	// Cart holds a wanted item (Stadium Field 1 @ 19:00) and an unintended one
+	// (Outdoor Handball Court 2 @ 07:00 — the row-number-race slot). Prune must
+	// delete exactly the handball row and leave the wanted one.
+	good := `<a class="deleteFacility" data-id="11" data-booking-id="22" data-options='{"activityId":"a","subvenueName":"Stadium Field 1","bookingAt":"2026-09-14","timeFrom":"19:00:00","timeTo":"20:00:00"}'></a>`
+	bad := `<a class="deleteFacility" data-id="33" data-booking-id="44" data-options='{"activityId":"a","subvenueName":"Outdoor Handball Court 2","bookingAt":"2026-09-14","timeFrom":"07:00:00","timeTo":"08:00:00"}'></a>`
+	rows := []string{good + bad, good} // after the bad row is deleted, only good remains
+	var deleteForms []string
+	var gets int32
+	mux := http.NewServeMux()
+	mux.HandleFunc("/cart", func(w http.ResponseWriter, r *http.Request) {
+		n := atomic.AddInt32(&gets, 1)
+		idx := int(n) - 1
+		if idx >= len(rows) {
+			idx = len(rows) - 1
+		}
+		w.Write([]byte(`<input name="csrf_test_name" value="csrf-` + string(rune('0'+n)) + `">` + rows[idx]))
+	})
+	mux.HandleFunc("/cart/ajax/deleteFacility", func(w http.ResponseWriter, r *http.Request) {
+		r.ParseForm()
+		deleteForms = append(deleteForms, r.PostForm.Encode())
+		w.WriteHeader(200)
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	c := newTestClient(t, srv)
+
+	pruned, err := c.PruneCartExcept(func(it model.CartItem) bool {
+		return it.SubVenue == "Stadium Field 1"
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pruned != 1 {
+		t.Fatalf("pruned = %d, want 1 (only the handball row)", pruned)
+	}
+	if len(deleteForms) != 1 {
+		t.Fatalf("delete POSTs = %d, want 1", len(deleteForms))
+	}
+	for _, want := range []string{"booking_id=44", "shopping_cart_item_id=33"} {
+		if !strings_Contains(deleteForms[0], want) {
+			t.Errorf("delete form %q missing %q (must target the handball row, not Stadium)", deleteForms[0], want)
+		}
+	}
 }
 
 func TestAddToCartSingleAttemptSucceeds(t *testing.T) {

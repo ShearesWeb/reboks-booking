@@ -35,6 +35,9 @@ func (f *fakeSearcher) ClearCart() (int, error) {
 	atomic.AddInt32(&f.clearCalls, 1)
 	return 0, nil
 }
+func (f *fakeSearcher) PruneCartExcept(keep func(model.CartItem) bool) (int, error) {
+	return 0, nil
+}
 func (f *fakeSearcher) Checkout(remark string) (bool, error) {
 	atomic.AddInt32(&f.checkoutN, 1)
 	return true, nil
@@ -123,6 +126,9 @@ func (s *captchaThenResultsSearcher) GetFullURL(rawurl string) ([]byte, error)  
 func (s *captchaThenResultsSearcher) AddToCart(result, params string) (bool, error) { return true, nil }
 func (s *captchaThenResultsSearcher) GetCart() ([]model.CartItem, error)            { return nil, nil }
 func (s *captchaThenResultsSearcher) ClearCart() (int, error)                       { return 0, nil }
+func (s *captchaThenResultsSearcher) PruneCartExcept(func(model.CartItem) bool) (int, error) {
+	return 0, nil
+}
 func (s *captchaThenResultsSearcher) Checkout(remark string) (bool, error)          { return true, nil }
 
 // codeSolver returns a fixed captcha code.

@@ -56,6 +56,20 @@ func inWindowRows(slots []model.Slot, wantedHours map[int]bool) []model.Slot {
 	return out
 }
 
+// intendedCartItem reports whether a cart item is one this run scheduled: its
+// start hour parses on the hour AND (sub, date, hour) is present in idBySlot (the
+// pre-fire snapshot of every wanted court-hour). An unparseable or off-the-grid
+// time is never intended. Used by finalize to prune the positional add-to-cart
+// race's stray slots before checkout commits the cart.
+func intendedCartItem(it model.CartItem, idBySlot map[slotKey]int) bool {
+	h, onHour, err := hourOf(it.TimeFrom)
+	if err != nil || !onHour {
+		return false
+	}
+	_, ok := idBySlot[slotKey{sub: it.SubVenue, date: it.Date, hour: h}]
+	return ok
+}
+
 // bookingRowsFromCart turns secured cart items into one FacilityBooking per
 // (facility, date, hour). BookedDate is SGT midnight of the item's ISO date;
 // Hour is the slot's start hour. Cart items carry only the sub-venue name,
