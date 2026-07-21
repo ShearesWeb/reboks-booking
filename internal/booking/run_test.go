@@ -327,7 +327,7 @@ func TestFireDate_firesEveryShotExactlyOnce(t *testing.T) {
 		{ISO: "2026-09-21", Group: bookingGroup{SubVenue: "A", Priority: 1}},
 		{ISO: "2026-09-21", Group: bookingGroup{SubVenue: "B", Priority: 2}},
 	}
-	q := newRetryQueue(context.Background(), 8, fire) // 3-arg (current); Task 4 adds targetISO
+	q := newRetryQueue(context.Background(), 8, "2026-09-21", fire)
 	fireDate(shots, fire, q)
 	q.Drain()
 	for _, name := range []string{"P", "A", "B"} {
@@ -357,11 +357,30 @@ func TestFireDate_primeNotSerialRetried(t *testing.T) {
 		{ISO: "2026-09-20", Group: bookingGroup{SubVenue: "PrimeFail", Priority: 0}}, // catch-up date so maxRetries=3
 		{ISO: "2026-09-20", Group: bookingGroup{SubVenue: "A", Priority: 1}},
 	}
-	q := newRetryQueue(context.Background(), 8, fire) // 3-arg (current); Task 4 adds targetISO
+	q := newRetryQueue(context.Background(), 8, "2026-09-21", fire)
 	fireDate(shots, fire, q)
 	mu.Lock()
 	defer mu.Unlock()
 	if calls["PrimeFail"] != 1 {
 		t.Fatalf("prime fired %d times, want 1 (no serial retry)", calls["PrimeFail"])
+	}
+}
+
+func TestRetryQueue_targetDateOneImmediateRetry(t *testing.T) {
+	q := &retryQueue{targetISO: "2026-09-21"}
+	target := shot{ISO: "2026-09-21"}
+	catchup := shot{ISO: "2026-09-20"}
+
+	if got := q.maxRetriesFor(target); got != 1 {
+		t.Fatalf("target maxRetries = %d, want 1", got)
+	}
+	if got := q.maxRetriesFor(catchup); got != maxShotRetries {
+		t.Fatalf("catch-up maxRetries = %d, want %d", got, maxShotRetries)
+	}
+	if got := q.backoffFor(0, target); got != 0 {
+		t.Fatalf("target backoff = %v, want 0 (immediate)", got)
+	}
+	if got := q.backoffFor(0, catchup); got != retryBackoff(1) {
+		t.Fatalf("catch-up backoff = %v, want %v", got, retryBackoff(1))
 	}
 }

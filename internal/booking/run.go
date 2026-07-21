@@ -441,7 +441,7 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 		}
 		return dryRun || sh.ISO != targetISO
 	}
-	retries := newRetryQueue(ctx, totalShots, fireShot)
+	retries := newRetryQueue(ctx, totalShots, targetISO, fireShot)
 
 	// Dates fire serially, newest first (t-0, t-1, ...): the freshly-opened
 	// target is the contested race, so it gets the wire first.
@@ -455,7 +455,7 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 		}
 		fireDate(shots, fireShot, retries)
 	}
-	// All waves done; wait for the retry tail before checkout.
+	// All shots dispatched; wait for the retry tail before checkout.
 	retries.Drain()
 
 	// ================= CHECKOUT + WRITE (live only) =================
