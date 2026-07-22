@@ -219,3 +219,18 @@ func TestBuildAddToCartURL(t *testing.T) {
 		t.Errorf("bad path: %q", got)
 	}
 }
+
+func TestIsGroupBookingPage(t *testing.T) {
+	// A genuine no-availability search still renders the search form (activity
+	// filter), so it must be recognized as a booking page — NOT flagged as an
+	// interstitial just because it has no result rows / #params.
+	emptyButValid := `<form><select name="group_activity_filter"><option>Tennis</option></select></form>`
+	if !IsGroupBookingPage(emptyButValid) {
+		t.Fatal("a valid booking page with no results must be recognized as a booking page")
+	}
+	// An interstitial / login / error page has no search form.
+	interstitial := `<html><body><h1>Session expired. Please log in.</h1></body></html>`
+	if IsGroupBookingPage(interstitial) {
+		t.Fatal("an interstitial without the search form must not be treated as a booking page")
+	}
+}
