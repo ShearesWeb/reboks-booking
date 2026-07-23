@@ -110,6 +110,14 @@ func searchWithCaptcha(ctx context.Context, sr searcher, solver notify.CaptchaSo
 		return nil, "", fmt.Errorf("captcha still present after %d retries", captchaSubmitCap)
 	}
 	s, tok := reboks.ParseSearchResults(html)
+	// No rows AND no #params: distinguish a genuine no-availability result (still a
+	// valid booking page — normal for courts that don't offer this activity
+	// directly, e.g. tennis 1-3 / squash 4) from an actual interstitial / markup
+	// change (login, error). Only the latter warrants a warning; the former was
+	// previously mis-flagged as a "possible interstitial" on every empty court.
+	if len(s) == 0 && tok == "" && !reboks.IsGroupBookingPage(html) {
+		log.Printf("  search %s: no rows, no #params, and not a booking page — possible interstitial or markup change", searchURL)
+	}
 	return s, tok, nil
 }
 
@@ -143,13 +151,8 @@ func fireGroup(ctx context.Context, sr searcher, solver notify.CaptchaSolver, se
 	// finalize's pre-checkout cart dump.
 	logFireDiag(searchURL, slots, inWin, result, params)
 	if len(inWin) == 0 {
-		if len(slots) == 0 && serverParams == "" {
-			// A real results page carries the hidden #params token even with few
-			// rows; both missing smells like an interstitial/markup change rather
-			// than genuine emptiness. Surface it — silent zero reads as "nothing
-			// available".
-			log.Printf("  search %s: no rows AND no params token — possible interstitial or markup change", searchURL)
-		}
+		// The empty-vs-interstitial warning now lives in searchWithCaptcha (it has
+		// the page HTML); a genuine no-availability search is normal here.
 		return nil, nil
 	}
 	if result == "" {

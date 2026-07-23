@@ -114,6 +114,20 @@ func IsCaptchaPage(html string) bool {
 	return captchaRe.MatchString(html)
 }
 
+// IsGroupBookingPage reports whether html is a group-booking search page —
+// either a results page OR a genuine no-availability search — as opposed to an
+// interstitial (login / error / redirect). REBOKS renders a no-availability
+// search as the search FORM with no results panel and no hidden #params token,
+// so "no rows AND no #params" does NOT imply a broken page: it usually means the
+// (venue, sub-venue, activity) has nothing bookable directly (e.g. tennis courts
+// 1-3 / squash court 4 never offer Halls/RCs slots on their own search; their
+// slots surface via the pooled combined-activity search anchored on a sibling
+// court). The activity-filter form field is present on every group-booking page
+// but absent on an interstitial, so it tells the two apart.
+func IsGroupBookingPage(html string) bool {
+	return strings.Contains(html, "group_activity_filter")
+}
+
 // ExtractCaptchaImageURL returns the per-challenge captcha image URL from html,
 // or "" if absent.
 func ExtractCaptchaImageURL(html string) string {
