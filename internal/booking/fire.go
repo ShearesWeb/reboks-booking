@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/ShearesWeb/reboks-booking/internal/notify"
 	"github.com/ShearesWeb/reboks-booking/internal/reboks"
@@ -76,11 +77,19 @@ func LastSearchHTML() string {
 	return h
 }
 
+// searchesInFlight counts concurrent searchWithCaptcha calls, so a captcha can
+// be attributed to the single-tenant prime (count 1) vs the concurrent burst
+// (count > 1). Step-1 measurement for the mid-burst captcha race; see the
+// captcha-phase log in searchWithCaptcha.
+var searchesInFlight int32
+
 // searchWithCaptcha GETs searchURL; on a captcha page it solves via the shared
 // solver and POSTs the resubmit (captcha resubmit is POST, per the INVARIANT),
 // re-arming the solver on a still-captcha page. Returns parsed slots + the
 // page's add-to-cart params token.
 func searchWithCaptcha(ctx context.Context, sr searcher, solver notify.CaptchaSolver, searchURL string) (slots []reboksSlot, paramsToken string, err error) {
+	atomic.AddInt32(&searchesInFlight, 1)
+	defer atomic.AddInt32(&searchesInFlight, -1)
 	html, err := sr.GetHTML(searchURL)
 	if err != nil {
 		return nil, "", err
@@ -90,6 +99,19 @@ func searchWithCaptcha(ctx context.Context, sr searcher, solver notify.CaptchaSo
 	// must not clobber the hot path's challenge page).
 	if ctx.Err() == nil {
 		setLastSearchHTML(html)
+	}
+	// STEP-1 captcha measurement (see SAFETY INVARIANT above): a captcha solved
+	// while only THIS search is in flight is single-tenant (the solo prime — the
+	// safe, expected case). A captcha seen while >1 search is concurrent means
+	// REBOKS re-armed a challenge mid-burst — the exact race the invariant warns
+	// about. This line lets the next live run reveal which world we are in: grep
+	// for "RACE RISK" — its absence across runs confirms the burst stays clear.
+	if reboks.IsCaptchaPage(html) {
+		if cur := atomic.LoadInt32(&searchesInFlight); cur > 1 {
+			log.Printf("captcha-phase: RACE RISK — captcha while %d searches concurrent (mid-burst re-arm) %s", cur, searchURL)
+		} else {
+			log.Printf("captcha-phase: single-tenant captcha (in-flight=1, prime/safe) %s", searchURL)
+		}
 	}
 	for attempt := 1; attempt <= captchaSubmitCap && reboks.IsCaptchaPage(html); attempt++ {
 		if cerr := ctx.Err(); cerr != nil {
