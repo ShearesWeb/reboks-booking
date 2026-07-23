@@ -10,7 +10,10 @@ import (
 // Retry policy: a shot that fails its wave attempt gets up to maxShotRetries
 // more attempts, each preceded by exponential backoff (1s, 2s, 4s). Retries run
 // on a small dedicated worker pool fed by a channel, so a retrying shot never
-// occupies a wave goroutine and the backoff never stalls wave dispatch.
+// occupies a wave goroutine and the backoff never stalls wave dispatch. The
+// contested target date is the exception: it gets just ONE immediate
+// (zero-backoff) retry rather than the full ladder — see
+// maxRetriesFor/backoffFor below.
 const (
 	maxShotRetries   = 3
 	retryWorkerCount = 2
@@ -22,17 +25,6 @@ var retryBackoffBase = time.Second
 // retryBackoff returns the delay before retry n (1-based): 1s, 2s, 4s.
 func retryBackoff(n int) time.Duration {
 	return retryBackoffBase * time.Duration(1<<(n-1))
-}
-
-// sleepCtx sleeps for d or until ctx is cancelled; reports whether the full
-// sleep elapsed.
-func sleepCtx(ctx context.Context, d time.Duration) bool {
-	select {
-	case <-ctx.Done():
-		return false
-	case <-time.After(d):
-		return true
-	}
 }
 
 // retryItem is one queued re-attempt. retriesDone counts retries already
@@ -48,30 +40,51 @@ type retryItem struct {
 // checkout until every retry has settled. The channel is buffered to the total
 // shot count — a shot has at most one outstanding item, so sends never block.
 type retryQueue struct {
-	ch   chan retryItem
-	wg   sync.WaitGroup
-	fire func(sh shot) bool // one attempt; true = resolved (added or nothing left to do)
+	ch        chan retryItem
+	wg        sync.WaitGroup
+	fire      func(sh shot) bool // one attempt; true = resolved (added or nothing left to do)
+	targetISO string             // contested date: one immediate (backoff-free) retry, then stop
 }
 
 // newRetryQueue starts the workers. capacity must be >= the total number of
 // shots that can ever be pushed.
-func newRetryQueue(ctx context.Context, capacity int, fire func(sh shot) bool) *retryQueue {
-	q := &retryQueue{ch: make(chan retryItem, capacity), fire: fire}
+func newRetryQueue(ctx context.Context, capacity int, targetISO string, fire func(sh shot) bool) *retryQueue {
+	q := &retryQueue{ch: make(chan retryItem, capacity), fire: fire, targetISO: targetISO}
 	for i := 0; i < retryWorkerCount; i++ {
 		go q.worker(ctx)
 	}
 	return q
 }
 
+// maxRetriesFor caps retries per date. The target date is the contested race: a
+// slot missed at fire is taken, not early — allow just ONE re-fire (covering the
+// window-flip moment) instead of the full backoff ladder. Older catch-up dates
+// keep maxShotRetries (a retry there catches genuinely freed slots).
+func (q *retryQueue) maxRetriesFor(sh shot) int {
+	if sh.ISO == q.targetISO {
+		return 1
+	}
+	return maxShotRetries
+}
+
+// backoffFor is 0 (immediate) on the target date — a contested slot is gone or
+// freed NOW, not in 1s — and the 1/2/4s ladder on catch-up dates.
+func (q *retryQueue) backoffFor(retriesDone int, sh shot) time.Duration {
+	if sh.ISO == q.targetISO {
+		return 0
+	}
+	return retryBackoff(retriesDone + 1)
+}
+
 // push schedules the next retry for sh after its backoff. retriesDone is the
 // number of retries already consumed; callers push with 0 after a failed wave
 // attempt.
 func (q *retryQueue) push(sh shot, retriesDone int) {
-	if retriesDone >= maxShotRetries {
+	if retriesDone >= q.maxRetriesFor(sh) {
 		return
 	}
 	q.wg.Add(1)
-	time.AfterFunc(retryBackoff(retriesDone+1), func() {
+	time.AfterFunc(q.backoffFor(retriesDone, sh), func() {
 		q.ch <- retryItem{sh: sh, retriesDone: retriesDone}
 	})
 }
@@ -84,17 +97,17 @@ func (q *retryQueue) worker(ctx context.Context) {
 		}
 		done := it.retriesDone + 1
 		if q.fire(it.sh) {
-			log.Printf("  retry %d/%d %s %s: resolved", done, maxShotRetries, it.sh.Group.SubVenue, it.sh.ISO)
+			log.Printf("  retry %d/%d %s %s: resolved", done, q.maxRetriesFor(it.sh), it.sh.Group.SubVenue, it.sh.ISO)
 			q.wg.Done()
 			continue
 		}
-		if done < maxShotRetries {
+		if done < q.maxRetriesFor(it.sh) {
 			// Re-arm BEFORE releasing this item's count so wg never hits zero early.
 			q.push(it.sh, done)
 			q.wg.Done()
 			continue
 		}
-		log.Printf("  retry %d/%d %s %s: exhausted", done, maxShotRetries, it.sh.Group.SubVenue, it.sh.ISO)
+		log.Printf("  retry %d/%d %s %s: exhausted", done, q.maxRetriesFor(it.sh), it.sh.Group.SubVenue, it.sh.ISO)
 		q.wg.Done()
 	}
 }

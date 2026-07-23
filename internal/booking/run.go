@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"log"
 	"net/url"
+	"os"
+	"strconv"
 	"sync"
 	"time"
 
@@ -14,6 +16,31 @@ import (
 	"github.com/ShearesWeb/reboks-booking/internal/notify"
 	"github.com/ShearesWeb/reboks-booking/internal/reboks"
 )
+
+// Connection pre-warming: open connWarmCount connections connWarmLead before fire
+// so the hot-path blast reuses warm TLS sockets instead of handshaking at 09:00:00.
+const (
+	connWarmLead   = 3 * time.Second
+	connWarmBudget = 2500 * time.Millisecond // cap the warm wait; the rest of connWarmLead lets WaitUntil land on fireAt
+	connWarmCount  = 24
+)
+
+// warmCount is the pre-fire connection-burst size: REBOKS_WARM_COUNT (default
+// connWarmCount), clamped to the pool ceiling so the burst can't exceed the
+// idle connections that will survive to fire. Env-tunable so the burst can be
+// dialled back if REBOKS rate-limits it.
+func warmCount() int {
+	n := connWarmCount
+	if v := os.Getenv("REBOKS_WARM_COUNT"); v != "" {
+		if p, err := strconv.Atoi(v); err == nil && p > 0 {
+			n = p
+		}
+	}
+	if max := reboks.MaxConnsPerHost(); n > max {
+		n = max
+	}
+	return n
+}
 
 // searcher is the subset of *reboks.Client the fire path uses. Splitting it out
 // lets tests inject a fake that records every mutating call, so the --dry-run
@@ -193,6 +220,33 @@ func buildSlotFacilityMap(shotsByISO map[string][]shot, idByVenueSub map[string]
 	return out, nil
 }
 
+// fireDate fires one date's shots: prime the first shot with a SINGLE search to
+// clear a fresh fire-time captcha (so the concurrent blast doesn't race the
+// single-flight solver), then blast every remaining shot concurrently. There is
+// NO serial prime retry and NO inter-priority barrier — the shots slice is
+// already priority-sorted, so launching in order gives premium venues the wire
+// first while everything runs in parallel. Unresolved shots (including a failed
+// prime) go to the retry queue.
+func fireDate(shots []shot, fire func(sh shot) bool, retries *retryQueue) {
+	if len(shots) == 0 {
+		return
+	}
+	if !fire(shots[0]) {
+		retries.push(shots[0], 0)
+	}
+	var wg sync.WaitGroup
+	for _, sh := range shots[1:] {
+		wg.Add(1)
+		go func(sh shot) {
+			defer wg.Done()
+			if !fire(sh) {
+				retries.push(sh, 0)
+			}
+		}(sh)
+	}
+	wg.Wait()
+}
+
 // Run is the live-fire orchestration, split into a serial pre-warm phase and a
 // concurrent hot path at fire time.
 func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settings, ix *config.CatalogIndex, solver notify.CaptchaSolver, schedulesDir string, dryRun bool) (*Summary, error) {
@@ -340,7 +394,23 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 	stop := startKeepalive(ctx, s.KeepaliveIntervalSeconds, tick)
 	defer stop()
 
-	WaitUntil(ctx, FireTimestamp(now, s.FireTime))
+	// Warm a burst of connections ~3s before fire so the concurrent blast reuses
+	// warm TLS sockets (the pool from newTransport holds them; idle < IdleConnTimeout).
+	fireAt := FireTimestamp(now, s.FireTime)
+	WaitUntil(ctx, fireAt.Add(-connWarmLead))
+	if ctx.Err() == nil {
+		n := warmCount()
+		warmed := make(chan struct{})
+		go func() { c.WarmConnections("/home", n); close(warmed) }()
+		select {
+		case <-warmed:
+			log.Printf("prewarm: opened %d warm connection(s) before fire", n)
+		case <-time.After(connWarmBudget):
+			log.Printf("prewarm: warm burst still in flight after %s — proceeding to fire on time", connWarmBudget)
+		case <-ctx.Done():
+		}
+	}
+	WaitUntil(ctx, fireAt)
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -391,7 +461,7 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 		}
 		return dryRun || sh.ISO != targetISO
 	}
-	retries := newRetryQueue(ctx, totalShots, fireShot)
+	retries := newRetryQueue(ctx, totalShots, targetISO, fireShot)
 
 	// Dates fire serially, newest first (t-0, t-1, ...): the freshly-opened
 	// target is the contested race, so it gets the wire first.
@@ -403,45 +473,9 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 		if err := ctx.Err(); err != nil {
 			break
 		}
-		// Solo-prime the first shot of EVERY date so a fresh captcha is solved
-		// once before the waves — closes the lastSearchHTML race and lets the
-		// waves ride the solved session. The prime is the captcha GATE: the spec
-		// says dispatch only after the fire-time solve, so a failed prime is
-		// retried SERIALLY here (bounded: maxShotRetries × 1s/2s/4s), never
-		// concurrently with the waves it is supposed to gate. If it still fails,
-		// dispatch anyway — the failure may not be captcha-related, and each
-		// wave shot self-gates on the singleflight solver if a challenge is up.
-		for attempt := 0; ; attempt++ {
-			if fireShot(shots[0]) {
-				break
-			}
-			if attempt >= maxShotRetries {
-				log.Printf("  prime %s %s: unresolved after %d serial retries — dispatching waves anyway",
-					shots[0].Group.SubVenue, shots[0].ISO, maxShotRetries)
-				break
-			}
-			if !sleepCtx(ctx, retryBackoff(attempt+1)) {
-				break
-			}
-		}
-		// Waves by CSV priority tier: one goroutine per shot, full barrier
-		// between tiers. Failures fall to the retry queue instead of blocking
-		// the wave, so the barrier is only as slow as the slowest first attempt.
-		for _, wave := range wavesByPriority(shots[1:]) {
-			var wg sync.WaitGroup
-			for _, sh := range wave {
-				wg.Add(1)
-				go func(sh shot) {
-					defer wg.Done()
-					if !fireShot(sh) {
-						retries.push(sh, 0)
-					}
-				}(sh)
-			}
-			wg.Wait()
-		}
+		fireDate(shots, fireShot, retries)
 	}
-	// All waves done; wait for the retry tail before checkout.
+	// All shots dispatched; wait for the retry tail before checkout.
 	retries.Drain()
 
 	// ================= CHECKOUT + WRITE (live only) =================

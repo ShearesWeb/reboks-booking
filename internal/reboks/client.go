@@ -9,6 +9,7 @@ import (
 	"os"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -43,6 +44,36 @@ type Client struct {
 // solo-prime) forever; a bounded failure falls to the retry queue instead.
 const httpTimeout = 30 * time.Second
 
+// MaxConnsPerHost is the per-host connection ceiling for the fire-time blast.
+// Go's default MaxIdleConnsPerHost is 2, which serializes concurrent shots onto
+// two sockets (each extra request pays a fresh TLS handshake). Read per call
+// (like reboksBaseURL) so it is env-tunable and testable; default 64 covers the
+// ~40 concurrent shots on a target date. Exported so callers outside this
+// package (the booking package's pre-fire warm-burst sizing) can clamp their
+// own connection-bound tunables to this same ceiling.
+func MaxConnsPerHost() int {
+	if v := os.Getenv("REBOKS_MAX_CONNS_PER_HOST"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			return n
+		}
+	}
+	return 64
+}
+
+// newTransport clones the stdlib default transport and raises the per-host
+// connection limits so the concurrent fire-time blast reuses a warm pool
+// instead of handshaking a new connection per request.
+func newTransport() *http.Transport {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	n := MaxConnsPerHost()
+	t.MaxConnsPerHost = n
+	t.MaxIdleConnsPerHost = n
+	t.MaxIdleConns = n
+	t.IdleConnTimeout = 90 * time.Second
+	t.ForceAttemptHTTP2 = true // harmless; REBOKS (old PHP) falls back to HTTP/1.1
+	return t
+}
+
 // NewClient seeds the cookie jar from the given name->value map (typically the
 // chromedp SAML cookies for reboks.nus.edu.sg).
 func NewClient(cookies map[string]string) *Client {
@@ -52,7 +83,8 @@ func NewClient(cookies map[string]string) *Client {
 	}
 	c := &Client{jar: jar}
 	c.httpc = &http.Client{
-		Timeout: httpTimeout,
+		Timeout:   httpTimeout,
+		Transport: newTransport(),
 		// Auto-followed redirects only surface the FINAL response to the caller,
 		// so a Set-Cookie on an intermediate hop (CodeIgniter rotating ci_session
 		// on a 302) would be lost. Capture each hop's cookies before following,
@@ -131,6 +163,22 @@ func (c *Client) Get(path string) (bool, error) {
 	defer res.Body.Close()
 	io.Copy(io.Discard, res.Body)
 	return res.StatusCode >= 200 && res.StatusCode < 300, nil
+}
+
+// WarmConnections fires n concurrent GETs to path to pre-establish TLS
+// connections in the transport pool, so the fire-time blast reuses warm sockets
+// instead of handshaking at the critical moment. Best-effort: per-request errors
+// are ignored. Blocks until all n complete.
+func (c *Client) WarmConnections(path string, n int) {
+	var wg sync.WaitGroup
+	for i := 0; i < n; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, _ = c.Get(path)
+		}()
+	}
+	wg.Wait()
 }
 
 // GetHTML fetches path, returns the body, and re-scrapes csrf_test_name.

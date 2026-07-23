@@ -3,6 +3,7 @@ package booking
 import (
 	"context"
 	"reflect"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -309,5 +310,77 @@ func TestFilterGroupsWithFacilityID_emptyInput(t *testing.T) {
 	}
 	if len(kept) != 0 {
 		t.Fatalf("kept = %+v, want empty", kept)
+	}
+}
+
+func TestFireDate_firesEveryShotExactlyOnce(t *testing.T) {
+	var mu sync.Mutex
+	calls := map[string]int{}
+	fire := func(sh shot) bool {
+		mu.Lock()
+		calls[sh.Group.SubVenue]++
+		mu.Unlock()
+		return true // all resolve
+	}
+	shots := []shot{
+		{ISO: "2026-09-21", Group: bookingGroup{SubVenue: "P", Priority: 0}},
+		{ISO: "2026-09-21", Group: bookingGroup{SubVenue: "A", Priority: 1}},
+		{ISO: "2026-09-21", Group: bookingGroup{SubVenue: "B", Priority: 2}},
+	}
+	q := newRetryQueue(context.Background(), 8, "2026-09-21", fire)
+	fireDate(shots, fire, q)
+	q.Drain()
+	for _, name := range []string{"P", "A", "B"} {
+		if calls[name] != 1 {
+			t.Fatalf("shot %s fired %d times, want 1", name, calls[name])
+		}
+	}
+}
+
+func TestFireDate_primeNotSerialRetried(t *testing.T) {
+	// A prime that fails must fire ONCE synchronously (old code retried it up to
+	// maxShotRetries with backoff). Freeze backoff so the async retry can't fire
+	// during the assert.
+	oldBase := retryBackoffBase
+	retryBackoffBase = time.Hour
+	defer func() { retryBackoffBase = oldBase }()
+
+	var mu sync.Mutex
+	calls := map[string]int{}
+	fire := func(sh shot) bool {
+		mu.Lock()
+		calls[sh.Group.SubVenue]++
+		mu.Unlock()
+		return sh.Group.SubVenue != "PrimeFail"
+	}
+	shots := []shot{
+		{ISO: "2026-09-20", Group: bookingGroup{SubVenue: "PrimeFail", Priority: 0}}, // catch-up date so maxRetries=3
+		{ISO: "2026-09-20", Group: bookingGroup{SubVenue: "A", Priority: 1}},
+	}
+	q := newRetryQueue(context.Background(), 8, "2026-09-21", fire)
+	fireDate(shots, fire, q)
+	mu.Lock()
+	defer mu.Unlock()
+	if calls["PrimeFail"] != 1 {
+		t.Fatalf("prime fired %d times, want 1 (no serial retry)", calls["PrimeFail"])
+	}
+}
+
+func TestRetryQueue_targetDateOneImmediateRetry(t *testing.T) {
+	q := &retryQueue{targetISO: "2026-09-21"}
+	target := shot{ISO: "2026-09-21"}
+	catchup := shot{ISO: "2026-09-20"}
+
+	if got := q.maxRetriesFor(target); got != 1 {
+		t.Fatalf("target maxRetries = %d, want 1", got)
+	}
+	if got := q.maxRetriesFor(catchup); got != maxShotRetries {
+		t.Fatalf("catch-up maxRetries = %d, want %d", got, maxShotRetries)
+	}
+	if got := q.backoffFor(0, target); got != 0 {
+		t.Fatalf("target backoff = %v, want 0 (immediate)", got)
+	}
+	if got := q.backoffFor(0, catchup); got != retryBackoff(1) {
+		t.Fatalf("catch-up backoff = %v, want %v", got, retryBackoff(1))
 	}
 }

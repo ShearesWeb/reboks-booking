@@ -19,7 +19,7 @@ func fastBackoff(t *testing.T) {
 func TestRetryQueue_succeedsOnSecondAttempt(t *testing.T) {
 	fastBackoff(t)
 	var attempts int32
-	q := newRetryQueue(context.Background(), 4, func(sh shot) bool {
+	q := newRetryQueue(context.Background(), 4, "", func(sh shot) bool { // "" targetISO: not the contested date, full catch-up policy applies
 		return atomic.AddInt32(&attempts, 1) >= 2
 	})
 	q.push(shot{ISO: "2026-09-01"}, 0)
@@ -32,7 +32,7 @@ func TestRetryQueue_succeedsOnSecondAttempt(t *testing.T) {
 func TestRetryQueue_exhaustsAtMaxRetries(t *testing.T) {
 	fastBackoff(t)
 	var attempts int32
-	q := newRetryQueue(context.Background(), 4, func(sh shot) bool {
+	q := newRetryQueue(context.Background(), 4, "", func(sh shot) bool { // "" targetISO: not the contested date, full catch-up policy applies
 		atomic.AddInt32(&attempts, 1)
 		return false
 	})
@@ -47,7 +47,7 @@ func TestRetryQueue_doesNotBlockPusher(t *testing.T) {
 	fastBackoff(t)
 	// A slow retry must not block push: the wave path only enqueues.
 	block := make(chan struct{})
-	q := newRetryQueue(context.Background(), 8, func(sh shot) bool {
+	q := newRetryQueue(context.Background(), 8, "", func(sh shot) bool { // "" targetISO: not the contested date, full catch-up policy applies
 		<-block
 		return true
 	})
@@ -71,7 +71,7 @@ func TestRetryQueue_boundedWorkerConcurrency(t *testing.T) {
 	fastBackoff(t)
 	var cur, peak int32
 	var mu sync.Mutex
-	q := newRetryQueue(context.Background(), 16, func(sh shot) bool {
+	q := newRetryQueue(context.Background(), 16, "", func(sh shot) bool { // "" targetISO: not the contested date, full catch-up policy applies
 		n := atomic.AddInt32(&cur, 1)
 		mu.Lock()
 		if n > peak {
@@ -98,7 +98,7 @@ func TestRetryQueue_cancelledContextResolvesWithoutFiring(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	var attempts int32
-	q := newRetryQueue(ctx, 4, func(sh shot) bool {
+	q := newRetryQueue(ctx, 4, "", func(sh shot) bool { // "" targetISO: not the contested date, full catch-up policy applies
 		atomic.AddInt32(&attempts, 1)
 		return false
 	})

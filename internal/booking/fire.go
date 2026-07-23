@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/ShearesWeb/reboks-booking/internal/notify"
 	"github.com/ShearesWeb/reboks-booking/internal/reboks"
@@ -31,22 +32,32 @@ func SetCaptchaSubmitCap(n int) {
 // solver's fetchImage closure can resolve the per-challenge image URL from the
 // live page (the image is never a static path). htmlMu guards the read/write.
 //
-// SAFETY INVARIANT (single-tenant captcha solving): Captcha must be solved
-// during the solo prime (single-tenant) before any concurrent fireGroup calls;
-// concurrent burst relies on the cached solved code, not on lastSearchHTML.
-// The live-fire (Task 8) solves the captcha during a SOLO prime search run
-// sequentially BEFORE the concurrent burst, and the single-flight solver then
-// returns the cached code without re-reading lastSearchHTML — so the burst
-// never races on this global for a fresh challenge. htmlMu still guards every
-// access so the value is never read/written under a torn write.
+// SAFETY INVARIANT (single-tenant captcha solving) — HOLDS ONLY WHILE THE
+// SESSION STAYS CAPTCHA-CLEAR THROUGH THE BURST: captcha must be solved
+// during the solo prime (single-tenant) before any concurrent fireGroup
+// calls; the concurrent burst then relies on the cached solved code, not on
+// lastSearchHTML. The live-fire (Task 8) solves the captcha during a SOLO
+// prime search run sequentially BEFORE the concurrent burst, and the
+// single-flight solver returns the cached code without re-reading
+// lastSearchHTML — so the burst does not race on this global AS LONG AS no
+// captcha re-arms mid-burst. If REBOKS re-arms a fresh captcha while the
+// burst is in flight, this breaks down: every concurrent fireGroup goroutine
+// would read/write lastSearchHTML for a DIFFERENT challenge image, and the
+// shared single-flight solver could solve against the wrong page. htmlMu
+// only guards against a torn read/write — it does NOT prevent this
+// cross-goroutine clobber. This is an UNRESOLVED RISK, left pending the
+// Task 5 captcha spike (fire captcha: session-global vs per-request scoping)
+// rather than fixed here.
 var (
 	lastSearchHTML string
 	htmlMu         sync.Mutex
 )
 
-// setLastSearchHTML records the latest search/captcha page. Safe to call from
-// the solo prime (see SAFETY INVARIANT above); the concurrent burst does not
-// rely on the value it writes because the captcha code is already cached.
+// setLastSearchHTML records the latest search/captcha page. Safe to call
+// from the solo prime (see SAFETY INVARIANT above); the concurrent burst
+// does not rely on the value it writes because the captcha code is already
+// cached — PROVIDED no captcha re-arms mid-burst (see the invariant's
+// unresolved-risk note above).
 func setLastSearchHTML(h string) {
 	htmlMu.Lock()
 	lastSearchHTML = h
@@ -55,8 +66,10 @@ func setLastSearchHTML(h string) {
 
 // LastSearchHTML returns the most recent search/captcha page HTML, for the
 // captcha solver's fetchImage closure (bound in cmd/reboks). It is only read
-// for a live captcha challenge, which by the SAFETY INVARIANT above happens
-// during the single-tenant solo prime — never concurrently across the burst.
+// for a live captcha challenge, which by the SAFETY INVARIANT above is
+// expected during the single-tenant solo prime, not concurrently across the
+// burst — unless REBOKS re-arms a captcha mid-burst, in which case see that
+// invariant's unresolved-risk note.
 func LastSearchHTML() string {
 	htmlMu.Lock()
 	h := lastSearchHTML
@@ -64,11 +77,19 @@ func LastSearchHTML() string {
 	return h
 }
 
+// searchesInFlight counts concurrent searchWithCaptcha calls, so a captcha can
+// be attributed to the single-tenant prime (count 1) vs the concurrent burst
+// (count > 1). Step-1 measurement for the mid-burst captcha race; see the
+// captcha-phase log in searchWithCaptcha.
+var searchesInFlight int32
+
 // searchWithCaptcha GETs searchURL; on a captcha page it solves via the shared
 // solver and POSTs the resubmit (captcha resubmit is POST, per the INVARIANT),
 // re-arming the solver on a still-captcha page. Returns parsed slots + the
 // page's add-to-cart params token.
 func searchWithCaptcha(ctx context.Context, sr searcher, solver notify.CaptchaSolver, searchURL string) (slots []reboksSlot, paramsToken string, err error) {
+	atomic.AddInt32(&searchesInFlight, 1)
+	defer atomic.AddInt32(&searchesInFlight, -1)
 	html, err := sr.GetHTML(searchURL)
 	if err != nil {
 		return nil, "", err
@@ -78,6 +99,19 @@ func searchWithCaptcha(ctx context.Context, sr searcher, solver notify.CaptchaSo
 	// must not clobber the hot path's challenge page).
 	if ctx.Err() == nil {
 		setLastSearchHTML(html)
+	}
+	// STEP-1 captcha measurement (see SAFETY INVARIANT above): a captcha solved
+	// while only THIS search is in flight is single-tenant (the solo prime — the
+	// safe, expected case). A captcha seen while >1 search is concurrent means
+	// REBOKS re-armed a challenge mid-burst — the exact race the invariant warns
+	// about. This line lets the next live run reveal which world we are in: grep
+	// for "RACE RISK" — its absence across runs confirms the burst stays clear.
+	if reboks.IsCaptchaPage(html) {
+		if cur := atomic.LoadInt32(&searchesInFlight); cur > 1 {
+			log.Printf("captcha-phase: RACE RISK — captcha while %d searches concurrent (mid-burst re-arm) %s", cur, searchURL)
+		} else {
+			log.Printf("captcha-phase: single-tenant captcha (in-flight=1, prime/safe) %s", searchURL)
+		}
 	}
 	for attempt := 1; attempt <= captchaSubmitCap && reboks.IsCaptchaPage(html); attempt++ {
 		if cerr := ctx.Err(); cerr != nil {
