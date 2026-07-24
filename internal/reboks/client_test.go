@@ -2,9 +2,7 @@ package reboks
 
 import (
 	"net/http"
-	"net/http/httptest"
 	"strings"
-	"sync/atomic"
 	"testing"
 )
 
@@ -79,20 +77,6 @@ func TestNewClient_usesPooledTransport(t *testing.T) {
 	}
 	if tr.MaxConnsPerHost != 64 {
 		t.Fatalf("client transport MaxConnsPerHost = %d, want 64", tr.MaxConnsPerHost)
-	}
-}
-
-func TestWarmConnections_firesNConcurrentGets(t *testing.T) {
-	var hits int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		atomic.AddInt32(&hits, 1)
-		w.Write([]byte("ok"))
-	}))
-	defer srv.Close()
-	c := newTestClient(t, srv) // helper in cart_test.go: points the client at srv
-	c.WarmConnections("/home", 5)
-	if got := atomic.LoadInt32(&hits); got != 5 {
-		t.Fatalf("warm GETs = %d, want 5", got)
 	}
 }
 

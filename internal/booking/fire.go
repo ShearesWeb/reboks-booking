@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/ShearesWeb/reboks-booking/internal/notify"
 	"github.com/ShearesWeb/reboks-booking/internal/reboks"
@@ -90,7 +91,9 @@ var searchesInFlight int32
 func searchWithCaptcha(ctx context.Context, sr searcher, solver notify.CaptchaSolver, searchURL string) (slots []reboksSlot, paramsToken string, err error) {
 	atomic.AddInt32(&searchesInFlight, 1)
 	defer atomic.AddInt32(&searchesInFlight, -1)
+	tGet := time.Now()
 	html, err := sr.GetHTML(searchURL)
+	getMs := time.Since(tGet).Milliseconds()
 	if err != nil {
 		return nil, "", err
 	}
@@ -113,6 +116,7 @@ func searchWithCaptcha(ctx context.Context, sr searcher, solver notify.CaptchaSo
 			log.Printf("captcha-phase: single-tenant captcha (in-flight=1, prime/safe) %s", searchURL)
 		}
 	}
+	tSolve := time.Now()
 	for attempt := 1; attempt <= captchaSubmitCap && reboks.IsCaptchaPage(html); attempt++ {
 		if cerr := ctx.Err(); cerr != nil {
 			return nil, "", cerr
@@ -140,9 +144,14 @@ func searchWithCaptcha(ctx context.Context, sr searcher, solver notify.CaptchaSo
 			solver.Confirm(code)
 		}
 	}
+	solveMs := time.Since(tSolve).Milliseconds()
 	if reboks.IsCaptchaPage(html) {
 		return nil, "", fmt.Errorf("captcha still present after %d retries", captchaSubmitCap)
 	}
+	// TIMING: get = server search-response latency (the throttle signal); solve =
+	// captcha fetch+OCR+submit (0 when no captcha). Per-search so the next run
+	// shows whether the burst is server-throttled (get high) or dispatch-bound.
+	log.Printf("  search-timing: get=%dms solve=%dms %s", getMs, solveMs, searchURL)
 	s, tok := reboks.ParseSearchResults(html)
 	// No rows AND no #params: distinguish a genuine no-availability result (still a
 	// valid booking page — normal for courts that don't offer this activity

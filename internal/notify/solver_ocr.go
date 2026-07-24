@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log"
 	"sync"
+	"time"
 
 	"golang.org/x/sync/singleflight"
 )
@@ -88,11 +89,15 @@ func (s *ocrSolver) Solve(ctx context.Context) (string, error) {
 // aborted at fire time), not the OCR API: latching humanMode there would
 // permanently disable OCR for the whole 9:00 run.
 func (s *ocrSolver) ocrSolve(ctx context.Context) (string, error) {
+	tFetch := time.Now()
 	img, err := s.fetchImage()
+	fetchMs := time.Since(tFetch).Milliseconds()
 	if err != nil {
 		return "", err
 	}
+	tOCR := time.Now()
 	code, err := s.ocr.Recognize(ctx, img)
+	ocrMs := time.Since(tOCR).Milliseconds()
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return "", err
 	}
@@ -107,7 +112,10 @@ func (s *ocrSolver) ocrSolve(ctx context.Context) (string, error) {
 	s.solved = code
 	attempt, max := s.attempts+1, s.ocrMax
 	s.mu.Unlock()
-	log.Printf("captcha: OCR attempt %d/%d read %q", attempt, max, code)
+	// TIMING: fetch = captcha-image download (competes for the throttled request
+	// budget), ocr = OCR.space API latency. Splits the fire-time captcha cost so
+	// we can see whether the ~7s solve is image-download starvation or OCR.
+	log.Printf("captcha: OCR attempt %d/%d read %q (fetch=%dms ocr=%dms)", attempt, max, code, fetchMs, ocrMs)
 	return code, nil
 }
 
