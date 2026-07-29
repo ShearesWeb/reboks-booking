@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -78,6 +79,26 @@ func LastSearchHTML() string {
 	return h
 }
 
+// searchSem caps concurrent REBOKS searches. The fire's unbounded burst
+// snowballs the server's rate limit (search latency climbs 300ms -> 6s), so
+// every searchWithCaptcha acquires a slot before hitting the server: prime,
+// concurrent burst, and retry workers all share this one global cap. Sized from
+// REBOKS_MAX_CONCURRENT_SEARCHES at package init; a test may replace it to
+// exercise a specific size.
+var searchSem = make(chan struct{}, maxConcurrentSearches())
+
+// maxConcurrentSearches reads REBOKS_MAX_CONCURRENT_SEARCHES (default 6 — the
+// proven-fast zone). Empty / non-numeric / <=0 falls back to 6. Tunable via env
+// + redeploy; no code change to adjust N.
+func maxConcurrentSearches() int {
+	if v := os.Getenv("REBOKS_MAX_CONCURRENT_SEARCHES"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			return n
+		}
+	}
+	return 6
+}
+
 // searchesInFlight counts concurrent searchWithCaptcha calls, so a captcha can
 // be attributed to the single-tenant prime (count 1) vs the concurrent burst
 // (count > 1). Step-1 measurement for the mid-burst captcha race; see the
@@ -89,6 +110,16 @@ var searchesInFlight int32
 // re-arming the solver on a still-captcha page. Returns parsed slots + the
 // page's add-to-cart params token.
 func searchWithCaptcha(ctx context.Context, sr searcher, solver notify.CaptchaSolver, searchURL string) (slots []reboksSlot, paramsToken string, err error) {
+	// Global concurrency cap: acquire a slot before hitting REBOKS so the burst
+	// never outruns the server's rate limit (an unbounded blast snowballs latency
+	// 300ms -> 6s). ctx-aware so a cancelled run doesn't block on a full semaphore;
+	// the release defer only registers on the acquire path.
+	select {
+	case searchSem <- struct{}{}:
+		defer func() { <-searchSem }()
+	case <-ctx.Done():
+		return nil, "", ctx.Err()
+	}
 	atomic.AddInt32(&searchesInFlight, 1)
 	defer atomic.AddInt32(&searchesInFlight, -1)
 	tGet := time.Now()
@@ -151,7 +182,7 @@ func searchWithCaptcha(ctx context.Context, sr searcher, solver notify.CaptchaSo
 	// TIMING: get = server search-response latency (the throttle signal); solve =
 	// captcha fetch+OCR+submit (0 when no captcha). Per-search so the next run
 	// shows whether the burst is server-throttled (get high) or dispatch-bound.
-	log.Printf("  search-timing: get=%dms solve=%dms %s", getMs, solveMs, searchURL)
+	log.Printf("  search-timing: get=%dms solve=%dms inflight=%d %s", getMs, solveMs, atomic.LoadInt32(&searchesInFlight), searchURL)
 	s, tok := reboks.ParseSearchResults(html)
 	// No rows AND no #params: distinguish a genuine no-availability result (still a
 	// valid booking page — normal for courts that don't offer this activity
