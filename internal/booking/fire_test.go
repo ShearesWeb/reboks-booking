@@ -3,8 +3,10 @@ package booking
 import (
 	"context"
 	"net/url"
+	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/ShearesWeb/reboks-booking/internal/model"
 )
@@ -156,4 +158,60 @@ func TestFireGroup_captchaResubmitCarriesFreshCSRF(t *testing.T) {
 	if got := s.lastForm.Get("captcha_response"); got != "AB12" {
 		t.Fatalf("captcha_response = %q, want AB12", got)
 	}
+}
+
+func TestMaxConcurrentSearches(t *testing.T) {
+	if got := maxConcurrentSearches(); got != 6 {
+		t.Fatalf("default = %d, want 6", got)
+	}
+	t.Setenv("REBOKS_MAX_CONCURRENT_SEARCHES", "3")
+	if got := maxConcurrentSearches(); got != 3 {
+		t.Fatalf("override = %d, want 3", got)
+	}
+	for _, bad := range []string{"", "x", "0", "-1"} {
+		t.Setenv("REBOKS_MAX_CONCURRENT_SEARCHES", bad)
+		if got := maxConcurrentSearches(); got != 6 {
+			t.Fatalf("bad %q -> %d, want fallback 6", bad, got)
+		}
+	}
+}
+
+// blockingSearcher blocks in GetHTML until released, reporting each entry on
+// `running`, so a test can observe how many searches run concurrently.
+type blockingSearcher struct {
+	fakeSearcher
+	running chan struct{}
+	release chan struct{}
+}
+
+func (b *blockingSearcher) GetHTML(path string) (string, error) {
+	b.running <- struct{}{}
+	<-b.release
+	return "", nil
+}
+
+func TestSearchWithCaptcha_capsConcurrentSearches(t *testing.T) {
+	old := searchSem
+	searchSem = make(chan struct{}, 2) // cap of 2 for the test
+	defer func() { searchSem = old }()
+
+	b := &blockingSearcher{running: make(chan struct{}, 5), release: make(chan struct{})}
+	var wg sync.WaitGroup
+	for i := 0; i < 5; i++ {
+		wg.Add(1)
+		go func() { defer wg.Done(); _, _, _ = searchWithCaptcha(context.Background(), b, noopSolver{}, "/s") }()
+	}
+
+	// Exactly 2 acquire the semaphore and enter GetHTML; the other 3 block on the
+	// acquire and must NOT enter.
+	<-b.running
+	<-b.running
+	select {
+	case <-b.running:
+		t.Fatal("a 3rd search entered GetHTML — concurrency cap of 2 exceeded")
+	case <-time.After(100 * time.Millisecond):
+		// good: the cap held
+	}
+	close(b.release) // let all five finish
+	wg.Wait()
 }

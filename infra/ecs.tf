@@ -26,6 +26,11 @@ resource "aws_ecs_task_definition" "bot" {
       environment = [
         { name = "TZ", value = var.schedule_timezone },
         { name = "AWS_REGION", value = var.aws_region },
+        # Concurrency cap for the fire's searches. REBOKS rate-limits concurrent
+        # request volume (an unbounded burst snowballs latency 300ms -> 6s), so
+        # this paces it. Tune live by changing the value + `terraform apply` — no
+        # code change. Code default is also 6 if this is unset.
+        { name = "REBOKS_MAX_CONCURRENT_SEARCHES", value = "6" },
       ]
 
       secrets = concat(
