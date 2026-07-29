@@ -15,6 +15,9 @@ import (
 	"github.com/ShearesWeb/reboks-booking/internal/reboks"
 )
 
+// checkoutRemark is the REBOKS booking "reason" recorded on every confirmation.
+const checkoutRemark = "Sheares Hall Trainings"
+
 // searcher is the subset of *reboks.Client the fire path uses. Splitting it out
 // lets tests inject a fake that records every mutating call, so the --dry-run
 // contract (no ClearCart, no Checkout, no AddToCart) is asserted directly.
@@ -436,8 +439,7 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 	retries.Drain()
 
 	// ================= CHECKOUT + WRITE (live only) =================
-	remark := "booking"
-	bookings, err := finalize(ctx, c, dryRun, remark, idBySlot)
+	bookings, err := finalize(ctx, c, dryRun, checkoutRemark, idBySlot)
 	if err != nil {
 		return nil, err
 	}

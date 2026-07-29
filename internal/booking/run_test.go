@@ -76,8 +76,9 @@ func TestFinalize_liveCheckoutFailureIsErrorAfterRetry(t *testing.T) {
 // checkoutSearcher returns a fixed cart and a configurable checkout result.
 type checkoutSearcher struct {
 	fakeSearcher
-	cart []model.CartItem
-	ok   bool
+	cart      []model.CartItem
+	ok        bool
+	gotRemark string
 }
 
 func (c *checkoutSearcher) GetCart() ([]model.CartItem, error) {
@@ -102,7 +103,23 @@ func (c *checkoutSearcher) PruneCartExcept(keep func(model.CartItem) bool) (int,
 }
 func (c *checkoutSearcher) Checkout(remark string) (bool, error) {
 	atomic.AddInt32(&c.checkoutN, 1)
+	c.gotRemark = remark
 	return c.ok, nil
+}
+
+func TestFinalize_passesCheckoutRemark(t *testing.T) {
+	f := &checkoutSearcher{
+		fakeSearcher: fakeSearcher{},
+		cart:         []model.CartItem{{SubVenue: "Stadium Field 1", Date: "2026-08-25", TimeFrom: "7:00 PM", TimeTo: "8:00 PM"}},
+		ok:           true,
+	}
+	idBySlot := map[slotKey]int{{sub: "Stadium Field 1", date: "2026-08-25", hour: 19}: 1}
+	if _, err := finalize(context.Background(), f, false, checkoutRemark, idBySlot); err != nil {
+		t.Fatalf("err: %v", err)
+	}
+	if f.gotRemark != "Sheares Hall Trainings" {
+		t.Fatalf("checkout remark = %q, want %q", f.gotRemark, "Sheares Hall Trainings")
+	}
 }
 
 func TestFinalize_prunesUnintendedCartItemBeforeCheckout(t *testing.T) {
