@@ -1,60 +1,60 @@
 priority,venue,sub_venue,activity,hours
-0,Kent Ridge - Stadium,Stadium Field 1,Stadium Field No 1 (Halls/RCs),19:00 20:00
 0,Kent Ridge - Stadium,Stadium Field 1,Field No 1 (Halls/RCs) - After Hours (Start 9.30pm,21:00 22:00
-0,University Sports Centre - Sports Hall,Whole USC Sport Halls,USC Hall (Halls/RCs) - After Hours (Start 9.30pm),21:00 22:00
-0,University Town - Sports Hall 2,Whole Sports Hall 2,UTSH 2 (Halls/RCs) - After Hours (Start 9.30pm),21:00 22:00
-0,University Sports Centre - Sports Hall,USC - Floorball Court,USC Floorball (Halls/RCs),19:00 20:00
-1,Kent Ridge - Multi-purpose Fields,Multipurpose Field 2,Field (Halls/RCs) - After Hours (Start 9.30pm),21:00 22:00
-1,Kent Ridge - Multi-purpose Fields,Multipurpose Field 3,Field (Halls/RCs) - After Hours (Start 9.30pm),21:00 22:00
-1,Kent Ridge - Multi-purpose Fields,Multipurpose Field 2,Multipurpose Field 2-3 (Halls/RCs),09:00 10:00 11:00 17:00 18:00 19:00 20:00
-1,Kent Ridge - Multi-purpose Fields,Multipurpose Field 3,Multipurpose Field 2-3 (Halls/RCs),09:00 10:00 11:00 17:00 18:00 19:00 20:00
-1,Kent Ridge - Multi-purpose Sports Hall 5,Badminton Court 3,Badminton (Halls/RCs),16:00 17:00 18:00 19:00 20:00
-1,Kent Ridge - Multi-purpose Sports Hall 5,Badminton Court 4,Badminton (Halls/RCs),16:00 17:00 18:00 19:00 20:00
-1,Kent Ridge - Multi-purpose Sports Hall 5,Badminton Court 5,Badminton (Halls/RCs),16:00 17:00 18:00 19:00 20:00
-1,Kent Ridge - Multi-purpose Sports Hall 5,Badminton Court 6,Badminton (Halls/RCs),16:00 17:00 18:00 19:00 20:00
-1,Kent Ridge - Multi-purpose Sports Hall 5,Badminton Court 3,Badminton (Halls/RCs) - After Hours (Start 9.30pm),21:00 22:00
-1,Kent Ridge - Multi-purpose Sports Hall 5,Badminton Court 4,Badminton (Halls/RCs) - After Hours (Start 9.30pm),21:00 22:00
-1,Kent Ridge - Multi-purpose Sports Hall 5,Badminton Court 5,Badminton (Halls/RCs) - After Hours (Start 9.30pm),21:00 22:00
-1,Kent Ridge - Multi-purpose Sports Hall 5,Badminton Court 6,Badminton (Halls/RCs) - After Hours (Start 9.30pm),21:00 22:00
-1,Kent Ridge - Multi-purpose Sports Hall 1,Table-tennis table 8,Table Tennis (Halls / RCs),19:00 20:00
-1,Kent Ridge - Multi-purpose Sports Hall 1,Table-tennis table 9,Table Tennis (Halls / RCs),19:00 20:00
-1,Kent Ridge - Multi-purpose Sports Hall 1,Table-tennis table 10,Table Tennis (Halls / RCs),19:00 20:00
-1,Kent Ridge - Multi-purpose Sports Hall 1,Table-tennis table 4,Table Tennis (Halls / RCs) - Aft Hrs,21:00 22:00
-1,Kent Ridge - Multi-purpose Sports Hall 1,Table-tennis table 5,Table Tennis (Halls / RCs) - Aft Hrs,21:00 22:00
-1,Kent Ridge - Multi-purpose Sports Hall 1,Table-tennis table 6,Table Tennis (Halls / RCs) - Aft Hrs,21:00 22:00
-1,Kent Ridge - Multi-purpose Sports Hall 1,Table-tennis table 7,Table Tennis (Halls / RCs) - Aft Hrs,21:00 22:00
-1,Kent Ridge - Multi-purpose Sports Hall 1,Table-tennis table 8,Table Tennis (Halls / RCs) - Aft Hrs,21:00 22:00
-1,Kent Ridge - Multi-purpose Sports Hall 1,Table-tennis table 9,Table Tennis (Halls / RCs) - Aft Hrs,21:00 22:00
-1,Kent Ridge - Multi-purpose Sports Hall 1,Table-tennis table 10,Table Tennis (Halls / RCs) - Aft Hrs,21:00 22:00
-2,Kent Ridge - Outdoor Basketball Courts,Basketball Court 22,Basketball (Halls/RCs),19:00 20:00
-2,Kent Ridge - Outdoor Basketball Courts,Basketball Court 23,Basketball (Halls/RCs),19:00 20:00
-2,Kent Ridge - Outdoor Basketball Courts,Basketball Court 22,Basketball (Halls/RCs) - After Hours(Start 9.30pm),21:00 22:00
-2,Kent Ridge - Outdoor Basketball Courts,Basketball Court 23,Basketball (Halls/RCs) - After Hours(Start 9.30pm),21:00 22:00
+0,Kent Ridge - Stadium,Stadium Field 1,Stadium Field No 1 (Halls/RCs),19:00 20:00
 2,Kent Ridge - Outdoor Handball/Netball Courts,Outdoor Handball Court 1,Handball (Halls/RCs) - After Hours (Start 9.30pm),21:00 22:00
-2,Kent Ridge - Outdoor Handball/Netball Courts,Outdoor Handball Court 2,Handball (Halls/RCs) - After Hours (Start 9.30pm),21:00 22:00
 2,Kent Ridge - Outdoor Handball/Netball Courts,Outdoor Handball Court 1,Handball Court 1-2 (Halls/RCs),19:00 20:00
+2,Kent Ridge - Outdoor Handball/Netball Courts,Outdoor Handball Court 2,Handball (Halls/RCs) - After Hours (Start 9.30pm),21:00 22:00
 2,Kent Ridge - Outdoor Handball/Netball Courts,Outdoor Handball Court 2,Handball Court 1-2 (Halls/RCs),19:00 20:00
-2,Kent Ridge - Outdoor Tennis Courts,Tennis Court 1,Tennis Court 1 to 13 (Halls/RCs),19:00 20:00
-2,Kent Ridge - Outdoor Tennis Courts,Tennis Court 2,Tennis Court 1 to 13 (Halls/RCs),19:00 20:00
-2,Kent Ridge - Outdoor Tennis Courts,Tennis Court 3,Tennis Court 1 to 13 (Halls/RCs),19:00 20:00
-2,Kent Ridge - Outdoor Tennis Courts,Tennis Court 4,Tennis Court 1 to 13 (Halls/RCs),19:00 20:00
-2,Kent Ridge - Outdoor Tennis Courts,Tennis Court 5,Tennis Court 1 to 13 (Halls/RCs),19:00 20:00
-2,Kent Ridge - Outdoor Tennis Courts,Tennis Court 6,Tennis Court 1 to 13 (Halls/RCs),19:00 20:00
-2,Kent Ridge - Outdoor Tennis Courts,Tennis Court 7,Tennis Court 1 to 13 (Halls/RCs),19:00 20:00
-2,Kent Ridge - Outdoor Tennis Courts,Tennis Court 8,Tennis Court 1 to 13 (Halls/RCs),19:00 20:00
-2,Kent Ridge - Outdoor Tennis Courts,Tennis Court 9,Tennis Court 1 to 13 (Halls/RCs),19:00 20:00
-2,Kent Ridge - Outdoor Tennis Courts,Tennis Court 10,Tennis Court 1 to 13 (Halls/RCs),19:00 20:00
-2,Kent Ridge - Outdoor Tennis Courts,Tennis Court 11,Tennis Court 1 to 13 (Halls/RCs),19:00 20:00
-2,Kent Ridge - Outdoor Tennis Courts,Tennis Court 12,Tennis Court 1 to 13 (Halls/RCs),19:00 20:00
-2,Kent Ridge - Outdoor Tennis Courts,Tennis Court 13,Tennis Court 1 to 13 (Halls/RCs),19:00 20:00
-2,Kent Ridge - Squash Courts,Squash Court 1,Squash Court 1-4 (Halls/RCs),17:00 18:00
-2,Kent Ridge - Squash Courts,Squash Court 2,Squash Court 1-4 (Halls/RCs),17:00 18:00
-3,Kent Ridge - Outdoor Basketball Courts,Basketball Court 24,Basketball (Halls/RCs),19:00 20:00
-3,Kent Ridge - Outdoor Basketball Courts,Basketball Court 25,Basketball (Halls/RCs),19:00 20:00
-3,Kent Ridge - Outdoor Basketball Courts,Basketball Court 24,Basketball (Halls/RCs) - After Hours(Start 9.30pm),21:00 22:00
-3,Kent Ridge - Outdoor Basketball Courts,Basketball Court 25,Basketball (Halls/RCs) - After Hours(Start 9.30pm),21:00 22:00
-3,Kent Ridge - Squash Courts,Squash Court 3,Squash Court 1-4 (Halls/RCs),17:00 18:00
-3,Kent Ridge - Squash Courts,Squash Court 4,Squash Court 1-4 (Halls/RCs),17:00 18:00
-3,Kent Ridge - Indoor Olympic-size Swimming Pool,Swimming Lane 4,Swimming (Halls/RCs),16:00 17:00
-3,Kent Ridge - Indoor Olympic-size Swimming Pool,Swimming Lane 5,Swimming (Halls/RCs),16:00 17:00
-3,Kent Ridge - Indoor Olympic-size Swimming Pool,Swimming Lane 6,Swimming (Halls/RCs),16:00 17:00
+3,Kent Ridge - Outdoor Basketball Courts,Basketball Court 22,Basketball (Halls/RCs),19:00 20:00
+3,Kent Ridge - Outdoor Basketball Courts,Basketball Court 22,Basketball (Halls/RCs) - After Hours(Start 9.30pm),21:00 22:00
+3,Kent Ridge - Outdoor Basketball Courts,Basketball Court 23,Basketball (Halls/RCs),19:00 20:00
+3,Kent Ridge - Outdoor Basketball Courts,Basketball Court 23,Basketball (Halls/RCs) - After Hours(Start 9.30pm),21:00 22:00
+3,University Sports Centre - Sports Hall,Whole USC Sport Halls,USC Hall (Halls/RCs) - After Hours (Start 9.30pm),21:00 22:00
+4,Kent Ridge - Outdoor Tennis Courts,Tennis Court 1,Tennis Court 1 to 13 (Halls/RCs),19:00 20:00
+4,Kent Ridge - Outdoor Tennis Courts,Tennis Court 2,Tennis Court 1 to 13 (Halls/RCs),19:00 20:00
+4,Kent Ridge - Outdoor Tennis Courts,Tennis Court 3,Tennis Court 1 to 13 (Halls/RCs),19:00 20:00
+4,Kent Ridge - Outdoor Tennis Courts,Tennis Court 4,Tennis Court 1 to 13 (Halls/RCs),19:00 20:00
+11,Kent Ridge - Multi-purpose Fields,Multipurpose Field 2,Field (Halls/RCs) - After Hours (Start 9.30pm),21:00 22:00
+11,Kent Ridge - Multi-purpose Fields,Multipurpose Field 2,Multipurpose Field 2-3 (Halls/RCs),09:00 10:00 11:00 17:00 18:00 19:00 20:00
+11,Kent Ridge - Multi-purpose Fields,Multipurpose Field 3,Field (Halls/RCs) - After Hours (Start 9.30pm),21:00 22:00
+11,Kent Ridge - Multi-purpose Fields,Multipurpose Field 3,Multipurpose Field 2-3 (Halls/RCs),09:00 10:00 11:00 17:00 18:00 19:00 20:00
+13,Kent Ridge - Outdoor Basketball Courts,Basketball Court 24,Basketball (Halls/RCs),19:00 20:00
+13,Kent Ridge - Outdoor Basketball Courts,Basketball Court 24,Basketball (Halls/RCs) - After Hours(Start 9.30pm),21:00 22:00
+13,Kent Ridge - Outdoor Basketball Courts,Basketball Court 25,Basketball (Halls/RCs),19:00 20:00
+13,Kent Ridge - Outdoor Basketball Courts,Basketball Court 25,Basketball (Halls/RCs) - After Hours(Start 9.30pm),21:00 22:00
+14,Kent Ridge - Outdoor Tennis Courts,Tennis Court 10,Tennis Court 1 to 13 (Halls/RCs),19:00 20:00
+14,Kent Ridge - Outdoor Tennis Courts,Tennis Court 11,Tennis Court 1 to 13 (Halls/RCs),19:00 20:00
+14,Kent Ridge - Outdoor Tennis Courts,Tennis Court 12,Tennis Court 1 to 13 (Halls/RCs),19:00 20:00
+14,Kent Ridge - Outdoor Tennis Courts,Tennis Court 13,Tennis Court 1 to 13 (Halls/RCs),19:00 20:00
+14,Kent Ridge - Outdoor Tennis Courts,Tennis Court 5,Tennis Court 1 to 13 (Halls/RCs),19:00 20:00
+14,Kent Ridge - Outdoor Tennis Courts,Tennis Court 6,Tennis Court 1 to 13 (Halls/RCs),19:00 20:00
+14,Kent Ridge - Outdoor Tennis Courts,Tennis Court 7,Tennis Court 1 to 13 (Halls/RCs),19:00 20:00
+14,Kent Ridge - Outdoor Tennis Courts,Tennis Court 8,Tennis Court 1 to 13 (Halls/RCs),19:00 20:00
+14,Kent Ridge - Outdoor Tennis Courts,Tennis Court 9,Tennis Court 1 to 13 (Halls/RCs),19:00 20:00
+15,Kent Ridge - Squash Courts,Squash Court 1,Squash Court 1-4 (Halls/RCs),17:00 18:00
+15,Kent Ridge - Squash Courts,Squash Court 2,Squash Court 1-4 (Halls/RCs),17:00 18:00
+15,Kent Ridge - Squash Courts,Squash Court 3,Squash Court 1-4 (Halls/RCs),17:00 18:00
+15,Kent Ridge - Squash Courts,Squash Court 4,Squash Court 1-4 (Halls/RCs),17:00 18:00
+20,Kent Ridge - Indoor Olympic-size Swimming Pool,Swimming Lane 4,Swimming (Halls/RCs),16:00 17:00
+20,Kent Ridge - Indoor Olympic-size Swimming Pool,Swimming Lane 5,Swimming (Halls/RCs),16:00 17:00
+20,Kent Ridge - Indoor Olympic-size Swimming Pool,Swimming Lane 6,Swimming (Halls/RCs),16:00 17:00
+21,Kent Ridge - Multi-purpose Sports Hall 5,Badminton Court 3,Badminton (Halls/RCs),16:00 17:00 18:00 19:00 20:00
+21,Kent Ridge - Multi-purpose Sports Hall 5,Badminton Court 3,Badminton (Halls/RCs) - After Hours (Start 9.30pm),21:00 22:00
+21,Kent Ridge - Multi-purpose Sports Hall 5,Badminton Court 4,Badminton (Halls/RCs),16:00 17:00 18:00 19:00 20:00
+21,Kent Ridge - Multi-purpose Sports Hall 5,Badminton Court 4,Badminton (Halls/RCs) - After Hours (Start 9.30pm),21:00 22:00
+21,Kent Ridge - Multi-purpose Sports Hall 5,Badminton Court 5,Badminton (Halls/RCs),16:00 17:00 18:00 19:00 20:00
+21,Kent Ridge - Multi-purpose Sports Hall 5,Badminton Court 5,Badminton (Halls/RCs) - After Hours (Start 9.30pm),21:00 22:00
+21,Kent Ridge - Multi-purpose Sports Hall 5,Badminton Court 6,Badminton (Halls/RCs),16:00 17:00 18:00 19:00 20:00
+21,Kent Ridge - Multi-purpose Sports Hall 5,Badminton Court 6,Badminton (Halls/RCs) - After Hours (Start 9.30pm),21:00 22:00
+22,Kent Ridge - Multi-purpose Sports Hall 1,Table-tennis table 10,Table Tennis (Halls / RCs),19:00 20:00
+22,Kent Ridge - Multi-purpose Sports Hall 1,Table-tennis table 10,Table Tennis (Halls / RCs) - Aft Hrs,21:00 22:00
+22,Kent Ridge - Multi-purpose Sports Hall 1,Table-tennis table 4,Table Tennis (Halls / RCs) - Aft Hrs,21:00 22:00
+22,Kent Ridge - Multi-purpose Sports Hall 1,Table-tennis table 5,Table Tennis (Halls / RCs) - Aft Hrs,21:00 22:00
+22,Kent Ridge - Multi-purpose Sports Hall 1,Table-tennis table 6,Table Tennis (Halls / RCs) - Aft Hrs,21:00 22:00
+22,Kent Ridge - Multi-purpose Sports Hall 1,Table-tennis table 7,Table Tennis (Halls / RCs) - Aft Hrs,21:00 22:00
+22,Kent Ridge - Multi-purpose Sports Hall 1,Table-tennis table 8,Table Tennis (Halls / RCs),19:00 20:00
+22,Kent Ridge - Multi-purpose Sports Hall 1,Table-tennis table 8,Table Tennis (Halls / RCs) - Aft Hrs,21:00 22:00
+22,Kent Ridge - Multi-purpose Sports Hall 1,Table-tennis table 9,Table Tennis (Halls / RCs),19:00 20:00
+22,Kent Ridge - Multi-purpose Sports Hall 1,Table-tennis table 9,Table Tennis (Halls / RCs) - Aft Hrs,21:00 22:00
+23,University Sports Centre - Sports Hall,USC - Floorball Court,USC Floorball (Halls/RCs),19:00 20:00
+25,University Town - Sports Hall 2,Whole Sports Hall 2,UTSH 2 (Halls/RCs) - After Hours (Start 9.30pm),21:00 22:00
