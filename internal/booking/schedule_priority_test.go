@@ -1,0 +1,79 @@
+package booking
+
+import (
+	"testing"
+	"time"
+
+	"github.com/ShearesWeb/reboks-booking/internal/config"
+)
+
+// loadDayPriorities returns sub-venue -> set of priorities for one weekday CSV,
+// via the real loader (so it exercises the same parsing the bot uses).
+func loadDayPriorities(t *testing.T, wd time.Weekday) map[string]map[int]bool {
+	t.Helper()
+	groups, err := LoadWeekdaySchedules("../../config/schedules")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]map[int]bool{}
+	for _, g := range groups[wd] {
+		if out[g.SubVenue] == nil {
+			out[g.SubVenue] = map[int]bool{}
+		}
+		out[g.SubVenue][g.Priority] = true
+	}
+	return out
+}
+
+func TestScheduleRowsResolveAgainstCatalog(t *testing.T) {
+	cat, err := config.LoadCatalog("../../config/reboks-catalog.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ix := config.NewCatalogIndex(cat)
+	groups, err := LoadWeekdaySchedules("../../config/schedules")
+	if err != nil {
+		t.Fatal(err)
+	}
+	total, unresolved := 0, 0
+	for wd, gs := range groups {
+		for _, g := range gs {
+			total++
+			if _, ok := ix.Lookup(g.Venue, g.SubVenue, g.ReboksActivity); !ok {
+				t.Errorf("UNRESOLVED [%s] %q | %q | %q", wd, g.Venue, g.SubVenue, g.ReboksActivity)
+				unresolved++
+			}
+		}
+	}
+	if total == 0 {
+		t.Fatal("no schedule rows loaded")
+	}
+	t.Logf("checked %d rows, %d unresolved", total, unresolved)
+}
+
+func TestSchedulePrioritiesFollowTimetable(t *testing.T) {
+	only := func(m map[int]bool, want int, name string) {
+		if len(m) != 1 || !m[want] {
+			t.Errorf("%s priorities = %v, want exactly {%d}", name, m, want)
+		}
+	}
+	mon := loadDayPriorities(t, time.Monday)
+	only(mon["Stadium Field 1"], 0, "Mon Stadium F1")
+	only(mon["Outdoor Handball Court 1"], 2, "Mon Handball 1")
+	only(mon["Basketball Court 22"], 3, "Mon Basketball 22")
+	only(mon["Basketball Court 24"], 13, "Mon Basketball 24 (backup)")
+	only(mon["Tennis Court 1"], 4, "Mon Tennis 1")
+	only(mon["Tennis Court 10"], 14, "Mon Tennis 10 (backup)")
+	only(mon["Squash Court 1"], 5, "Mon Squash 1")
+	only(mon["Multipurpose Field 2"], 11, "Mon MP Field 2 (backup)")
+	only(mon["Swimming Lane 4"], 20, "Mon Swim (demoted)")
+	only(mon["Badminton Court 3"], 21, "Mon Badminton")
+	only(mon["Whole Sports Hall 2"], 25, "Mon UTSH2")
+
+	only(loadDayPriorities(t, time.Wednesday)["Whole USC Sport Halls"], 3, "Wed USC Hall (basketball alt)")
+	only(loadDayPriorities(t, time.Thursday)["Whole USC Sport Halls"], 24, "Thu USC Hall (backup)")
+
+	sat := loadDayPriorities(t, time.Saturday)
+	only(sat["Multipurpose Field 2"], 0, "Sat softball MP Field 2")
+	only(sat["Stadium Field 1"], 10, "Sat Stadium (backup)")
+}
