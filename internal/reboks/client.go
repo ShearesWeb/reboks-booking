@@ -165,6 +165,23 @@ func (c *Client) Get(path string) (bool, error) {
 	return res.StatusCode >= 200 && res.StatusCode < 300, nil
 }
 
+// WarmConnections fires n concurrent GETs to path to pre-establish TLS
+// connections in the transport pool, so a following burst reuses warm sockets
+// instead of handshaking. Best-effort: per-request errors are ignored. Blocks
+// until all n complete — callers that must not block should invoke it in a
+// goroutine.
+func (c *Client) WarmConnections(path string, n int) {
+	var wg sync.WaitGroup
+	for i := 0; i < n; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, _ = c.Get(path)
+		}()
+	}
+	wg.Wait()
+}
+
 // GetHTML fetches path, returns the body, and re-scrapes csrf_test_name.
 func (c *Client) GetHTML(path string) (string, error) {
 	res, err := c.doGet(c.url(path))
