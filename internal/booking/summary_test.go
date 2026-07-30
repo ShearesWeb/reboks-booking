@@ -2,7 +2,6 @@ package booking
 
 import (
 	"errors"
-	"fmt"
 	"strings"
 	"testing"
 )
@@ -38,77 +37,79 @@ func TestComposeSummaryMessage_zeroBooked(t *testing.T) {
 	}
 }
 
-func TestComposeSummaryMessage_success(t *testing.T) {
-	sum := &Summary{
-		Target: "2026-08-25",
-		Dates:  7,
-		Total:  5,
-		Booked: []BookedSlot{
-			{SubVenue: "Tennis Court 3", Date: "2026-08-19", Hour: 19},
-			{SubVenue: "Tennis Court 3", Date: "2026-08-19", Hour: 20},
-			{SubVenue: "Whole USC Sport Halls", Date: "2026-08-25", Hour: 21},
-		},
-		Missed: []BookedSlot{
-			{SubVenue: "Basketball 22", Date: "2026-08-25", Hour: 9},
-			{SubVenue: "Tennis Court 3", Date: "2026-08-20", Hour: 19},
-		},
+func TestTierStats(t *testing.T) {
+	desired := map[slotKey]int{
+		{sub: "Outdoor Handball Court 1", date: "2026-09-28", hour: 19}: 1, // training P2
+		{sub: "Outdoor Handball Court 1", date: "2026-09-28", hour: 20}: 1,
+		{sub: "Swimming Lane 4", date: "2026-09-28", hour: 16}:          1, // backup P20
+		{sub: "Tennis Court 9", date: "2026-09-27", hour: 19}:           1, // NOT target date
 	}
-	msg := ComposeSummaryMessage(sum, nil)
-	if !strings.Contains(msg, "3</b>/<b>5") {
-		t.Fatalf("header should show 3/5: %q", msg)
+	prio := map[slotKey]int{
+		{sub: "Outdoor Handball Court 1", date: "2026-09-28", hour: 19}: 2,
+		{sub: "Outdoor Handball Court 1", date: "2026-09-28", hour: 20}: 2,
+		{sub: "Swimming Lane 4", date: "2026-09-28", hour: 16}:          20,
+		{sub: "Tennis Court 9", date: "2026-09-27", hour: 19}:           14,
 	}
-	if !strings.Contains(msg, "Booked:") || !strings.Contains(msg, "Missed (2)") {
-		t.Fatalf("missing sections: %q", msg)
+	venue := map[slotKey]string{
+		{sub: "Outdoor Handball Court 1", date: "2026-09-28", hour: 19}: "Kent Ridge - Outdoor Handball/Netball Courts",
+		{sub: "Outdoor Handball Court 1", date: "2026-09-28", hour: 20}: "Kent Ridge - Outdoor Handball/Netball Courts",
+		{sub: "Swimming Lane 4", date: "2026-09-28", hour: 16}:          "Kent Ridge - Indoor Olympic-size Swimming Pool",
+		{sub: "Tennis Court 9", date: "2026-09-27", hour: 19}:           "Kent Ridge - Outdoor Tennis Courts",
 	}
-	if !strings.Contains(msg, "Tennis Court 3 ×2") {
-		t.Fatalf("booked aggregation wrong: %q", msg)
+	booked := []BookedSlot{
+		{SubVenue: "Outdoor Handball Court 1", Date: "2026-09-28", Hour: 19}, // P2 booked
+		{SubVenue: "Tennis Court 9", Date: "2026-09-27", Hour: 19},           // off-target, excluded
 	}
-	if !strings.Contains(msg, "Basketball 22 ×1") {
-		t.Fatalf("missed court missing: %q", msg)
+	tiers := tierStats(desired, booked, prio, venue, "2026-09-28")
+	if len(tiers) != 2 {
+		t.Fatalf("tiers = %d, want 2 (P2, P20; off-target excluded)", len(tiers))
 	}
-	// Tennis Court 3 also appears in the Missed section (×1) — the both-sections case
-	// (booked ×2 in Booked, missed ×1 in Missed; "×1" only occurs in Missed).
-	if !strings.Contains(msg, "Tennis Court 3 ×1") {
-		t.Fatalf("court should appear in BOTH sections (missed ×1): %q", msg)
+	if tiers[0].Priority != 2 || tiers[1].Priority != 20 {
+		t.Fatalf("tiers not priority-sorted: %+v", tiers)
 	}
-	// Booked section is alphabetical: Tennis Court 3 before Whole USC Sport Halls.
-	if strings.Index(msg, "Tennis Court 3 ×2") > strings.Index(msg, "Whole USC Sport Halls") {
-		t.Fatalf("booked section not alphabetical: %q", msg)
+	if tiers[0].Wanted != 2 || tiers[0].Booked != 1 {
+		t.Fatalf("P2 = %d/%d, want 1/2", tiers[0].Booked, tiers[0].Wanted)
 	}
-}
-
-func TestComposeSummaryMessage_sectionCap(t *testing.T) {
-	sum := &Summary{
-		Target: "2026-08-25", Dates: 7, Total: 100,
-		Booked: []BookedSlot{{SubVenue: "Booked Court", Date: "2026-08-25", Hour: 8}},
+	if len(tiers[0].Venues) != 1 || tiers[0].Venues[0] != "Outdoor Handball/Netball Courts" {
+		t.Fatalf("P2 venue label wrong: %+v", tiers[0].Venues)
 	}
-	// 42 distinct missed courts → capped at 40, with a "…and 2 more courts" tail.
-	for i := 0; i < 42; i++ {
-		sum.Missed = append(sum.Missed, BookedSlot{SubVenue: fmt.Sprintf("Court %02d", i), Date: "2026-08-25", Hour: 9})
-	}
-	msg := ComposeSummaryMessage(sum, nil)
-	if !strings.Contains(msg, "…and 2 more courts") {
-		t.Fatalf("expected cap tail '…and 2 more courts': %q", msg)
-	}
-	if n := strings.Count(msg, "• Court "); n != 40 {
-		t.Fatalf("missed section shows %d court lines, want 40 (capped)", n)
+	if tiers[1].Priority != 20 || tiers[1].Booked != 0 || tiers[1].Wanted != 1 {
+		t.Fatalf("P20 swim = %+v, want 0/1", tiers[1])
 	}
 }
 
-func TestComposeSummaryMessage_allBooked(t *testing.T) {
+func TestComposeSummaryMessage_tiers(t *testing.T) {
 	sum := &Summary{
-		Target: "2026-08-25", Dates: 7, Total: 2,
-		Booked: []BookedSlot{
-			{SubVenue: "Tennis 1", Date: "2026-08-25", Hour: 19},
-			{SubVenue: "Tennis 1", Date: "2026-08-25", Hour: 20},
+		Target: "2026-09-28", Dates: 7, Total: 4,
+		Booked: []BookedSlot{ // header count only
+			{SubVenue: "Outdoor Handball Court 1", Date: "2026-09-28", Hour: 19},
+			{SubVenue: "Outdoor Handball Court 1", Date: "2026-09-28", Hour: 20},
+		},
+		Tiers: []TierStat{
+			{Priority: 2, Venues: []string{"Outdoor Handball/Netball Courts"}, Booked: 2, Wanted: 2},
+			{Priority: 4, Venues: []string{"Outdoor Tennis Courts"}, Booked: 0, Wanted: 2},
+			{Priority: 20, Venues: []string{"Indoor Olympic-size Swimming Pool"}, Booked: 0, Wanted: 6},
 		},
 	}
 	msg := ComposeSummaryMessage(sum, nil)
-	if !strings.Contains(msg, "all of today's slots booked") {
-		t.Fatalf("all-booked line missing: %q", msg)
+	if !strings.Contains(msg, "2</b>/<b>4") {
+		t.Fatalf("header should show 2/4: %q", msg)
 	}
-	if strings.Contains(msg, "Missed") {
-		t.Fatalf("all-booked must not have a Missed section: %q", msg)
+	if !strings.Contains(msg, "🎯 Priority venues (today): 2/4") {
+		t.Fatalf("training subtotal wrong: %q", msg)
+	}
+	if !strings.Contains(msg, "• P2 Outdoor Handball/Netball Courts — 2/2") {
+		t.Fatalf("P2 line wrong: %q", msg)
+	}
+	if !strings.Contains(msg, "• P4 Outdoor Tennis Courts — 0/2") {
+		t.Fatalf("P4 missed-training line wrong: %q", msg)
+	}
+	// Swim (P20) must be under Backup, not Training.
+	if !strings.Contains(msg, "🔁 Backup: 0/6") || !strings.Contains(msg, "• P20 Indoor Olympic-size Swimming Pool — 0/6") {
+		t.Fatalf("swim must render under backup: %q", msg)
+	}
+	if strings.Index(msg, "🎯") > strings.Index(msg, "🔁") {
+		t.Fatalf("training group must come before backup: %q", msg)
 	}
 }
 
@@ -148,28 +149,6 @@ func TestComposeSummaryMessage_zeroBookedWithCatchup(t *testing.T) {
 	}
 	if !strings.Contains(msg, "Squash 2 (2026-08-20) ×1") {
 		t.Fatalf("zero-booked must still surface catch-up: %q", msg)
-	}
-}
-
-func TestComposeSummaryMessage_missedOrderedByCountDesc(t *testing.T) {
-	sum := &Summary{
-		Target: "2026-08-25", Dates: 7, Total: 5,
-		Booked: []BookedSlot{{SubVenue: "X", Date: "2026-08-25", Hour: 8}},
-		Missed: []BookedSlot{
-			{SubVenue: "Small Gap", Date: "2026-08-25", Hour: 9},
-			{SubVenue: "Big Gap", Date: "2026-08-25", Hour: 9},
-			{SubVenue: "Big Gap", Date: "2026-08-26", Hour: 9},
-			{SubVenue: "Big Gap", Date: "2026-08-27", Hour: 9},
-		},
-	}
-	msg := ComposeSummaryMessage(sum, nil)
-	bigIdx := strings.Index(msg, "Big Gap ×3")
-	smallIdx := strings.Index(msg, "Small Gap ×1")
-	if bigIdx == -1 || smallIdx == -1 {
-		t.Fatalf("missed lines missing: %q", msg)
-	}
-	if bigIdx > smallIdx {
-		t.Fatalf("biggest gap should be listed first: %q", msg)
 	}
 }
 

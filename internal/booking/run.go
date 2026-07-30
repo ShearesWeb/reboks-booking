@@ -196,6 +196,25 @@ func buildSlotFacilityMap(shotsByISO map[string][]shot, idByVenueSub map[string]
 	return out, nil
 }
 
+// buildSlotMeta snapshots each wanted (sub,date,hour)'s priority and venue from
+// the pre-fire shots, for the summary's per-priority tier breakdown. Built at the
+// same point as buildSlotFacilityMap — BEFORE firing, since fireShot consumes
+// shot.Wanted.
+func buildSlotMeta(shotsByISO map[string][]shot) (prioBySlot map[slotKey]int, venueBySlot map[slotKey]string) {
+	prioBySlot = make(map[slotKey]int)
+	venueBySlot = make(map[slotKey]string)
+	for iso, shots := range shotsByISO {
+		for _, sh := range shots {
+			for h := range sh.Wanted {
+				k := slotKey{sub: sh.Group.SubVenue, date: iso, hour: h}
+				prioBySlot[k] = sh.Group.Priority
+				venueBySlot[k] = sh.Group.Venue
+			}
+		}
+	}
+	return prioBySlot, venueBySlot
+}
+
 // fireDate fires one date's shots: prime the first shot with a SINGLE search to
 // clear a fresh fire-time captcha (so the concurrent blast doesn't race the
 // single-flight solver), then blast every remaining shot concurrently. There is
@@ -332,6 +351,7 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 	if err != nil {
 		return nil, err
 	}
+	prioBySlot, venueBySlot := buildSlotMeta(shotsByISO)
 
 	// Clear a prior run's stale cart now (live only) — no reason to wait for
 	// fire. An incomplete clear is fatal: whatever stays in the cart would be
@@ -464,6 +484,7 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 
 	// Scope the rate to the target day; earlier-date wins are reported as catch-up.
 	sum.Total, sum.Booked, sum.Missed, sum.Catchup = summarizeDesired(idBySlot, allBooked, targetISO)
+	sum.Tiers = tierStats(idBySlot, allBooked, prioBySlot, venueBySlot, targetISO)
 	log.Printf("summary: booked %d / %d on target %s (%d missed, %d catch-up, %d pre-booked)",
 		len(sum.Booked), sum.Total, targetISO, len(sum.Missed), len(sum.Catchup), preBooked)
 	return sum, nil
