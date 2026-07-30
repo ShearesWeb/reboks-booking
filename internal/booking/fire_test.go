@@ -176,6 +176,27 @@ func TestMaxConcurrentSearches(t *testing.T) {
 	}
 }
 
+func TestFireWarmCount(t *testing.T) {
+	// No env -> the search cap.
+	if got := fireWarmCount(); got != maxConcurrentSearches() {
+		t.Fatalf("default = %d, want %d (search cap)", got, maxConcurrentSearches())
+	}
+	t.Setenv("REBOKS_FIRE_WARM_COUNT", "3")
+	if got := fireWarmCount(); got != 3 {
+		t.Fatalf("override = %d, want 3", got)
+	}
+	t.Setenv("REBOKS_FIRE_WARM_COUNT", "0")
+	if got := fireWarmCount(); got != 0 {
+		t.Fatalf("explicit 0 = %d, want 0 (disabled)", got)
+	}
+	for _, bad := range []string{"x", "-1"} {
+		t.Setenv("REBOKS_FIRE_WARM_COUNT", bad)
+		if got := fireWarmCount(); got != maxConcurrentSearches() {
+			t.Fatalf("bad %q -> %d, want default", bad, got)
+		}
+	}
+}
+
 // blockingSearcher blocks in GetHTML until released, reporting each entry on
 // `running`, so a test can observe how many searches run concurrently.
 type blockingSearcher struct {

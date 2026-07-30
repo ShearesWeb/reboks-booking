@@ -410,6 +410,10 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 
 	// ================= HOT PATH (concurrent, at fire) =================
 	log.Print("=== FIRING ===")
+	if n := fireWarmCount(); n > 0 {
+		log.Printf("prewarm: warming %d connection(s) during the fire captcha", n)
+		go c.WarmConnections("/home", n)
+	}
 	targetISO := target.Format("2006-01-02")
 	totalShots := 0
 	for _, shots := range shotsByISO {
