@@ -99,6 +99,19 @@ func maxConcurrentSearches() int {
 	return 6
 }
 
+// fireWarmCount is how many connections to pre-warm at fire (REBOKS_FIRE_WARM_COUNT).
+// Default is the search cap, so the first full concurrent wave rides warm sockets;
+// an explicit 0 disables warming; empty/invalid/negative -> default. Env-tunable so
+// warming can be A/B'd live (set 0 one run, default the next).
+func fireWarmCount() int {
+	if v := os.Getenv("REBOKS_FIRE_WARM_COUNT"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
+			return n
+		}
+	}
+	return maxConcurrentSearches()
+}
+
 // searchesInFlight counts concurrent searchWithCaptcha calls, so a captcha can
 // be attributed to the single-tenant prime (count 1) vs the concurrent burst
 // (count > 1). Step-1 measurement for the mid-burst captcha race; see the
