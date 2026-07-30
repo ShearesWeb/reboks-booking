@@ -29,6 +29,7 @@ type Summary struct {
 	Missed    []BookedSlot // target-day attempted − target-day booked
 	Catchup   []BookedSlot // bookings on earlier window dates (released slots re-claimed)
 	PreBooked int          // slot-hours skipped at collation (already in facility_bookings)
+	Tiers     []TierStat   // target-day result grouped by priority (training vs backup)
 }
 
 func escapeHTML(s string) string {
@@ -65,16 +66,7 @@ func ComposeSummaryMessage(sum *Summary, runErr error) string {
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "✅ <b>REBOKS</b>: booked <b>%d</b>/<b>%d</b> for %s (today's release%s)\n",
 		len(sum.Booked), sum.Total, sum.Target, preNote)
-
-	sb.WriteString("\nBooked:\n")
-	writeSection(&sb, sum.Booked, sortAlpha)
-
-	if len(sum.Missed) == 0 {
-		sb.WriteString("🎉 all of today's slots booked\n")
-	} else {
-		fmt.Fprintf(&sb, "Missed (%d):\n", len(sum.Missed))
-		writeSection(&sb, sum.Missed, sortByCountDesc)
-	}
+	writeTiers(&sb, sum.Tiers)
 	writeCatchup(&sb, sum.Catchup)
 	return strings.TrimRight(sb.String(), "\n")
 }
@@ -117,52 +109,6 @@ func writeCatchup(sb *strings.Builder, catchup []BookedSlot) {
 }
 
 const maxSectionLines = 40
-
-// countBySubVenue tallies how many slots each sub-venue has.
-func countBySubVenue(slots []BookedSlot) map[string]int {
-	counts := map[string]int{}
-	for _, s := range slots {
-		counts[s.SubVenue]++
-	}
-	return counts
-}
-
-// writeSection writes "• <court> ×<count>" lines for slots, aggregated per
-// sub-venue and ordered by `order`. Caps at maxSectionLines with a tail.
-func writeSection(sb *strings.Builder, slots []BookedSlot, order func(courts []string, counts map[string]int)) {
-	counts := countBySubVenue(slots)
-	courts := make([]string, 0, len(counts))
-	for c := range counts {
-		courts = append(courts, c)
-	}
-	order(courts, counts)
-	shown, extra := courts, 0
-	if len(courts) > maxSectionLines {
-		shown, extra = courts[:maxSectionLines], len(courts)-maxSectionLines
-	}
-	for _, c := range shown {
-		fmt.Fprintf(sb, "• %s ×%d\n", escapeHTML(c), counts[c])
-	}
-	if extra > 0 {
-		fmt.Fprintf(sb, "…and %d more courts\n", extra)
-	}
-}
-
-// sortAlpha orders courts alphabetically (the Booked section).
-func sortAlpha(courts []string, _ map[string]int) {
-	sort.Strings(courts)
-}
-
-// sortByCountDesc orders courts by count descending, then name (the Missed
-// section — biggest gaps first).
-func sortByCountDesc(courts []string, counts map[string]int) {
-	sort.SliceStable(courts, func(i, j int) bool {
-		if counts[courts[i]] != counts[courts[j]] {
-			return counts[courts[i]] > counts[courts[j]]
-		}
-		return courts[i] < courts[j]
-	})
-}
 
 // slotKey identifies one scheduled court-hour on one date. date is ISO
 // "2006-01-02" to match BookedSlot.Date.
@@ -209,4 +155,101 @@ func summarizeDesired(desired map[slotKey]int, booked []BookedSlot, targetISO st
 		}
 	}
 	return total, bookedTarget, missed, catchup
+}
+
+// TierStat is one priority tier's booked/wanted tally for the target day, with
+// the distinct venue name(s) that tier covers.
+type TierStat struct {
+	Priority int
+	Venues   []string
+	Booked   int
+	Wanted   int
+}
+
+// trainingBandMax splits today's priority/training venues (priority < this, the
+// front band from the per-day schedule) from backup venues (>=).
+const trainingBandMax = 10
+
+// shortVenue drops the campus prefix ("Kent Ridge - Outdoor Tennis Courts" ->
+// "Outdoor Tennis Courts") for a compact summary label.
+func shortVenue(v string) string {
+	if i := strings.Index(v, " - "); i >= 0 {
+		return v[i+3:]
+	}
+	return v
+}
+
+// tierStats groups the target-day result by priority: wanted from the desired
+// (sub,date,hour)->facility map keys, booked from the target-day booked slots,
+// with distinct venue labels per tier. prioBySlot / venueBySlot are the pre-fire
+// snapshots keyed the same as desired. Sorted ascending by priority.
+func tierStats(desired map[slotKey]int, booked []BookedSlot, prioBySlot map[slotKey]int, venueBySlot map[slotKey]string, targetISO string) []TierStat {
+	type acc struct {
+		booked, wanted int
+		venues         map[string]bool
+	}
+	byPrio := map[int]*acc{}
+	at := func(p int) *acc {
+		if byPrio[p] == nil {
+			byPrio[p] = &acc{venues: map[string]bool{}}
+		}
+		return byPrio[p]
+	}
+	for k := range desired {
+		if k.date != targetISO {
+			continue
+		}
+		a := at(prioBySlot[k])
+		a.wanted++
+		if v := venueBySlot[k]; v != "" {
+			a.venues[shortVenue(v)] = true
+		}
+	}
+	for _, b := range booked {
+		if b.Date != targetISO {
+			continue
+		}
+		at(prioBySlot[slotKey{sub: b.SubVenue, date: b.Date, hour: b.Hour}]).booked++
+	}
+	out := make([]TierStat, 0, len(byPrio))
+	for p, a := range byPrio {
+		venues := make([]string, 0, len(a.venues))
+		for v := range a.venues {
+			venues = append(venues, v)
+		}
+		sort.Strings(venues)
+		out = append(out, TierStat{Priority: p, Venues: venues, Booked: a.booked, Wanted: a.wanted})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Priority < out[j].Priority })
+	return out
+}
+
+// writeTiers renders the priority breakdown: today's priority venues (front
+// band) then backup, each with a booked/wanted subtotal.
+func writeTiers(sb *strings.Builder, tiers []TierStat) {
+	var train, backup []TierStat
+	for _, t := range tiers {
+		if t.Priority < trainingBandMax {
+			train = append(train, t)
+		} else {
+			backup = append(backup, t)
+		}
+	}
+	writeTierGroup(sb, "🎯 Priority venues (today)", train)
+	writeTierGroup(sb, "🔁 Backup", backup)
+}
+
+func writeTierGroup(sb *strings.Builder, title string, tiers []TierStat) {
+	if len(tiers) == 0 {
+		return
+	}
+	b, w := 0, 0
+	for _, t := range tiers {
+		b += t.Booked
+		w += t.Wanted
+	}
+	fmt.Fprintf(sb, "\n%s: %d/%d\n", title, b, w)
+	for _, t := range tiers {
+		fmt.Fprintf(sb, "• P%d %s — %d/%d\n", t.Priority, escapeHTML(strings.Join(t.Venues, ", ")), t.Booked, t.Wanted)
+	}
 }
