@@ -16,7 +16,8 @@ def group_of(venue, sub):
         return 'basketball_main' if sub in ('Basketball Court 22', 'Basketball Court 23') else 'basketball_backup'
     if 'Tennis' in venue:
         return 'tennis_main' if sub in ('Tennis Court 1', 'Tennis Court 2', 'Tennis Court 3', 'Tennis Court 4') else 'tennis_backup'
-    if 'Squash' in venue: return 'squash'
+    if 'Squash' in venue:
+        return 'squash_main' if sub in ('Squash Court 1', 'Squash Court 2') else 'squash_backup'
     if 'Swimming' in venue: return 'swim'
     if 'Sports Hall 5' in venue: return 'badminton'
     if 'Sports Hall 1' in venue: return 'tabletennis'
@@ -32,12 +33,12 @@ TRAIN = {
     'handball':        {'monday', 'wednesday', 'thursday', 'friday'},
     'basketball_main': {'monday', 'wednesday', 'friday'},
     'tennis_main':     {'monday', 'wednesday'},
-    'squash':          {'monday', 'thursday'},
+    'squash_main':     {'monday', 'wednesday', 'thursday'},
 }
-FRONT = {'stadium': 0, 'fields': 1, 'handball': 2, 'basketball_main': 3, 'tennis_main': 4, 'squash': 5}
+FRONT = {'stadium': 0, 'fields': 1, 'handball': 2, 'basketball_main': 3, 'tennis_main': 4, 'squash_main': 5}
 BACKUP = {k: v + 10 for k, v in FRONT.items()}
 LOW = {'swim': 20, 'badminton': 21, 'tabletennis': 22, 'floorball': 23, 'usc_hall': 24, 'utsh2': 25,
-       'basketball_backup': 13, 'tennis_backup': 14, 'other': 25}
+       'basketball_backup': 13, 'tennis_backup': 14, 'squash_backup': 15, 'other': 25}
 
 def priority(group, day):
     if day == 'saturday' and group == 'fields': return 0             # softball top
