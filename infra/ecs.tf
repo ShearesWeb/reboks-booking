@@ -31,6 +31,11 @@ resource "aws_ecs_task_definition" "bot" {
         # this paces it. Tune live by changing the value + `terraform apply` — no
         # code change. Code default is also 6 if this is unset.
         { name = "REBOKS_MAX_CONCURRENT_SEARCHES", value = "6" },
+        # Fire-time connection warming is DISABLED (0). The 2026-07-31 run showed
+        # it starved the prime's initial search GET (4.8s vs ~0.3s) because it
+        # fires concurrently with that GET, not during the OCR dead time. Kept at
+        # 0 pending a corrected design (warm strictly during the OCR window).
+        { name = "REBOKS_FIRE_WARM_COUNT", value = "0" },
       ]
 
       secrets = concat(
