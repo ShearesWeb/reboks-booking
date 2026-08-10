@@ -134,19 +134,17 @@ func testStore(t *testing.T) *Store {
 	return s
 }
 
-// insertFacilityFixture seeds a facility row directly against the pool. The
-// production write path (Store.InsertFacility) was removed with the old
-// one-shot reconcile engine — facility writes now go through the
-// internal/reconcile/{db,config} plan/apply pipeline — so tests that only
-// need a facility row to exercise read paths (ListReboksFacilities,
-// booking FKs) seed it here instead.
+// insertFacilityFixture seeds a facility row directly against the pool. The bot
+// has no facility write path at all — the intranet repo owns the catalog and
+// reconciles it from data/facilities/*.csv — so tests that only need a facility
+// row to exercise read paths (ListReboksFacilities, booking FKs) seed it here.
 func insertFacilityFixture(ctx context.Context, t *testing.T, s *Store, f model.Facility) {
 	t.Helper()
 	if _, err := s.pool.Exec(ctx,
-		`INSERT INTO facilities (venue, sub_venue, type, active)
-		 VALUES ($1, $2, $3, $4)
+		`INSERT INTO facilities (venue, sub_venue, type)
+		 VALUES ($1, $2, $3)
 		 ON CONFLICT (venue, sub_venue) DO NOTHING`,
-		f.Venue, f.SubVenue, f.Type, f.Active); err != nil {
+		f.Venue, f.SubVenue, f.Type); err != nil {
 		t.Fatalf("insertFacilityFixture %+v: %v", f, err)
 	}
 }

@@ -95,16 +95,10 @@ func runCatalog(ctx context.Context, args []string) error {
 	if err := catalog.WriteCatalogJSON(cf.outPath, cat); err != nil {
 		return err
 	}
+	// The catalog JSON is the point: it carries the activity/venue/sub-venue ids
+	// the booking flow posts. The facilities catalog itself is hand-maintained in
+	// the intranet repo (data/facilities/*.csv), so nothing is emitted for it here.
 	fmt.Printf("catalog: wrote %s — %d venues, %d distinct facilities\n",
 		cf.outPath, len(cat.Venues), len(facs))
-
-	const facilitiesCSV = "config/facilities/reboks.csv"
-	if err := os.MkdirAll("config/facilities", 0o755); err != nil {
-		return fmt.Errorf("mkdir config/facilities: %w", err)
-	}
-	if err := catalog.WriteFacilitiesCSV(facilitiesCSV, facs); err != nil {
-		return fmt.Errorf("write facilities csv: %w", err)
-	}
-	fmt.Printf("catalog: wrote %s — %d facilities\n", facilitiesCSV, len(facs))
 	return nil
 }

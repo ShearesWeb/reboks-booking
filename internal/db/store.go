@@ -36,10 +36,10 @@ func (s *Store) Close() {
 	}
 }
 
-// ListReboksFacilities returns every type='reboks' facility (active or not).
+// ListReboksFacilities returns every type='reboks' facility.
 func (s *Store) ListReboksFacilities(ctx context.Context) ([]model.Facility, error) {
 	rows, err := s.pool.Query(ctx,
-		`SELECT id, venue, sub_venue, type, active FROM facilities WHERE type = 'reboks' ORDER BY id`)
+		`SELECT id, venue, sub_venue, type FROM facilities WHERE type = 'reboks' ORDER BY id`)
 	if err != nil {
 		return nil, fmt.Errorf("query reboks facilities: %w", err)
 	}
@@ -47,7 +47,7 @@ func (s *Store) ListReboksFacilities(ctx context.Context) ([]model.Facility, err
 	var out []model.Facility
 	for rows.Next() {
 		var f model.Facility
-		if err := rows.Scan(&f.ID, &f.Venue, &f.SubVenue, &f.Type, &f.Active); err != nil {
+		if err := rows.Scan(&f.ID, &f.Venue, &f.SubVenue, &f.Type); err != nil {
 			return nil, fmt.Errorf("scan facility: %w", err)
 		}
 		out = append(out, f)

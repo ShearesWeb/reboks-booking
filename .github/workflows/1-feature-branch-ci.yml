@@ -10,8 +10,8 @@ jobs:
     timeout-minutes: 15
 
     env:
-      # DB integration tests (internal/db, and the dbtest-tagged reconcile/seed
-      # tests) spin their own throwaway postgres:16 container via docker run, so
+      # DB integration tests (internal/db) spin their own throwaway postgres:16
+      # container via docker run, so
       # no DATABASE_URL is needed here. The bot's runtime DSN is built from
       # DB_PASSWORD + PROJECT_REF (see internal/config/env.go), provisioned at
       # deploy time — never in CI.

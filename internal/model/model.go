@@ -19,14 +19,13 @@ type BookingStatus string
 
 const StatusAvailable BookingStatus = "available"
 
-// Facility is a catalog row in facilities. csv tags drive planear's
-// field-level RecordUpdate.Changes (only tagged fields are diffed for updates).
+// Facility is a catalog row in facilities. The bot only reads it; the intranet
+// pipeline owns the catalog and reconciles it from data/facilities/*.csv.
 type Facility struct {
-	ID       int          `csv:"-"`
-	Venue    string       `csv:"venue"`
-	SubVenue string       `csv:"sub_venue"`
-	Type     FacilityType `csv:"type"`
-	Active   bool         `csv:"active"`
+	ID       int
+	Venue    string
+	SubVenue string
+	Type     FacilityType
 }
 
 // FacilityBooking is one secured hour (facility_bookings). Status is DB-default.

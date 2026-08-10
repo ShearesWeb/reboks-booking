@@ -14,7 +14,7 @@ LOG_GROUP      := /ecs/prd-app-loggroup-reboks-booking-bot
 CLUSTER        := prd-app-ecscluster-reboks-booking-bot
 TASK_FAMILY    := prd-app-ecstask-reboks-booking-bot
 DEPLOY_WF      := 3-prd-deploy.yml
-SYNC_WF        := 4-sync-facilities.yml
+SCRAPE_WF      := 4-scrape-catalog.yml
 
 .DEFAULT_GOAL := help
 
@@ -59,7 +59,7 @@ check: vet test ## vet + test
 ## ----------------------------------------------------------------------------
 
 .PHONY: catalog
-catalog: ## Scrape live REBOKS catalog -> $(CATALOG) (NUS login; no DB)
+catalog: ## Scrape live REBOKS catalog ids -> $(CATALOG) (NUS login; no DB)
 	go run $(PKG) catalog --out $(CATALOG)
 
 .PHONY: ocr-test
@@ -97,13 +97,9 @@ docker-book-dry: docker-build ## Run book --dry-run in the container (.env injec
 ## Prod ops (needs `gh` auth; logs need `aws` auth)
 ## ----------------------------------------------------------------------------
 
-.PHONY: sync-facilities-plan
-sync-facilities-plan: ## Run facilities-sync workflow, PLAN (scrape + diff preview, no writes)
-	gh workflow run $(SYNC_WF)
-
-.PHONY: sync-facilities-apply
-sync-facilities-apply: ## Run facilities-sync workflow, APPLY (writes facilities table)
-	gh workflow run $(SYNC_WF) -f apply=true
+.PHONY: scrape-catalog
+scrape-catalog: ## Run the catalog scrape workflow (refreshes REBOKS ids, opens a PR)
+	gh workflow run $(SCRAPE_WF)
 
 .PHONY: deploy
 deploy: ## Trigger prod deploy for a tag:  make deploy TAG=v1.1.8  (tag must exist & be pushed)

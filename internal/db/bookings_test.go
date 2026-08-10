@@ -12,7 +12,7 @@ func TestInsertBookingIdempotent(t *testing.T) {
 	s := testStore(t)
 	ctx := context.Background()
 
-	insertFacilityFixture(ctx, t, s, model.Facility{Venue: "V", SubVenue: "S", Type: model.FacilityReboks, Active: true})
+	insertFacilityFixture(ctx, t, s, model.Facility{Venue: "V", SubVenue: "S", Type: model.FacilityReboks})
 	var id int
 	if err := s.pool.QueryRow(ctx,
 		`SELECT id FROM facilities WHERE venue=$1 AND sub_venue=$2`, "V", "S").Scan(&id); err != nil {

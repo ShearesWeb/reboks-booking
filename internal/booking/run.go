@@ -96,15 +96,14 @@ func venueSubKey(venue, sub string) string {
 	return venue + "\x00" + sub
 }
 
-// activeFacilityIDsByVenueSub builds the (venue, sub-venue)→id map used for the
-// post-checkout write and the collation, from the reconciled facilities table
-// (active reboks rows).
-func activeFacilityIDsByVenueSub(facs []model.Facility) map[string]int {
+// facilityIDsByVenueSub builds the (venue, sub-venue)→id map used for the
+// post-checkout write and the collation, from the reboks rows in the facilities
+// table. The catalog is append-only, so a retired venue is still listed here;
+// it simply has no schedule group pointing at it.
+func facilityIDsByVenueSub(facs []model.Facility) map[string]int {
 	m := make(map[string]int, len(facs))
 	for _, f := range facs {
-		if f.Active {
-			m[venueSubKey(f.Venue, f.SubVenue)] = f.ID
-		}
+		m[venueSubKey(f.Venue, f.SubVenue)] = f.ID
 	}
 	return m
 }
@@ -183,20 +182,20 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 	if err != nil {
 		return nil, fmt.Errorf("list facilities: %w", err)
 	}
-	facilityIDByVenueSub := activeFacilityIDsByVenueSub(facs)
+	facilityIDByVenueSub := facilityIDsByVenueSub(facs)
 
-	// Drop groups whose (venue, sub-venue) has no active facility id (can't be
-	// written even if booked). Log each drop before handing off to the pure filter.
+	// Drop groups whose (venue, sub-venue) has no facility id (can't be written
+	// even if booked). Log each drop before handing off to the pure filter.
 	for _, gs := range groupsByWeekday {
 		for _, g := range gs {
 			if _, ok := facilityIDByVenueSub[venueSubKey(g.Venue, g.SubVenue)]; !ok {
-				log.Printf("  prewarm: %s / %s: no facility id (not reconciled) — skipping group", g.Venue, g.SubVenue)
+				log.Printf("  prewarm: %s / %s: no facility id (missing from data/facilities/reboks.csv) — skipping group", g.Venue, g.SubVenue)
 			}
 		}
 	}
 	groupsByWeekday, total := filterGroupsWithFacilityID(groupsByWeekday, facilityIDByVenueSub)
 	if total == 0 {
-		return nil, fmt.Errorf("no active reboks schedule groups to fire")
+		return nil, fmt.Errorf("no reboks schedule groups to fire")
 	}
 
 	now := time.Now()

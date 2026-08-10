@@ -1,0 +1,91 @@
+name: Scrape REBOKS catalog (ids only)
+
+# Manual refresh of config/reboks-catalog.json — the activity/venue/sub-venue ids
+# the booking flow posts. Scrapes the live REBOKS catalog (chromedp; AJAX, no
+# captcha) and opens a PR when the ids have drifted.
+#
+# This workflow does NOT touch the database. The facilities catalog itself is
+# hand-maintained in the intranet repo (data/facilities/*.csv) and reconciled by
+# intranet's own plan/apply pipeline, so nothing here needs DB credentials.
+#
+# The scheduled live-fire (`book`) is intentionally NOT here — it runs on EventBridge.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: reboks-catalog-scrape
+  cancel-in-progress: false
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    env:
+      TZ: Asia/Singapore
+      NUS_USERNAME: ${{ secrets.NUS_USERNAME }}
+      NUS_PASSWORD: ${{ secrets.NUS_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          cache: true
+
+      - name: Install Chrome (chromedp SAML login)
+        id: chrome
+        uses: browser-actions/setup-chrome@v1
+
+      - name: Export CHROME_BIN
+        run: echo "CHROME_BIN=${{ steps.chrome.outputs.chrome-path }}" >> "$GITHUB_ENV"
+
+      - name: Scrape REBOKS catalog
+        run: go run ./cmd/reboks catalog --out config/reboks-catalog.json
+
+      - name: Upload catalog JSON
+        uses: actions/upload-artifact@v4
+        with:
+          name: reboks-catalog
+          path: config/reboks-catalog.json
+          if-no-files-found: error
+
+      # generatedAt changes on every scrape, so compare everything else to decide
+      # whether the ids actually moved. A timestamp-only diff opens no PR.
+      - name: Detect id drift
+        id: drift
+        run: |
+          if git diff --quiet -- config/reboks-catalog.json; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "Catalog unchanged." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          before=$(git show HEAD:config/reboks-catalog.json | jq -S 'del(.generatedAt)')
+          after=$(jq -S 'del(.generatedAt)' config/reboks-catalog.json)
+          if [ "$before" = "$after" ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "Only \`generatedAt\` moved — no id drift, no PR." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "REBOKS ids drifted — opening a PR." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Open PR
+        if: ${{ steps.drift.outputs.changed == 'true' }}
+        uses: peter-evans/create-pull-request@v7
+        with:
+          add-paths: config/reboks-catalog.json
+          branch: chore/reboks-catalog-refresh
+          title: "chore(catalog): refresh REBOKS ids"
+          body: |
+            Automated scrape of the live REBOKS catalog.
+
+            Only `config/reboks-catalog.json` changes — the activity, venue and
+            sub-venue ids the booking flow posts. Review the id diff before merging.
+
+            The facilities catalog is hand-maintained in the intranet repo
+            (`data/facilities/*.csv`) and is not touched here.
+          commit-message: "chore(catalog): refresh REBOKS ids"

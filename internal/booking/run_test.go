@@ -118,16 +118,15 @@ func TestDryRunFireThenFinalize_zeroMutations(t *testing.T) {
 	}
 }
 
-func TestActiveFacilityIDsByVenueSub_onlyActiveVenueQualified(t *testing.T) {
+func TestFacilityIDsByVenueSub_venueQualified(t *testing.T) {
 	facs := []model.Facility{
-		{ID: 1, Venue: "UTown", SubVenue: "Stadium Field 1", Active: true},
-		{ID: 2, Venue: "UTown", SubVenue: "Stadium Field 2", Active: false},
-		{ID: 3, Venue: "Kent Ridge", SubVenue: "Court A", Active: true},
+		{ID: 1, Venue: "UTown", SubVenue: "Stadium Field 1"},
+		{ID: 3, Venue: "Kent Ridge", SubVenue: "Court A"},
 		// Same sub-venue name under a different venue must get its own key
 		// (real catalog case: identical swimming-lane names under two pools).
-		{ID: 4, Venue: "Kent Ridge Indoor", SubVenue: "Court A", Active: true},
+		{ID: 4, Venue: "Kent Ridge Indoor", SubVenue: "Court A"},
 	}
-	got := activeFacilityIDsByVenueSub(facs)
+	got := facilityIDsByVenueSub(facs)
 	want := map[string]int{
 		venueSubKey("UTown", "Stadium Field 1"):     1,
 		venueSubKey("Kent Ridge", "Court A"):        3,
@@ -136,13 +135,10 @@ func TestActiveFacilityIDsByVenueSub_onlyActiveVenueQualified(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v, want %+v", got, want)
 	}
-	if _, ok := got[venueSubKey("UTown", "Stadium Field 2")]; ok {
-		t.Fatal("inactive facility leaked into map")
-	}
 }
 
-func TestActiveFacilityIDsByVenueSub_empty(t *testing.T) {
-	got := activeFacilityIDsByVenueSub(nil)
+func TestFacilityIDsByVenueSub_empty(t *testing.T) {
+	got := facilityIDsByVenueSub(nil)
 	if len(got) != 0 {
 		t.Fatalf("got %+v, want empty map", got)
 	}

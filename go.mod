@@ -3,7 +3,6 @@ module github.com/ShearesWeb/reboks-booking
 go 1.26
 
 require (
-	github.com/algebananazzzzz/planear v1.0.3
 	github.com/chromedp/cdproto v0.0.0-20260321001828-e3e3800016bc
 	github.com/chromedp/chromedp v0.15.1
 	github.com/jackc/pgx/v5 v5.10.0

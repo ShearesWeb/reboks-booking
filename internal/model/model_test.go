@@ -1,7 +1,6 @@
 package model
 
 import (
-	"reflect"
 	"testing"
 )
 
@@ -16,25 +15,8 @@ func TestEnumValues(t *testing.T) {
 	}
 }
 
-func TestFacilityCSVTags(t *testing.T) {
-	want := map[string]string{
-		"ID": "-", "Venue": "venue", "SubVenue": "sub_venue",
-		"Type": "type", "Active": "active",
-	}
-	rt := reflect.TypeOf(Facility{})
-	for name, tag := range want {
-		f, ok := rt.FieldByName(name)
-		if !ok {
-			t.Fatalf("Facility missing field %s", name)
-		}
-		if got := f.Tag.Get("csv"); got != tag {
-			t.Errorf("Facility.%s csv tag = %q, want %q", name, got, tag)
-		}
-	}
-}
-
 func TestStructsConstruct(t *testing.T) {
-	f := Facility{ID: 1, Venue: "V", SubVenue: "S", Type: FacilityReboks, Active: true}
+	f := Facility{ID: 1, Venue: "V", SubVenue: "S", Type: FacilityReboks}
 	fb := FacilityBooking{FacilityID: 1, Hour: 19}
 	cat := Catalog{GeneratedAt: "t", GroupOneID: "94", GroupOneName: "N", Venues: []CatalogVenue{{
 		Venue: "V", SubVenues: []CatalogSubVenue{{SubVenue: "S", Activities: []CatalogActivity{
