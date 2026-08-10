@@ -60,6 +60,8 @@ func TestSchedulePrioritiesFollowTimetable(t *testing.T) {
 	mon := loadDayPriorities(t, time.Monday)
 	only(mon["Stadium Field 1"], 0, "Mon Stadium F1")
 	only(mon["Outdoor Handball Court 1"], 2, "Mon Handball 1")
+	only(loadDayPriorities(t, time.Wednesday)["Outdoor Handball Court 1"], 12, "Wed Handball now backup (F moved to Thu)")
+	only(loadDayPriorities(t, time.Thursday)["Outdoor Handball Court 1"], 2, "Thu Handball still training")
 	only(mon["Basketball Court 22"], 3, "Mon Basketball 22")
 	only(mon["Basketball Court 24"], 13, "Mon Basketball 24 (backup)")
 	only(mon["Tennis Court 1"], 4, "Mon Tennis 1")
