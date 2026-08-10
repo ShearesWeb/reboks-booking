@@ -30,7 +30,7 @@ def group_of(venue, sub):
 TRAIN = {
     'stadium':         {'monday', 'tuesday', 'wednesday', 'thursday', 'friday'},
     'fields':          {'tuesday', 'friday', 'saturday'},
-    'handball':        {'monday', 'wednesday', 'thursday', 'friday'},
+    'handball':        {'monday', 'thursday', 'friday'},
     'basketball_main': {'monday', 'wednesday', 'friday'},
     'tennis_main':     {'monday', 'wednesday'},
     'squash_main':     {'monday', 'wednesday', 'thursday'},
