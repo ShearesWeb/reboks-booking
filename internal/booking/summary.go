@@ -28,7 +28,7 @@ type Summary struct {
 	Total     int          // denominator: attempted court-hour-dates ON the target day
 	Missed    []BookedSlot // target-day attempted − target-day booked
 	Catchup   []BookedSlot // bookings on earlier window dates (released slots re-claimed)
-	PreBooked int          // slot-hours skipped at collation (already in facility_bookings)
+	PreBooked int          // slot-hours skipped at collation (already in facility_single_schedules)
 	Tiers     []TierStat   // target-day result grouped by priority (training vs backup)
 }
 

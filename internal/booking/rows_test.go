@@ -22,7 +22,7 @@ func TestInWindowRows_keepsOnlySlotsWhoseStartHourIsWanted(t *testing.T) {
 	}
 }
 
-func TestBookingRowsFromCart_onePerHourWithFacilityAndDate(t *testing.T) {
+func TestSingleSchedulesFromCart_onePerHourWithFacilityAndDate(t *testing.T) {
 	items := []cartFixture{
 		{SubVenue: "Stadium Field 1", Date: "2026-08-25", From: "19:00", To: "20:00"},
 		{SubVenue: "Stadium Field 1", Date: "2026-08-25", From: "20:00", To: "21:00"},
@@ -33,7 +33,7 @@ func TestBookingRowsFromCart_onePerHourWithFacilityAndDate(t *testing.T) {
 		{sub: "Stadium Field 1", date: "2026-08-25", hour: 20}:       1,
 		{sub: "Whole USC Sport Halls", date: "2026-08-25", hour: 21}: 7,
 	}
-	got, err := bookingRowsFromCart(toModelCart(items), idBySlot)
+	got, err := singleSchedulesFromCart(toModelCart(items), idBySlot)
 	if err != nil {
 		t.Fatalf("unexpected err: %v", err)
 	}
@@ -42,8 +42,8 @@ func TestBookingRowsFromCart_onePerHourWithFacilityAndDate(t *testing.T) {
 	}
 	want := time.Date(2026, 8, 25, 0, 0, 0, 0, sgt())
 	for _, r := range got {
-		if !r.BookedDate.Equal(want) {
-			t.Fatalf("BookedDate = %s, want %s", r.BookedDate.Format(time.RFC3339), want.Format(time.RFC3339))
+		if !r.Date.Equal(want) {
+			t.Fatalf("Date = %s, want %s", r.Date.Format(time.RFC3339), want.Format(time.RFC3339))
 		}
 	}
 	if got[0].FacilityID != 1 || got[0].Hour != 19 {
@@ -54,7 +54,7 @@ func TestBookingRowsFromCart_onePerHourWithFacilityAndDate(t *testing.T) {
 	}
 }
 
-func TestBookingRowsFromCart_foreignItemSkippedNotError(t *testing.T) {
+func TestSingleSchedulesFromCart_foreignItemSkippedNotError(t *testing.T) {
 	// A foreign / unattributed cart item (human-added or stale on the shared
 	// account, or a slot this run never scheduled) must be SKIPPED, not crash the
 	// whole run — the run's own bookings still record. Regression for the
@@ -65,7 +65,7 @@ func TestBookingRowsFromCart_foreignItemSkippedNotError(t *testing.T) {
 		{SubVenue: "Outdoor Handball Court 2", Date: "2026-08-25", From: "07:00:00", To: "08:00:00"}, // FOREIGN 7am
 	}
 	idBySlot := map[slotKey]int{{sub: "Stadium Field 1", date: "2026-08-25", hour: 19}: 1}
-	got, err := bookingRowsFromCart(toModelCart(items), idBySlot)
+	got, err := singleSchedulesFromCart(toModelCart(items), idBySlot)
 	if err != nil {
 		t.Fatalf("foreign cart item must not error: %v", err)
 	}
@@ -74,11 +74,11 @@ func TestBookingRowsFromCart_foreignItemSkippedNotError(t *testing.T) {
 	}
 }
 
-func TestBookingRowsFromCart_unparseableTimeFromIsError(t *testing.T) {
+func TestSingleSchedulesFromCart_unparseableTimeFromIsError(t *testing.T) {
 	idBySlot := map[slotKey]int{{sub: "Stadium Field 1", date: "2026-08-25", hour: 19}: 1}
 	for _, bad := range []string{"", "bogus", "noon"} {
 		items := []cartFixture{{SubVenue: "Stadium Field 1", Date: "2026-08-25", From: bad, To: "20:00"}}
-		got, err := bookingRowsFromCart(toModelCart(items), idBySlot)
+		got, err := singleSchedulesFromCart(toModelCart(items), idBySlot)
 		if err == nil {
 			t.Fatalf("From=%q: expected error for unparseable time, got nil (rows=%+v)", bad, got)
 		}
