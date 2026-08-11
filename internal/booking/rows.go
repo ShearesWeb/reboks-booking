@@ -19,7 +19,7 @@ type cartItem = model.CartItem
 // truly unparseable (no colon, non-numeric hour, or hour outside 0..23). An
 // off-the-hour-but-valid time (e.g. "9:30 PM" -> 21, onHour=false, err=nil) is
 // NOT an error: it carries a real hour, it just is not on the bookable grid.
-// Distinguishing these two cases matters: bookingRowsFromCart records a row
+// Distinguishing these two cases matters: singleSchedulesFromCart records a row
 // from the hour, so an unparseable TimeFrom must error rather than silently
 // insert Hour=0 (DB corruption), while an off-the-hour slot is recorded fine.
 func hourOf(timeStr string) (hour int, onHour bool, err error) {
@@ -55,32 +55,32 @@ func inWindowRows(slots []model.Slot, wantedHours map[int]bool) []model.Slot {
 	return out
 }
 
-// bookingRowsFromCart turns secured cart items into one FacilityBooking per
-// (facility, date, hour). BookedDate is SGT midnight of the item's ISO date;
-// Hour is the slot's start hour. Cart items carry only the sub-venue name,
-// which repeats across venues, so the facility id is resolved through
-// idBySlot — the (sub, date, hour)→facility map built from this run's own
-// venue-qualified shots. An item with no mapping is a hard error (we must not
-// silently drop or mis-attribute a secured booking in the DB write).
-func bookingRowsFromCart(items []model.CartItem, idBySlot map[slotKey]int) ([]model.FacilityBooking, error) {
+// singleSchedulesFromCart turns secured cart items into one FacilitySingleSchedule
+// per (facility, date, hour). Date is SGT midnight of the item's ISO date; Hour is
+// the slot's start hour. Cart items carry only the sub-venue name, which repeats
+// across venues, so the facility id is resolved through idBySlot — the
+// (sub, date, hour)→facility map built from this run's own venue-qualified shots.
+// An item with no mapping is a hard error (we must not silently drop or
+// mis-attribute a secured booking in the DB write).
+func singleSchedulesFromCart(items []model.CartItem, idBySlot map[slotKey]int) ([]model.FacilitySingleSchedule, error) {
 	loc := sgt()
-	out := make([]model.FacilityBooking, 0, len(items))
+	out := make([]model.FacilitySingleSchedule, 0, len(items))
 	for _, it := range items {
 		d, err := parseISODate(it.Date, loc)
 		if err != nil {
-			return nil, fmt.Errorf("bookingRowsFromCart: bad date %q: %w", it.Date, err)
+			return nil, fmt.Errorf("singleSchedulesFromCart: bad date %q: %w", it.Date, err)
 		}
 		// Recording: an unparseable TimeFrom must error, never silently insert
 		// Hour=0. Off-the-hour-but-valid ("9:30 PM" -> 21) succeeds.
 		h, _, err := hourOf(it.TimeFrom)
 		if err != nil {
-			return nil, fmt.Errorf("bookingRowsFromCart: %w", err)
+			return nil, fmt.Errorf("singleSchedulesFromCart: %w", err)
 		}
 		fid, ok := idBySlot[slotKey{sub: it.SubVenue, date: it.Date, hour: h}]
 		if !ok {
-			return nil, fmt.Errorf("bookingRowsFromCart: no facility id for %q %s hour %d", it.SubVenue, it.Date, h)
+			return nil, fmt.Errorf("singleSchedulesFromCart: no facility id for %q %s hour %d", it.SubVenue, it.Date, h)
 		}
-		out = append(out, model.FacilityBooking{FacilityID: fid, BookedDate: d, Hour: h})
+		out = append(out, model.FacilitySingleSchedule{FacilityID: fid, Date: d, Hour: h})
 	}
 	return out, nil
 }

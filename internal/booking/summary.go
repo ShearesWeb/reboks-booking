@@ -21,7 +21,7 @@ type Summary struct {
 	Booked    []BookedSlot
 	Total     int          // denominator: |attempted| (court-hour-dates after collation)
 	Missed    []BookedSlot // attempted − booked
-	PreBooked int          // slot-hours skipped at collation (already in facility_bookings)
+	PreBooked int          // slot-hours skipped at collation (already in facility_single_schedules)
 }
 
 func escapeHTML(s string) string {

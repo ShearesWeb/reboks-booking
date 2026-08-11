@@ -10,14 +10,11 @@ func TestEnumValues(t *testing.T) {
 	if FacilitySheares != "sheares" || FacilityReboks != "reboks" {
 		t.Errorf("FacilityType values = %q/%q, want sheares/reboks", FacilitySheares, FacilityReboks)
 	}
-	if StatusAvailable != "available" {
-		t.Errorf("StatusAvailable = %q, want available", StatusAvailable)
-	}
 }
 
 func TestStructsConstruct(t *testing.T) {
 	f := Facility{ID: 1, Venue: "V", SubVenue: "S", Type: FacilityReboks}
-	fb := FacilityBooking{FacilityID: 1, Hour: 19}
+	fb := FacilitySingleSchedule{FacilityID: 1, Hour: 19}
 	cat := Catalog{GeneratedAt: "t", GroupOneID: "94", GroupOneName: "N", Venues: []CatalogVenue{{
 		Venue: "V", SubVenues: []CatalogSubVenue{{SubVenue: "S", Activities: []CatalogActivity{
 			{Activity: "A", ActivityID: "260", VenueID: "9", SubVenueID: "73"}}}}}}}

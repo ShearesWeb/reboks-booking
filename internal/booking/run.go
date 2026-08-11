@@ -61,10 +61,10 @@ func startKeepalive(ctx context.Context, intervalSeconds int, tick func()) func(
 // finalize runs the post-fire step. In dry-run it is a strict no-op (no GetCart,
 // no Checkout, no ClearCart, no DB rows). In live mode it reads the cart, checks
 // out (one retry on a soft failure), and on success returns the per-hour
-// FacilityBooking rows to insert. A checkout that never reaches the success
-// page with a non-empty cart is an ERROR: slots were secured and then lost, and
-// the summary must say so instead of reporting "nothing available".
-func finalize(ctx context.Context, sr searcher, dryRun bool, remark string, idBySlot map[slotKey]int) ([]model.FacilityBooking, error) {
+// FacilitySingleSchedule rows to publish. A checkout that never reaches the
+// success page with a non-empty cart is an ERROR: slots were secured and then
+// lost, and the summary must say so instead of reporting "nothing available".
+func finalize(ctx context.Context, sr searcher, dryRun bool, remark string, idBySlot map[slotKey]int) ([]model.FacilitySingleSchedule, error) {
 	if dryRun {
 		return nil, nil
 	}
@@ -86,7 +86,7 @@ func finalize(ctx context.Context, sr searcher, dryRun bool, remark string, idBy
 	if !ok {
 		return nil, fmt.Errorf("checkout failed: cart held %d item(s) but the success page was never reached", len(cart))
 	}
-	return bookingRowsFromCart(cart, idBySlot)
+	return singleSchedulesFromCart(cart, idBySlot)
 }
 
 // venueSubKey is the venue-qualified facility key. Sub-venue names repeat
@@ -210,9 +210,9 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 		log.Printf("  prewarm: %s", msg)
 	}
 
-	// Collate: drop (shot,hour) pairs already secured in facility_bookings so
-	// the catch-up wave re-fires only what is still missing. Read-only, so it
-	// also runs in dry-run for parity.
+	// Collate: drop (shot,hour) pairs already published in
+	// facility_single_schedules so the catch-up wave re-fires only what is still
+	// missing. Read-only, so it also runs in dry-run for parity.
 	type venueSub struct{ venue, sub string }
 	facByID := make(map[int]venueSub, len(facs))
 	subByFacilityID := make(map[int]string, len(facs))
@@ -220,14 +220,14 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 		facByID[f.ID] = venueSub{venue: f.Venue, sub: f.SubVenue}
 		subByFacilityID[f.ID] = f.SubVenue
 	}
-	preRows, err := store.ListBookedSlots(ctx, window)
+	preRows, err := store.ListSingleSchedules(ctx, window)
 	if err != nil {
-		return nil, fmt.Errorf("list booked slots: %w", err)
+		return nil, fmt.Errorf("list single schedules: %w", err)
 	}
 	preBookedSet := make(map[collateKey]bool, len(preRows))
 	for _, b := range preRows {
 		if vs, ok := facByID[b.FacilityID]; ok {
-			preBookedSet[collateKey{venue: vs.venue, sub: vs.sub, date: b.BookedDate.Format("2006-01-02"), hour: b.Hour}] = true
+			preBookedSet[collateKey{venue: vs.venue, sub: vs.sub, date: b.Date.Format("2006-01-02"), hour: b.Hour}] = true
 		}
 	}
 	var preBooked int
@@ -387,7 +387,7 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 
 	// ================= CHECKOUT + WRITE (live only) =================
 	remark := "booking"
-	bookings, err := finalize(ctx, c, dryRun, remark, idBySlot)
+	secured, err := finalize(ctx, c, dryRun, remark, idBySlot)
 	if err != nil {
 		return nil, err
 	}
@@ -397,17 +397,17 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 		return sum, nil
 	}
 
-	for _, b := range bookings {
-		if ierr := store.InsertBooking(ctx, b); ierr != nil {
-			log.Printf("  insert booking facility=%d %s h=%d: %v", b.FacilityID, b.BookedDate.Format("2006-01-02"), b.Hour, ierr)
+	for _, b := range secured {
+		if ierr := store.InsertSingleSchedule(ctx, b); ierr != nil {
+			log.Printf("  publish single schedule facility=%d %s h=%d: %v", b.FacilityID, b.Date.Format("2006-01-02"), b.Hour, ierr)
 		}
 		sum.Booked = append(sum.Booked, BookedSlot{
 			SubVenue: subByFacilityID[b.FacilityID],
-			Date:     b.BookedDate.Format("2006-01-02"),
+			Date:     b.Date.Format("2006-01-02"),
 			Hour:     b.Hour,
 		})
 	}
-	log.Printf("wrote %d facility_bookings rows", len(bookings))
+	log.Printf("wrote %d facility_single_schedules rows", len(secured))
 
 	sum.Total, sum.Missed = summarizeDesired(idBySlot, sum.Booked)
 	log.Printf("summary: booked %d / %d attempted (%d missed, %d pre-booked)",

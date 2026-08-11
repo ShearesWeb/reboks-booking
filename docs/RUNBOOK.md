@@ -1,9 +1,13 @@
 # REBOKS Go cutover & deploy runbook
 
-Ordered and **coupled**: land the intranet facilities migration before syncing facilities. Do the
-steps in order; do not run the intranet `--rollback` while the bot is live. (Schedules are no longer
-seeded to the DB — the bot reads them from `config/schedules/{weekday}.csv`; see §"Schedule
-configuration".)
+Ordered and **coupled**: land the intranet facilities changelogs before the bot runs. Do the steps in
+order; do not run the intranet `--rollback` while the bot is live. (Schedules are no longer seeded to
+the DB — the bot reads them from `config/schedules/{weekday}.csv`; see §"Schedule configuration".)
+
+The bot touches exactly two intranet tables. It reads `facilities` (the catalog, owned by intranet's
+CSV pipeline) and writes `facility_single_schedules` (dated availability, one row per hour it
+secures). It never touches `facility_schedules`, which is JCRC's recurring publication, nor
+`facility_claims`, which is the CCAs'.
 
 ## 0. Pre-checks
 
@@ -16,11 +20,15 @@ configuration".)
 
 ## 1. intranet — schema migration (separate repo, FIRST)
 
-- [ ] Merge & deploy `db/changelogs/table/facilities/05.booking-schedules-priority.sql`
-      (adds `priority SMALLINT NOT NULL DEFAULT 100` + `reboks_activity TEXT`).
-- [ ] Verify columns exist:
-      `psql "$DATABASE_URL" -c "\d booking_schedules" | grep -E 'priority|reboks_activity'`
-      → both columns listed.
+- [ ] Merge & deploy the `db/changelogs/facilities/` domain, which must include
+      `13.table.facility-single-schedules.sql`.
+- [ ] Verify the table and its columns:
+      `psql "$DATABASE_URL" -c "\d facility_single_schedules"`
+      → `facility_id`, `date`, `hour` listed, unique on `(facility_id, date, hour)`.
+- [ ] Verify the bot's role can write it (SELECT-only for `authenticated`, so the DSN below must be
+      the owner): `psql "$DATABASE_URL" -c "INSERT INTO facility_single_schedules (facility_id, date, hour)
+      SELECT id, CURRENT_DATE, 0 FROM facilities WHERE type='reboks' LIMIT 1 RETURNING id"`
+      → one row; delete it again afterwards.
 
 ## 2. reboks-booking — infra apply
 
@@ -36,23 +44,30 @@ configuration".)
       → task exit 0; the log prints the venue/sub-venue/activity summary.
 - [ ] Commit the regenerated `config/reboks-catalog.json` so the next image bakes it in.
 
-## 4. reboks-booking — sync facilities
+## 4. intranet — facilities catalog (separate repo)
 
-Facilities sync runs as the `Sync facilities` GitHub workflow (`4-sync-facilities.yml`), not as a
-bot subcommand.
+This repo no longer reconciles the catalog. The 32 reboks courts are hand-maintained in intranet's
+`data/facilities/reboks.csv` and applied by intranet's own plan/apply pipeline. The scrape in §3 only
+produces the numeric ids the booking flow posts.
 
-- [ ] Plan first (scrape + diff preview, no writes): `make sync-facilities-plan`.
-      The workflow log shows the add/update/deactivate plan.
-- [ ] Apply: `make sync-facilities-apply` → confirm the apply step reports zero failures.
-- [ ] Verify: `psql "$DATABASE_URL" -c "SELECT count(*) FROM facilities WHERE type='reboks' AND active"`
+- [ ] Confirm intranet has applied the facilities dataset for this env.
+- [ ] Verify: `psql "$DATABASE_URL" -c "SELECT count(*) FROM facilities WHERE type='reboks'"`
       → 32 rows (the deduped venue/sub-venue pairs).
+- [ ] Verify every scheduled court resolves to a facility id — pre-warm logs
+      `no facility id (missing from data/facilities/reboks.csv)` and silently skips the group
+      otherwise, so a typo in a schedule CSV costs a whole venue's bookings:
+      `make book-dry` → no such line in the log.
 
 ## Schedule configuration
 
-Schedules are read from `config/schedules/{weekday}.csv` (baked into the image), NOT from the
-`booking_schedules` table.
+Schedules are read from `config/schedules/{weekday}.csv` (baked into the image), NOT from any DB
+table.
 Edit the CSVs and rebuild the image to change what the bot books.
 The `book` run reads facility IDs from the reconciled `facilities` table at pre-warm.
+
+Do not confuse these CSVs with intranet's `facility_schedules`. The CSVs are what the bot *tries* to
+book each weekday; `facility_schedules` is JCRC's recurring publication for non-reboks venues. The
+bot writes neither, it publishes only what it actually secured, as `facility_single_schedules` rows.
 
 The `priority` CSV column is the firing wave: at fire time all shots of the lowest priority tier
 launch in parallel goroutines, the run waits for every shot of the tier to return, then the next
@@ -67,7 +82,8 @@ Two EventBridge schedules run the same container with different env overrides:
 | morning   | 08:55 | 09:00:00  | 0            | the newly-opened date (today + 62) only  |
 | afternoon | 11:55 | 12:00:00  | 7            | t-0 back to t-7, newest first (catch-up) |
 
-The catch-up run collates against `facility_bookings` first and skips slot-hours already secured.
+The catch-up run collates against `facility_single_schedules` first and skips slot-hours already
+secured.
 
 ## 5. reboks-booking — parity smoke (manual)
 
@@ -99,7 +115,11 @@ Validate before enabling in a scheduled run:
 
 ## Rollback
 
-- The bot read path tolerates a re-run: facilities reconcile (`apply-facilities`) is idempotent
-  (ON CONFLICT). Schedules are file-based (`config/schedules/*.csv`) — revert by rebuilding the image
-  from the previous CSVs. To revert the schema, stop the bot first, then run the intranet migration's
-  `--rollback`.
+- The bot write path tolerates a re-run: `InsertSingleSchedule` is `ON CONFLICT DO NOTHING` on
+  `(facility_id, date, hour)`, so re-firing a wave never duplicates a row. Schedules are file-based
+  (`config/schedules/*.csv`) — revert by rebuilding the image from the previous CSVs. To revert the
+  schema, stop the bot first, then run the intranet changelog's `--rollback`.
+- There is no FK between `facility_claims` and `facility_single_schedules` — a claim references
+  `facilities` directly and is self-describing. So dropping the table deletes no claims, it only
+  stops `facility_slots()` publishing those slots, and existing claims go invisible in the calendar
+  while staying in the table. Resolve outstanding claims before rolling the table back.

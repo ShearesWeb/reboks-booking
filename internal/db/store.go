@@ -1,5 +1,6 @@
-// Package db is the pgxpool-backed store for facilities and facility_bookings.
-// Connect as the Postgres owner role (bypasses RLS). All methods take ctx
+// Package db is the pgxpool-backed store for facilities and
+// facility_single_schedules. Connect as the Postgres owner role (bypasses RLS,
+// and the bot is the only writer of dated availability). All methods take ctx
 // first and are goroutine-safe (pool, not single conn).
 package db
 

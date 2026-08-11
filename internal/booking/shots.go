@@ -65,10 +65,10 @@ type collateKey struct {
 	hour  int
 }
 
-// collateShots drops hours already secured (rows in facility_bookings) from
-// each shot's Wanted set and removes shots left with nothing to book. Returns
-// the filtered map plus how many (shot,hour) pairs were skipped as already
-// booked.
+// collateShots drops hours already secured (rows in facility_single_schedules)
+// from each shot's Wanted set and removes shots left with nothing to book.
+// Returns the filtered map plus how many (shot,hour) pairs were skipped as
+// already booked.
 func collateShots(byISO map[string][]shot, booked map[collateKey]bool) (map[string][]shot, int) {
 	if len(booked) == 0 {
 		return byISO, 0
