@@ -65,10 +65,10 @@ func startKeepalive(ctx context.Context, intervalSeconds int, tick func()) func(
 // finalize runs the post-fire step. In dry-run it is a strict no-op (no GetCart,
 // no Checkout, no ClearCart, no DB rows). In live mode it reads the cart, checks
 // out (one retry on a soft failure), and on success returns the per-hour
-// FacilityBooking rows to insert. A checkout that never reaches the success
+// FacilitySingleSchedule rows to insert. A checkout that never reaches the success
 // page with a non-empty cart is an ERROR: slots were secured and then lost, and
 // the summary must say so instead of reporting "nothing available".
-func finalize(ctx context.Context, sr searcher, dryRun bool, remark string, idBySlot map[slotKey]int) ([]model.FacilityBooking, error) {
+func finalize(ctx context.Context, sr searcher, dryRun bool, remark string, idBySlot map[slotKey]int) ([]model.FacilitySingleSchedule, error) {
 	if dryRun {
 		return nil, nil
 	}
@@ -111,7 +111,7 @@ func finalize(ctx context.Context, sr searcher, dryRun bool, remark string, idBy
 	if !ok {
 		return nil, fmt.Errorf("checkout failed: cart held %d item(s) but the success page was never reached", len(cart))
 	}
-	return bookingRowsFromCart(cart, idBySlot)
+	return singleSchedulesFromCart(cart, idBySlot)
 }
 
 // venueSubKey is the venue-qualified facility key. Sub-venue names repeat
@@ -121,15 +121,14 @@ func venueSubKey(venue, sub string) string {
 	return venue + "\x00" + sub
 }
 
-// activeFacilityIDsByVenueSub builds the (venue, sub-venue)→id map used for the
-// post-checkout write and the collation, from the reconciled facilities table
-// (active reboks rows).
-func activeFacilityIDsByVenueSub(facs []model.Facility) map[string]int {
+// facilityIDsByVenueSub builds the (venue, sub-venue)→id map used for the
+// post-checkout write and the collation, from the reboks rows in the facilities
+// catalog. There is no active flag any more: the catalog is append-only and a
+// venue is retired by removing its schedules, so every row it returns counts.
+func facilityIDsByVenueSub(facs []model.Facility) map[string]int {
 	m := make(map[string]int, len(facs))
 	for _, f := range facs {
-		if f.Active {
-			m[venueSubKey(f.Venue, f.SubVenue)] = f.ID
-		}
+		m[venueSubKey(f.Venue, f.SubVenue)] = f.ID
 	}
 	return m
 }
@@ -283,7 +282,7 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 		if err != nil {
 			return nil, fmt.Errorf("list facilities: %w", err)
 		}
-		facilityIDByVenueSub = activeFacilityIDsByVenueSub(facs)
+		facilityIDByVenueSub = facilityIDsByVenueSub(facs)
 	}
 
 	// Drop groups whose (venue, sub-venue) has no active facility id (can't be
@@ -312,7 +311,7 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 		log.Printf("  prewarm: %s", msg)
 	}
 
-	// Collate: drop (shot,hour) pairs already secured in facility_bookings so
+	// Collate: drop (shot,hour) pairs already secured in facility_single_schedules so
 	// the catch-up wave re-fires only what is still missing. Read-only, so it
 	// also runs in dry-run for parity.
 	type venueSub struct{ venue, sub string }
@@ -327,14 +326,14 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 	// — which is what a DB-less dry-run wants anyway.
 	var preBookedSet map[collateKey]bool
 	if store != nil {
-		preRows, lerr := store.ListBookedSlots(ctx, window)
+		preRows, lerr := store.ListSingleSchedules(ctx, window)
 		if lerr != nil {
 			return nil, fmt.Errorf("list booked slots: %w", lerr)
 		}
 		preBookedSet = make(map[collateKey]bool, len(preRows))
 		for _, b := range preRows {
 			if vs, ok := facByID[b.FacilityID]; ok {
-				preBookedSet[collateKey{venue: vs.venue, sub: vs.sub, date: b.BookedDate.Format("2006-01-02"), hour: b.Hour}] = true
+				preBookedSet[collateKey{venue: vs.venue, sub: vs.sub, date: b.Date.Format("2006-01-02"), hour: b.Hour}] = true
 			}
 		}
 	}
@@ -475,16 +474,16 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 
 	var allBooked []BookedSlot
 	for _, b := range bookings {
-		if ierr := store.InsertBooking(ctx, b); ierr != nil {
-			log.Printf("  insert booking facility=%d %s h=%d: %v", b.FacilityID, b.BookedDate.Format("2006-01-02"), b.Hour, ierr)
+		if ierr := store.InsertSingleSchedule(ctx, b); ierr != nil {
+			log.Printf("  insert booking facility=%d %s h=%d: %v", b.FacilityID, b.Date.Format("2006-01-02"), b.Hour, ierr)
 		}
 		allBooked = append(allBooked, BookedSlot{
 			SubVenue: subByFacilityID[b.FacilityID],
-			Date:     b.BookedDate.Format("2006-01-02"),
+			Date:     b.Date.Format("2006-01-02"),
 			Hour:     b.Hour,
 		})
 	}
-	log.Printf("wrote %d facility_bookings rows", len(bookings))
+	log.Printf("wrote %d facility_single_schedules rows", len(bookings))
 
 	// Scope the rate to the target day; earlier-date wins are reported as catch-up.
 	sum.Total, sum.Booked, sum.Missed, sum.Catchup = summarizeDesired(idBySlot, allBooked, targetISO)

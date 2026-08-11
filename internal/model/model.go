@@ -13,26 +13,22 @@ const (
 	FacilityReboks  FacilityType = "reboks"
 )
 
-// BookingStatus mirrors enum.booking_status. The bot only ever relies on the
-// DB default 'available'; the claims trigger owns the other transitions.
-type BookingStatus string
-
-const StatusAvailable BookingStatus = "available"
-
-// Facility is a catalog row in facilities. csv tags drive planear's
-// field-level RecordUpdate.Changes (only tagged fields are diffed for updates).
+// Facility is a catalog row in facilities. The bot only reads it; the intranet
+// pipeline owns the catalog and reconciles it from data/facilities/*.csv.
 type Facility struct {
-	ID       int          `csv:"-"`
-	Venue    string       `csv:"venue"`
-	SubVenue string       `csv:"sub_venue"`
-	Type     FacilityType `csv:"type"`
-	Active   bool         `csv:"active"`
+	ID       int
+	Venue    string
+	SubVenue string
+	Type     FacilityType
 }
 
-// FacilityBooking is one secured hour (facility_bookings). Status is DB-default.
-type FacilityBooking struct {
+// FacilitySingleSchedule is one dated hour published in facility_single_schedules.
+// The bot writes one per hour it secures, so a reboks slot is offered to CCAs only
+// after the hall demonstrably holds it. Its recurring sibling, facility_schedules,
+// is JCRC's and the bot never touches it.
+type FacilitySingleSchedule struct {
 	FacilityID int
-	BookedDate time.Time
+	Date       time.Time
 	Hour       int
 }
 

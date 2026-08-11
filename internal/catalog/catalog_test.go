@@ -94,9 +94,6 @@ func TestDeriveFacilities_DedupesAndMarksReboks(t *testing.T) {
 		if f.Type != model.FacilityReboks {
 			t.Errorf("facility %q/%q type = %q, want reboks", f.Venue, f.SubVenue, f.Type)
 		}
-		if !f.Active {
-			t.Errorf("facility %q/%q not active", f.Venue, f.SubVenue)
-		}
 		if f.ID != 0 {
 			t.Errorf("facility %q/%q ID = %d, want 0 (catalog carries no DB id)", f.Venue, f.SubVenue, f.ID)
 		}
