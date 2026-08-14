@@ -50,8 +50,12 @@ fmt: ## gofmt -w the tree
 tidy: ## go mod tidy
 	go mod tidy
 
+.PHONY: guard-test
+guard-test: ## Run the deploy booking-window guard tests
+	./scripts/deploy_window_guard_test.sh
+
 .PHONY: check
-check: vet test ## vet + test
+check: vet test guard-test ## vet + test + guard tests
 
 ## ----------------------------------------------------------------------------
 ## Run subcommands locally (reads secrets from .env)
