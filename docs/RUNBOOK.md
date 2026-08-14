@@ -99,7 +99,28 @@ Validate before enabling in a scheduled run:
       `OCR_ENABLED=true` + `OCR_FALLBACK_CHAT_IDS` (comma-separated numeric chat IDs; each recipient
       must `/start` the bot once). The `secrets` job in `3-prd-deploy.yml` syncs them to SSM on the
       next tagged deploy (guarded: unset → SSM keeps the Terraform `placeholder` and the feature stays
-      off). Re-tag + `make deploy TAG=vX.Y.Z`.
+      off). Merge anything to `main` (the auto-deploy syncs them), or re-deploy the current tag with
+      `make deploy TAG=vX.Y.Z`.
+
+## Deploy
+
+Deploys are automatic. A merge to `main` runs `2-mr-tag.yml`, which bumps the patch version, pushes
+`vX.Y.Z`, then **calls** `3-prd-deploy.yml` as a reusable workflow — the tag travels as an input, not
+as a git ref (a tag pushed with `GITHUB_TOKEN` triggers nothing). One run shows `tag` plus
+`deploy / validate|infra|secrets|app`. Watch it with `make runs` / `make watch`.
+
+- **Booking-window guard.** `validate` runs `scripts/deploy_window_guard.sh` and fails the deploy
+  inside **08:45–09:15** and **11:45–12:15 SGT** — the real `book` task fires at 08:55/11:55 and a
+  mid-run task-def revision or `terraform apply` can lose bookings. Re-run after the window with
+  `make deploy TAG=vX.Y.Z`, or override with `make deploy TAG=vX.Y.Z FORCE=true`. The window logic is
+  covered by `make guard-test`.
+- **Manual / rollback deploy.** `make deploy TAG=v2.6.0` dispatches the same four jobs with a `tag`
+  input (no longer `--ref`). `infra` and `app` check out that tag; `validate` stays on `main` so the
+  guard script exists even for an old tag.
+- **Serialized.** The `prd-deploy` concurrency group queues a second deploy rather than cancelling
+  it — a cancelled run can leave the task definition behind the pushed image.
+- **Every merge applies Terraform** and bumps a patch version, including docs-only merges. Expected,
+  not a fault.
 
 ## Rollback
 
