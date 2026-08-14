@@ -38,6 +38,18 @@ record-session.mjs
 
 # Local-only captcha samples for `reboks ocr-test`
 captcha/
+# Leading slash: the root-level scratch zip only. The eval's tracked copy at
+# scripts/captcha-eval/testdata/captcha.zip must stay committed.
+/captcha.zip
+
+# scripts/captcha-eval: everything setup.sh generates. The labelled samples in
+# scripts/captcha-eval/testdata/ ARE tracked; these derived artifacts are not.
+scripts/captcha-eval/.venv/
+scripts/captcha-eval/vendor/
+scripts/captcha-eval/ckpt/
+scripts/captcha-eval/data/
+scripts/captcha-eval/results/
+scripts/captcha-eval/__pycache__/
 
 # OS
 .DS_Store
