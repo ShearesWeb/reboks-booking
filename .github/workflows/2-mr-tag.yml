@@ -13,7 +13,46 @@ permissions:
   id-token: write
 
 jobs:
+  # 1-feature-branch-ci.yml only runs on pull_request, and that check runs
+  # against the merge ref — which equals this commit only while the PR is
+  # current with main. Branch protection cannot enforce that (private repo,
+  # free plan), so two independently-green PRs can land a main commit that
+  # does not build. Nothing waits for a human after this point: the tag job
+  # pushes a tag and the deploy job applies Terraform. Verify here first.
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    env:
+      TZ: Asia/Singapore
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          cache: true
+
+      - name: Build
+        run: go build ./...
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test ./... -count=1
+
+      - name: Deploy guard tests
+        run: ./scripts/deploy_window_guard_test.sh
+
+      # The app job builds this same image, but only after the infra job has
+      # already applied Terraform. Catch a broken image before that.
+      - name: Docker build (verify only)
+        run: docker build -t reboks-booking-bot:ci .
+
   tag:
+    needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:

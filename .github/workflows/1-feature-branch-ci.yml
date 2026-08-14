@@ -39,3 +39,6 @@ jobs:
 
       - name: Docker build (verify only)
         run: docker build -t reboks-booking-bot:ci .
+
+      - name: Lint workflows
+        run: make lint-actions

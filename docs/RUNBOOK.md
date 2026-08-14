@@ -115,15 +115,24 @@ as a git ref (a tag pushed with `GITHUB_TOKEN` triggers nothing). One run shows 
   `make deploy TAG=vX.Y.Z`, or override with `make deploy TAG=vX.Y.Z FORCE=true`. The window logic is
   covered by `make guard-test`.
 - **Manual / rollback deploy.** `make deploy TAG=v2.6.0` dispatches the same four jobs with a `tag`
-  input (no longer `--ref`). `infra` and `app` check out that tag; `validate` stays on `main` so the
-  guard script exists even for an old tag.
-- **Serialized.** The `prd-deploy` concurrency group queues a second deploy rather than cancelling
-  it — a cancelled run can leave the task definition behind the pushed image.
+  input (no longer `--ref`). `infra` and `app` check out that tag. `validate` checks out the ref the dispatch ran on — the default
+  branch, when you use `make deploy` — so the guard script exists even for an old tag. **Do not add
+  `--ref <tag>`** to the dispatch: `validate` would then check out the old tag, where the guard script
+  does not exist, and the run fails with `no such file or directory`.
+- **Serialized.** The `prd-deploy` concurrency group never cancels a deploy that has already
+  started — a cancelled run can leave the task definition behind the pushed image. A deploy that is
+  still *pending* can be superseded by a newer one, because GitHub keeps one pending entry per group.
+  That is safe: it applied nothing, and production converges on the newest tag.
 - **Every merge applies Terraform** and bumps a patch version, including docs-only merges. Expected,
   not a fault.
+- **Every merge also builds, vets, and tests first.** The `verify` job in `2-mr-tag.yml` runs before
+  the tag exists, because `main` cannot require a status check on this plan and the PR check runs
+  against the merge ref, not against the commit that lands.
 
 ## Rollback
 
+- **Image rollback** is in `## Deploy` above: `make deploy TAG=<older tag>`. The items below cover
+  the DB and the schedules.
 - The bot write path tolerates a re-run: `InsertSingleSchedule` is `ON CONFLICT DO NOTHING` on
   `(facility_id, date, hour)`, so re-firing a wave never duplicates a row. Schedules are file-based (`config/schedules/*.csv`) — revert by rebuilding the image
   from the previous CSVs. To revert the schema, stop the bot first, then run the intranet migration's

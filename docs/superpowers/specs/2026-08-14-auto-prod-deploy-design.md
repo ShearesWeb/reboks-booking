@@ -111,3 +111,30 @@ Decisions about the guard:
   `infra` job is out of scope for this change.
 - **A merge that changes only documents also makes a tag and a deploy.** The cause is
   `default_bump: patch`. This change keeps that behavior.
+- **A failed automatic deploy is silent, and no person is waiting for it.** Section 1 names the
+  problem as "a tag with no deploy is a silent difference between the repository and production".
+  The automation converts that into "a tag with a failed deploy", which is the same divergence with
+  less attention on it. Two cases will occur. The guard blocks a deploy, which is correct, but a
+  person must then run `make deploy TAG=vX.Y.Z` after the window, and nothing prompts them. Or the
+  `app` job fails after `infra` succeeded: if it dies before its `docker push`, the newest task
+  definition is Terraform's, pinned to `:latest`, so the schedules keep the previous image; if it
+  dies after the push but before `register-task-definition`, the schedules run the new code through
+  the mutable `:latest` tag with no revision pinning it. Neither state is broken, and neither was
+  chosen. GitHub's "failed workflows only" email is the only alert today. The repository already
+  holds `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`, so an `if: failure()` step that posts to
+  Telegram is about five lines and needs no new dependency. That is deliberately out of scope here,
+  because it posts into a live team chat, and it is the first follow-up to consider.
+- **Registering a task-definition revision does not disturb a task that already runs.** A scheduled
+  `RunTask` keeps the revision it launched with. The guard's real value is therefore narrower than
+  "a mid-run revision": it prevents `terraform apply` and the `secrets` job from changing SSM
+  parameters or networking under a live booking run. The windows stay, because they are cheap and
+  correctly placed.
+- **The afternoon window may be too short.** It ends 15 minutes after the fire time, and the
+  afternoon schedule carries `catchup_days = 7`, which books 8 dates newest-first. If that run
+  routinely passes 12:15, the guard reopens while a booking is still in flight. Measure the real
+  duration in CloudWatch before changing the window.
+- **Branch protection is not available.** The repository is private on a free organization plan, so
+  `main` cannot require a status check. The `verify` job in `2-mr-tag.yml` therefore carries that
+  duty: it builds, vets, tests, runs the guard tests, and builds the image before the tag job runs.
+  It duplicates `1-feature-branch-ci.yml` on purpose, because the pull-request check runs against
+  the merge ref and not against the commit that lands.

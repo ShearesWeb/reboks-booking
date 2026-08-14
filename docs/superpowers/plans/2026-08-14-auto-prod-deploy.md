@@ -929,10 +929,8 @@ Expected: the four deploy jobs succeed, and Step 3 reports the newest tag again.
 
 - [ ] **Step 6: Confirm that `FORCE=true` really skips the guard**
 
-`make deploy` sends `force` to the dispatch API as the string `"true"`, and GitHub coerces it to the
-declared `boolean` type. A failed coercion would leave the guard step running, which fails safe but
-removes the override. You do not need a real booking window to observe this — outside a window the
-guard passes either way, so read the **step status** instead of the outcome.
+The `if:` expression accepts both the boolean and the string form, so the override no longer depends
+on GitHub's coercion. Confirm it once by reading the step conclusion, which needs no booking window:
 
 ```bash
 make deploy TAG=<newest-tag> FORCE=true
@@ -940,35 +938,16 @@ gh run list --workflow=3-prd-deploy.yml --limit 1
 gh run view <run-id> --json jobs --jq '.jobs[] | select(.name=="validate") | .steps[] | {name, conclusion}'
 ```
 
-Expected: the step `Check the booking window` reports the conclusion `skipped`. Then repeat without
-`FORCE`:
+Expected: the step `Check the booking window` reports the conclusion `skipped`.
 
-```bash
-make deploy TAG=<newest-tag>
-gh run view <run-id> --json jobs --jq '.jobs[] | select(.name=="validate") | .steps[] | {name, conclusion}'
-```
-
-Expected: the same step reports `success`, not `skipped`. If both runs report `success`, the boolean
-never reaches the `if:` expression, and the override does not work. Change the expression to
-`if: ${{ inputs.force != true && inputs.force != 'true' }}` and re-test.
-
-- [ ] **Step 7: Confirm the concurrency group**
-
-Start two deploys, one directly after the other:
-
-```bash
-make deploy TAG=<newest-tag>
-make deploy TAG=<newest-tag>
-make runs
-```
-
-Expected: the second run reports `queued` or `pending` while the first run is `in_progress`. It must
-not cancel the first run. Let both runs finish, then confirm Step 3 once more.
-
-- [ ] **Step 8: Report the result**
+- [ ] **Step 7: Report the result**
 
 Report each command that you ran and its real output. Report the state of the task definition and
 its revision number at the end of the drill. Do not report success for a step that you did not run.
+
+The concurrency group is deliberately not drilled. A drill costs two real production deploys to
+observe documented platform behavior. Observe it instead the next time two merges land together, and
+remember that a *pending* deploy can be superseded while a *started* one cannot.
 
 ---
 
@@ -1002,3 +981,32 @@ tag names in Task 5, and Step 5 gives the command that produces them.
 `new_tag` in Task 3, Steps 2 and 3. The script path is `scripts/deploy_window_guard.sh` in Task 1,
 Task 2, and Task 5. The concurrency group is `prd-deploy` in Task 2 and in Task 4. The exit codes 0,
 1, and 2 agree between Task 1 Step 1, Task 1 Step 3, and Task 5 Step 4.
+
+---
+
+## Amendments after the final review
+
+The final whole-branch review found items the plan did not anticipate. The branch carries these
+changes on top of the four task commits; the task bodies above are the original plan, left as the
+record.
+
+- **`3-prd-deploy.yml`** — the guard's `if:` is now
+  `${{ inputs.force != true && inputs.force != 'true' }}`. `make deploy` sends `force` as a string,
+  and the override must not depend on GitHub coercing it.
+- **`3-prd-deploy.yml`** — the concurrency comment no longer claims a queued run is never cancelled.
+  GitHub keeps one *pending* entry per group, and a newer arrival supersedes it.
+- **`scripts/deploy_window_guard.sh`** — the argument is forced to base 10 (`10#`), because `08`
+  would otherwise abort the script with exit 1, the same code that means "a window is open". An
+  explicitly empty argument is now rejected with exit 2 instead of falling back to the real clock.
+  Two tests cover both, so the suite has 16 assertions.
+- **`Makefile` and `1-feature-branch-ci.yml`** — `make lint-actions` passes `-shellcheck=`, so it
+  gates on the workflow and expression checks and not on pre-existing SC2086/SC2129 findings in the
+  untouched ECR/ECS shell steps. The pull-request CI now runs it.
+- **`2-mr-tag.yml`** — a `verify` job builds, vets, tests, runs the guard tests, and builds the
+  image, and the `tag` job needs it. Nothing waited for a human after the tag, and the pull-request
+  check runs against the merge ref, not against the commit that lands. Branch protection cannot
+  cover the gap: `main` cannot require a status check on a private repository on a free plan.
+- **`docs/RUNBOOK.md` and the design's section 7** — the runbook warns against `--ref <tag>` on a
+  dispatch, states the concurrency behavior accurately, and points a `## Rollback` reader at the
+  image rollback. Section 7 records the missing failure alert, the true scope of the guard, the
+  afternoon window's duration risk, and the absence of branch protection.

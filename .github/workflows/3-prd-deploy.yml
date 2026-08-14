@@ -33,8 +33,11 @@ permissions:
   contents: read
 
 # One deploy at a time. Two concurrent runs would race on the Terraform state
-# lock and on the ECR pushes. Queued runs wait; they are never cancelled,
+# lock and on the ECR pushes. A run that has already started is never cancelled,
 # because a half-finished deploy leaves the task definition behind the image.
+# A run still *pending* can be superseded by a newer one — GitHub keeps at most
+# one pending entry per group — and that is safe: it applied nothing, and
+# production converges on the newest tag.
 concurrency:
   group: prd-deploy
   cancel-in-progress: false
@@ -60,7 +63,7 @@ jobs:
           fetch-depth: 0
 
       - name: Check the booking window
-        if: ${{ inputs.force != true }}
+        if: ${{ inputs.force != true && inputs.force != 'true' }}
         run: ./scripts/deploy_window_guard.sh
 
       - name: Validate the tag

@@ -58,6 +58,27 @@ else
   printf 'ok   bad argument -> exit 2\n'
 fi
 
+# A leading-zero value must be read as base 10, not as octal. `08` is 8 seconds
+# past the epoch, which is 08:00 SGT — outside every window.
+"$GUARD" 08 >/dev/null 2>&1
+got=$?
+if [ "$got" -ne 0 ]; then
+  printf 'FAIL leading-zero argument 08: wanted exit 0, got %s\n' "$got"
+  failures=$(( failures + 1 ))
+else
+  printf 'ok   leading-zero argument 08 -> exit 0\n'
+fi
+
+# An explicitly empty argument is a caller bug, not a request for the real clock.
+"$GUARD" "" >/dev/null 2>&1
+got=$?
+if [ "$got" -ne 2 ]; then
+  printf 'FAIL empty argument: wanted exit 2, got %s\n' "$got"
+  failures=$(( failures + 1 ))
+else
+  printf 'ok   empty argument -> exit 2\n'
+fi
+
 if [ "$failures" -ne 0 ]; then
   printf '%s test(s) failed\n' "$failures"
   exit 1

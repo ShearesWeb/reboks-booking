@@ -24,12 +24,24 @@ SGT_OFFSET_MINUTES=480
 # 525-555 = 08:45-09:15. 705-735 = 11:45-12:15.
 WINDOWS="525-555 705-735"
 
-now_epoch="${1:-$(date -u +%s)}"
+# `${1:-...}` would treat an explicitly empty argument as absent and fall back
+# to the real clock, which hides a caller's bug. Take the argument only when one
+# was actually passed, and let the check below reject it if it is malformed.
+if [ $# -gt 0 ]; then
+  now_epoch="$1"
+else
+  now_epoch="$(date -u +%s)"
+fi
 
 if ! printf '%s' "$now_epoch" | grep -Eq '^[0-9]+$'; then
   echo "usage: $0 [EPOCH_SECONDS]" >&2
   exit 2
 fi
+
+# Force base 10. A leading-zero value such as `08` is octal inside `$(( ))`, and
+# an invalid octal digit would abort the script with exit 1 — the same code that
+# means "a booking window is open".
+now_epoch=$(( 10#$now_epoch ))
 
 minutes=$(( (now_epoch / 60 + SGT_OFFSET_MINUTES) % 1440 ))
 clock=$(printf '%02d:%02d' $(( minutes / 60 )) $(( minutes % 60 )))
