@@ -54,6 +54,10 @@ tidy: ## go mod tidy
 guard-test: ## Run the deploy booking-window guard tests
 	./scripts/deploy_window_guard_test.sh
 
+.PHONY: lint-actions
+lint-actions: ## Lint the GitHub Actions workflows (needs docker; no local install)
+	docker run --rm -v "$(PWD):/repo" -w /repo rhysd/actionlint:latest -color
+
 .PHONY: check
 check: vet test guard-test ## vet + test + guard tests
 
@@ -102,8 +106,8 @@ docker-book-dry: docker-build ## Run book --dry-run in the container (.env injec
 
 .PHONY: deploy
 deploy: ## Trigger prod deploy for a tag:  make deploy TAG=v1.1.8  (tag must exist & be pushed)
-	@[ -n "$(TAG)" ] || { echo "usage: make deploy TAG=vX.Y.Z"; exit 1; }
-	gh workflow run $(DEPLOY_WF) --ref $(TAG)
+	@[ -n "$(TAG)" ] || { echo "usage: make deploy TAG=vX.Y.Z [FORCE=true]"; exit 1; }
+	gh workflow run $(DEPLOY_WF) -f tag=$(TAG) -f force=$(if $(FORCE),$(FORCE),false)
 
 .PHONY: runs
 runs: ## List recent prod-deploy runs

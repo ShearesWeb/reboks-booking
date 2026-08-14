@@ -1,11 +1,43 @@
 name: Deploy to Production
 
+# This workflow is both callable and dispatchable. `2-mr-tag.yml` calls it after
+# it pushes a new tag; a person dispatches it to re-deploy or to roll back to an
+# earlier tag. Both paths take the tag as an input — never as the git ref — so
+# `GITHUB_REF_NAME` is not read anywhere below.
 on:
+  workflow_call:
+    inputs:
+      tag:
+        description: "Semver tag to deploy, e.g. v2.6.1"
+        type: string
+        required: true
+      force:
+        description: "Skip the booking-window guard"
+        type: boolean
+        required: false
+        default: false
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Semver tag to deploy, e.g. v2.6.1"
+        type: string
+        required: true
+      force:
+        description: "Skip the booking-window guard"
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   id-token: write
   contents: read
+
+# One deploy at a time. Two concurrent runs would race on the Terraform state
+# lock and on the ECR pushes. Queued runs wait; they are never cancelled,
+# because a half-finished deploy leaves the task definition behind the image.
+concurrency:
+  group: prd-deploy
+  cancel-in-progress: false
 
 env:
   AWS_REGION: ap-southeast-1
@@ -20,12 +52,28 @@ jobs:
     outputs:
       tag: ${{ steps.check.outputs.tag }}
     steps:
-      - name: Validate semver tag
+      # No `ref:` here, on purpose. This job needs the guard script, which only
+      # exists on recent commits — a rollback to an older tag must still be able
+      # to run the guard. fetch-depth: 0 brings the tags for the existence check.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check the booking window
+        if: ${{ inputs.force != true }}
+        run: ./scripts/deploy_window_guard.sh
+
+      - name: Validate the tag
         id: check
+        env:
+          TAG: ${{ inputs.tag }}
         run: |
-          TAG="${GITHUB_REF_NAME}"
           if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::Not a semver tag: $TAG. Run this workflow from a v*.*.* tag."
+            echo "::error::Not a semver tag: $TAG"
+            exit 1
+          fi
+          if ! git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            echo "::error::Tag does not exist in this repo: $TAG"
             exit 1
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
@@ -40,7 +88,12 @@ jobs:
         working-directory: infra
 
     steps:
+      # Under workflow_call, github.ref is the caller's ref (main), so an
+      # explicit ref is required. Without it a rollback would apply main's
+      # Terraform, not the tag's.
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
@@ -114,7 +167,11 @@ jobs:
     timeout-minutes: 15
 
     steps:
+      # Same reason as the infra job: the image must be built from the tag's
+      # tree, not from whatever main points at.
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
