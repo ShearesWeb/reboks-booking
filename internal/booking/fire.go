@@ -118,6 +118,34 @@ func fireWarmCount() int {
 // captcha-phase log in searchWithCaptcha.
 var searchesInFlight int32
 
+// searchesPeak is the high-water mark of searchesInFlight — the most concurrent
+// searches a fire actually reached. Read + reset per fire (takeSearchesPeak) and
+// logged against the cap in the run summary, so a live run reveals whether the
+// concurrency cap is binding (peak == cap) or has headroom (peak < cap).
+var searchesPeak int32
+
+// updateSearchesPeak raises the concurrency high-water mark to n when n exceeds
+// it (lock-free CAS; safe under the concurrent burst).
+func updateSearchesPeak(n int32) {
+	for {
+		p := atomic.LoadInt32(&searchesPeak)
+		if n <= p {
+			return
+		}
+		if atomic.CompareAndSwapInt32(&searchesPeak, p, n) {
+			return
+		}
+	}
+}
+
+// takeSearchesPeak returns the peak concurrency since the last call and resets it
+// to 0 for the next fire.
+func takeSearchesPeak() int32 { return atomic.SwapInt32(&searchesPeak, 0) }
+
+// searchConcurrencyCap is the active REBOKS_MAX_CONCURRENT_SEARCHES cap, reported
+// alongside the peak so the two are read together.
+func searchConcurrencyCap() int { return cap(searchSem) }
+
 // searchWithCaptcha GETs searchURL; on a captcha page it solves via the shared
 // solver and POSTs the resubmit (captcha resubmit is POST, per the INVARIANT),
 // re-arming the solver on a still-captcha page. Returns parsed slots + the
@@ -133,7 +161,7 @@ func searchWithCaptcha(ctx context.Context, sr searcher, solver notify.CaptchaSo
 	case <-ctx.Done():
 		return nil, "", ctx.Err()
 	}
-	atomic.AddInt32(&searchesInFlight, 1)
+	updateSearchesPeak(atomic.AddInt32(&searchesInFlight, 1))
 	defer atomic.AddInt32(&searchesInFlight, -1)
 	tGet := time.Now()
 	html, err := sr.GetHTML(searchURL)

@@ -236,3 +236,26 @@ func TestSearchWithCaptcha_capsConcurrentSearches(t *testing.T) {
 	close(b.release) // let all five finish
 	wg.Wait()
 }
+
+// TestUpdateSearchesPeakTracksMaxAndResets verifies the per-fire concurrency
+// high-water mark: concurrent updates converge on the true max, and
+// takeSearchesPeak returns it and resets to 0 for the next fire.
+func TestUpdateSearchesPeakTracksMaxAndResets(t *testing.T) {
+	takeSearchesPeak() // clear any state a prior test left behind
+
+	const N = 200
+	var wg sync.WaitGroup
+	wg.Add(N)
+	for i := 0; i < N; i++ {
+		n := int32(i%9) + 1 // values 1..9 → the true peak is 9
+		go func() { defer wg.Done(); updateSearchesPeak(n) }()
+	}
+	wg.Wait()
+
+	if got := takeSearchesPeak(); got != 9 {
+		t.Fatalf("peak = %d, want 9", got)
+	}
+	if got := takeSearchesPeak(); got != 0 {
+		t.Fatalf("peak after take = %d, want 0 (reset for next fire)", got)
+	}
+}
