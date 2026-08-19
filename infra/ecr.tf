@@ -12,6 +12,12 @@ resource "aws_ecr_repository" "bot" {
   }
 }
 
+resource "aws_ecr_repository" "ocr_sidecar" {
+  name                 = "${local.env}-app-ecr-${var.project_name}-ocr"
+  image_tag_mutability = "MUTABLE"
+  force_delete         = true
+}
+
 resource "aws_ecr_lifecycle_policy" "bot" {
   repository = aws_ecr_repository.bot.name
 

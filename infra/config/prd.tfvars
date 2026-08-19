@@ -8,9 +8,10 @@ project_name = "reboks-booking-bot"
 # container on the next Terraform apply.
 container_image_override = ""
 
-# Fargate sizing (0.5 vCPU, 1 GB — Go binary + bundled headless Chromium for chromedp)
-task_cpu    = 512
-task_memory = 1024
+# Fargate sizing (2 vCPU, 4 GB — Go binary + bundled headless Chromium for chromedp,
+# plus the co-located OCR sidecar container)
+task_cpu    = 2048   # 2 vCPU (was 512)
+task_memory = 4096   # 4 GB   (was 1024)
 
 # Schedule in Asia/Singapore timezone
 schedule_timezone = "Asia/Singapore"

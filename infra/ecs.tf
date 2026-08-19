@@ -23,6 +23,11 @@ resource "aws_ecs_task_definition" "bot" {
       essential   = true
       stopTimeout = 30
 
+      dependsOn = [{
+        containerName = "ocr"
+        condition     = "HEALTHY"
+      }]
+
       environment = [
         { name = "TZ", value = var.schedule_timezone },
         { name = "AWS_REGION", value = var.aws_region },
@@ -36,6 +41,7 @@ resource "aws_ecs_task_definition" "bot" {
         # fires concurrently with that GET, not during the OCR dead time. Kept at
         # 0 pending a corrected design (warm strictly during the OCR window).
         { name = "REBOKS_FIRE_WARM_COUNT", value = "0" },
+        { name = "OCR_ENGINE", value = "svtrv2" }, # flip to "ocrspace" to bypass the sidecar
       ]
 
       secrets = concat(
@@ -55,6 +61,28 @@ resource "aws_ecs_task_definition" "bot" {
           "awslogs-group"         = aws_cloudwatch_log_group.bot.name
           "awslogs-region"        = var.aws_region
           "awslogs-stream-prefix" = "bot"
+        }
+      }
+    },
+    {
+      name              = "ocr"
+      image             = "${aws_ecr_repository.ocr_sidecar.repository_url}:latest"
+      essential         = false
+      memoryReservation = 1024
+      environment       = [{ name = "OCR_SIDECAR_PORT", value = "8760" }]
+      healthCheck = {
+        command     = ["CMD-SHELL", "curl -sf http://127.0.0.1:8760/healthz || exit 1"]
+        interval    = 10
+        timeout     = 5
+        retries     = 3
+        startPeriod = 40
+      }
+      logConfiguration = {
+        logDriver = "awslogs"
+        options = {
+          "awslogs-group"         = aws_cloudwatch_log_group.bot.name
+          "awslogs-region"        = var.aws_region
+          "awslogs-stream-prefix" = "ocr"
         }
       }
     }
