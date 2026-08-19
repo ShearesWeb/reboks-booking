@@ -488,8 +488,8 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 	// Scope the rate to the target day; earlier-date wins are reported as catch-up.
 	sum.Total, sum.Booked, sum.Missed, sum.Catchup = summarizeDesired(idBySlot, allBooked, targetISO)
 	sum.Tiers = tierStats(idBySlot, allBooked, prioBySlot, venueBySlot, targetISO)
-	log.Printf("summary: booked %d / %d on target %s (%d missed, %d catch-up, %d pre-booked)",
-		len(sum.Booked), sum.Total, targetISO, len(sum.Missed), len(sum.Catchup), preBooked)
+	log.Printf("summary: booked %d / %d on target %s (%d missed, %d catch-up, %d pre-booked); search peak %d/%d concurrent",
+		len(sum.Booked), sum.Total, targetISO, len(sum.Missed), len(sum.Catchup), preBooked, takeSearchesPeak(), searchConcurrencyCap())
 	return sum, nil
 }
 
