@@ -124,17 +124,23 @@ func TestLoadEnvOCRFields(t *testing.T) {
 	}
 }
 
-func TestLoadEnvOCREnabledRequiresKey(t *testing.T) {
-	for k, v := range map[string]string{
-		"DB_PASSWORD": "pw", "PROJECT_REF": "ref",
-		"NUS_USERNAME": "a@u.nus.edu", "NUS_PASSWORD": "secret",
-	} {
-		t.Setenv(k, v)
-	}
+func TestLoadEnv_OCRDefaults(t *testing.T) {
+	t.Setenv("NUS_USERNAME", "u")
+	t.Setenv("NUS_PASSWORD", "p")
+	t.Setenv("DB_PASSWORD", "d")
+	t.Setenv("PROJECT_REF", "ref")
 	t.Setenv("OCR_ENABLED", "true")
-	t.Setenv("OCR_API_KEY", "")
-	os.Unsetenv("OCR_API_KEY")
-	if _, err := LoadEnv(); err == nil {
-		t.Fatal("expected error when OCR_ENABLED=true but OCR_API_KEY unset")
+	t.Setenv("OCR_API_KEY", "")      // key absent -> must NOT error now
+	t.Setenv("OCR_ENGINE", "")       // unset -> default svtrv2
+	t.Setenv("OCR_SIDECAR_ADDR", "") // unset -> default
+	e, err := LoadEnv()
+	if err != nil {
+		t.Fatalf("LoadEnv should not require OCR_API_KEY: %v", err)
+	}
+	if e.OCREngine != "svtrv2" {
+		t.Fatalf("OCREngine default = %q, want svtrv2", e.OCREngine)
+	}
+	if e.OCRSidecarAddr != "127.0.0.1:8760" {
+		t.Fatalf("OCRSidecarAddr default = %q", e.OCRSidecarAddr)
 	}
 }
