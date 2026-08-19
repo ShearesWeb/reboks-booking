@@ -137,6 +137,17 @@ jobs:
             .
           docker push $REGISTRY/$ECR_REPOSITORY --all-tags
 
+      - name: Build and push OCR sidecar image
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+          IMAGE_TAG: ${{ needs.validate.outputs.tag }}
+        run: |
+          docker build -f ocr-sidecar/Dockerfile \
+            -t $REGISTRY/$ECR_REPOSITORY-ocr:$IMAGE_TAG \
+            -t $REGISTRY/$ECR_REPOSITORY-ocr:latest \
+            .
+          docker push $REGISTRY/$ECR_REPOSITORY-ocr --all-tags
+
       - name: Register new ECS task definition revision
         env:
           REGISTRY: ${{ steps.ecr.outputs.registry }}
@@ -146,10 +157,15 @@ jobs:
             --task-definition $ECS_TASK_FAMILY \
             --query taskDefinition)
 
-          NEW_IMAGE="$REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG"
+          NEW_BOT_IMAGE="$REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG"
+          NEW_OCR_IMAGE="$REGISTRY/$ECR_REPOSITORY-ocr:$IMAGE_TAG"
 
-          UPDATED=$(echo "$TASK_DEF" | jq --arg IMG "$NEW_IMAGE" \
-            '.containerDefinitions[0].image = $IMG
+          UPDATED=$(echo "$TASK_DEF" | jq \
+            --arg BOT_IMG "$NEW_BOT_IMAGE" --arg OCR_IMG "$NEW_OCR_IMAGE" \
+            '.containerDefinitions |= map(
+                if .name == "bot" then .image = $BOT_IMG
+                elif .name == "ocr" then .image = $OCR_IMG
+                else . end)
              | del(.taskDefinitionArn, .revision, .status,
                    .requiresAttributes, .compatibilities,
                    .registeredAt, .registeredBy)')
