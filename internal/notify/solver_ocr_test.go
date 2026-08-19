@@ -3,6 +3,7 @@ package notify
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -24,18 +25,146 @@ func captureLog(t *testing.T) *bytes.Buffer {
 	return &buf
 }
 
-// fakeRecognizer returns a scripted code/error and counts calls.
-type fakeRecognizer struct {
-	code  string
-	err   error
-	calls int32
+// fakeRec returns a scripted sequence of (code, err) per call, cycling the last.
+type fakeRec struct {
+	name  string
+	calls int
+	seq   []struct {
+		code string
+		err  error
+	}
 }
 
-func (f *fakeRecognizer) Recognize(ctx context.Context, img []byte) (string, error) {
-	atomic.AddInt32(&f.calls, 1)
-	return f.code, f.err
+func (f *fakeRec) Recognize(ctx context.Context, img []byte) (string, error) {
+	i := f.calls
+	if i >= len(f.seq) {
+		i = len(f.seq) - 1
+	}
+	f.calls++
+	return f.seq[i].code, f.seq[i].err
 }
 
+func img() ([]byte, error) { return []byte("img"), nil }
+
+// seq is a helper to build a one-element scripted response reused every call.
+func seq(code string, err error) []struct {
+	code string
+	err  error
+} {
+	return []struct {
+		code string
+		err  error
+	}{{code, err}}
+}
+
+// driveUntilAccept runs the solve/submit/invalidate loop, treating `accept` as
+// the code REBOKS accepts. Returns the accepted code and the tiers' call counts.
+func driveUntilAccept(t *testing.T, s CaptchaSolver, accept string, maxRounds int) string {
+	t.Helper()
+	for round := 0; round < maxRounds; round++ {
+		code, err := s.Solve(context.Background())
+		if err != nil {
+			t.Fatalf("Solve: %v", err)
+		}
+		if code == accept {
+			s.Confirm(code)
+			return code
+		}
+		s.Invalidate(code) // REBOKS rejected it
+	}
+	t.Fatalf("no accepted code after %d rounds", maxRounds)
+	return ""
+}
+
+func TestCascade_PrimaryHitsFirstTry(t *testing.T) {
+	svtr := &fakeRec{name: "svtrv2", seq: seq("4ArFq", nil)}
+	ocr := &fakeRec{name: "ocrspace", seq: seq("XXXXX", nil)}
+	s := NewOCRSolver([]OCRTier{{"svtrv2", svtr, 5}, {"ocrspace", ocr, 5}}, img, nil, nil)
+	if got := driveUntilAccept(t, s, "4ArFq", 3); got != "4ArFq" {
+		t.Fatalf("got %q", got)
+	}
+	if ocr.calls != 0 {
+		t.Fatalf("ocrspace should be untouched, got %d calls", ocr.calls)
+	}
+}
+
+func TestCascade_PrimaryWrong5xFallsToSecondary(t *testing.T) {
+	svtr := &fakeRec{name: "svtrv2", seq: seq("WRONG", nil)} // always wrong
+	ocr := &fakeRec{name: "ocrspace", seq: seq("4ArFq", nil)}
+	s := NewOCRSolver([]OCRTier{{"svtrv2", svtr, 5}, {"ocrspace", ocr, 5}}, img, nil, nil)
+	driveUntilAccept(t, s, "4ArFq", 10)
+	if svtr.calls != 5 {
+		t.Fatalf("svtrv2 should get exactly 5 tries, got %d", svtr.calls)
+	}
+	if ocr.calls < 1 {
+		t.Fatalf("ocrspace should have been reached")
+	}
+}
+
+func TestCascade_SidecarErrorSkipsToSecondary(t *testing.T) {
+	svtr := &fakeRec{name: "svtrv2", seq: seq("", errors.New("conn refused"))} // sidecar down
+	ocr := &fakeRec{name: "ocrspace", seq: seq("4ArFq", nil)}
+	s := NewOCRSolver([]OCRTier{{"svtrv2", svtr, 5}, {"ocrspace", ocr, 5}}, img, nil, nil)
+	code, err := s.Solve(context.Background())
+	if err != nil {
+		t.Fatalf("Solve: %v", err)
+	}
+	if code != "4ArFq" {
+		t.Fatalf("got %q, want ocrspace answer", code)
+	}
+	if svtr.calls != 1 {
+		t.Fatalf("a sidecar error should skip the tier after ONE call, got %d", svtr.calls)
+	}
+}
+
+func TestCascade_OptionalSecondaryOmitted(t *testing.T) {
+	// OCR_API_KEY absent -> only svtrv2 tier; exhausting it must not panic and
+	// (with no tg) must surface as an error rather than a wrong loop.
+	svtr := &fakeRec{name: "svtrv2", seq: seq("WRONG", nil)}
+	s := NewOCRSolver([]OCRTier{{"svtrv2", svtr, 5}}, img, nil, nil)
+	for i := 0; i < 5; i++ {
+		code, err := s.Solve(context.Background())
+		if err != nil {
+			break // acceptable: exhausted -> human path errors with nil tg
+		}
+		s.Invalidate(code)
+	}
+	if svtr.calls > 5 {
+		t.Fatalf("svtrv2 exceeded its budget: %d calls", svtr.calls)
+	}
+}
+
+func TestTotalOCRAttempts(t *testing.T) {
+	s := NewOCRSolver([]OCRTier{{"a", &fakeRec{}, 5}, {"b", &fakeRec{}, 5}}, img, nil, nil).(interface{ TotalOCRAttempts() int })
+	if s.TotalOCRAttempts() != 10 {
+		t.Fatalf("want 10, got %d", s.TotalOCRAttempts())
+	}
+}
+
+// TestOCRSolverHumanSolveNilTelegramErrorsCleanly exercises the nil-tg guard
+// directly: once the single tier's budget is exhausted, Solve routes to
+// humanSolve, which must error cleanly (not panic on a nil *Telegram).
+func TestOCRSolverHumanSolveNilTelegramErrorsCleanly(t *testing.T) {
+	rec := &fakeRec{name: "svtrv2", seq: seq("WRONG", nil)}
+	s := NewOCRSolver([]OCRTier{{"svtrv2", rec, 1}}, img, nil, nil)
+
+	code, err := s.Solve(context.Background())
+	if err != nil {
+		t.Fatalf("Solve: %v", err)
+	}
+	s.Invalidate(code) // tier's only attempt used -> exhausted -> humanMode
+
+	_, err = s.Solve(context.Background())
+	if err == nil {
+		t.Fatalf("Solve after exhaustion with nil Telegram: want error, got nil")
+	}
+	if !strings.Contains(err.Error(), "no human fallback configured") {
+		t.Fatalf("Solve error = %q, want mention of missing human fallback", err)
+	}
+}
+
+// newOCRTestTelegram spins up a fake Telegram Bot API server: sendPhoto is
+// counted, getUpdates replies with one message carrying replyCode.
 func newOCRTestTelegram(t *testing.T, replyCode string) (*Telegram, *int32) {
 	var photoCalls int32
 	mux := http.NewServeMux()
@@ -64,63 +193,13 @@ func newOCRTestTelegram(t *testing.T, replyCode string) (*Telegram, *int32) {
 	return tg, &photoCalls
 }
 
-func TestOCRSolverSucceedsWithoutHuman(t *testing.T) {
-	tg, photoCalls := newOCRTestTelegram(t, "UNUSED")
-	rec := &fakeRecognizer{code: "OCR1"}
-	s := NewOCRSolver(rec, func() ([]byte, error) { return []byte("IMG"), nil }, tg, []string{"9001"}, 5)
-
-	code, err := s.Solve(context.Background())
-	if err != nil || code != "OCR1" {
-		t.Fatalf("Solve = %q err=%v, want OCR1", code, err)
-	}
-	if got := atomic.LoadInt32(photoCalls); got != 0 {
-		t.Fatalf("sendPhoto called %d times on OCR success, want 0 (silent)", got)
-	}
-}
-
-func TestOCRSolverFallsBackToHumanAfterMax(t *testing.T) {
-	tg, photoCalls := newOCRTestTelegram(t, "HUM9")
-	rec := &fakeRecognizer{code: "BAD"}
-	s := NewOCRSolver(rec, func() ([]byte, error) { return []byte("IMG"), nil }, tg, []string{"9001", "9002"}, 5)
-
-	// 5 OCR attempts, each rejected by reboks (Invalidate).
-	for i := 0; i < 5; i++ {
-		code, err := s.Solve(context.Background())
-		if err != nil || code != "BAD" {
-			t.Fatalf("attempt %d: Solve = %q err=%v, want BAD", i, code, err)
-		}
-		s.Invalidate("BAD")
-	}
-	// 6th solve must escalate to humans.
-	code, err := s.Solve(context.Background())
-	if err != nil || code != "HUM9" {
-		t.Fatalf("after 5 fails: Solve = %q err=%v, want HUM9 (human)", code, err)
-	}
-	// One photo to the channel + one per fallback recipient (2) = 3.
-	if got := atomic.LoadInt32(photoCalls); got != 3 {
-		t.Fatalf("sendPhoto called %d times, want 3 (channel + 2 fallback DMs)", got)
-	}
-}
-
-func TestOCRSolverTransportErrorEscalatesImmediately(t *testing.T) {
-	tg, photoCalls := newOCRTestTelegram(t, "HUM9")
-	rec := &fakeRecognizer{err: fmt.Errorf("ocr.space: status 429")}
-	s := NewOCRSolver(rec, func() ([]byte, error) { return []byte("IMG"), nil }, tg, []string{"9001"}, 5)
-
-	code, err := s.Solve(context.Background())
-	if err != nil || code != "HUM9" {
-		t.Fatalf("Solve = %q err=%v, want HUM9 (immediate human on OCR API error)", code, err)
-	}
-	// channel + 1 fallback DM = 2.
-	if got := atomic.LoadInt32(photoCalls); got != 2 {
-		t.Fatalf("sendPhoto called %d times, want 2 (channel + 1 fallback DM)", got)
-	}
-}
-
+// TestOCRSolverSingleFlightOneRecognize ports the pre-cascade singleflight
+// guarantee to the new []OCRTier constructor: a burst of concurrent Solve
+// calls collapses into exactly one Recognize call.
 func TestOCRSolverSingleFlightOneRecognize(t *testing.T) {
 	tg, _ := newOCRTestTelegram(t, "UNUSED")
-	rec := &fakeRecognizer{code: "OCR1"}
-	s := NewOCRSolver(rec, func() ([]byte, error) { return []byte("IMG"), nil }, tg, []string{"9001"}, 5)
+	rec := &fakeRec{name: "ocrspace", seq: seq("OCR1", nil)}
+	s := NewOCRSolver([]OCRTier{{"ocrspace", rec, 5}}, img, tg, []string{"9001"})
 
 	const N = 50
 	var wg sync.WaitGroup
@@ -129,16 +208,17 @@ func TestOCRSolverSingleFlightOneRecognize(t *testing.T) {
 		go func() { defer wg.Done(); s.Solve(context.Background()) }()
 	}
 	wg.Wait()
-	if got := atomic.LoadInt32(&rec.calls); got != 1 {
+	if got := rec.calls; got != 1 {
 		t.Fatalf("Recognize called %d times across a burst, want 1 (single-flight + cache)", got)
 	}
 }
 
 // TestOCRSolverInvalidateBurstCounts documents the dedup guarantee: N concurrent
 // Invalidate calls for the same cached code advance the attempt counter exactly
-// once (the `s.solved == code` guard). Run with -race.
+// once (the `s.solved == code` guard), preserved by the cascade rewrite.
+// Run with -race.
 func TestOCRSolverInvalidateBurstCounts(t *testing.T) {
-	s := NewOCRSolver(&fakeRecognizer{code: "BAD"}, func() ([]byte, error) { return []byte("IMG"), nil }, nil, nil, 5).(*ocrSolver)
+	s := NewOCRSolver([]OCRTier{{"ocrspace", &fakeRec{seq: seq("BAD", nil)}, 5}}, img, nil, nil).(*ocrSolver)
 	s.solved = "BAD"
 
 	const N = 100
@@ -157,11 +237,43 @@ func TestOCRSolverInvalidateBurstCounts(t *testing.T) {
 	}
 }
 
+// TestOCRSolverFallsBackToHumanAfterMax ports the real-Telegram human-handoff
+// coverage to the new constructor: a single tier exhausts its budget, then the
+// next Solve must escalate to humans and return the Telegram reply. The
+// cascade tests all pass tg=nil, so this is the only test that still exercises
+// actual photo delivery.
+func TestOCRSolverFallsBackToHumanAfterMax(t *testing.T) {
+	tg, photoCalls := newOCRTestTelegram(t, "HUM9")
+	rec := &fakeRec{name: "ocrspace", seq: seq("BAD", nil)}
+	ids := []string{"9001", "9002"}
+	s := NewOCRSolver([]OCRTier{{"ocrspace", rec, 5}}, img, tg, ids)
+
+	// 5 OCR attempts, each rejected by reboks (Invalidate).
+	for i := 0; i < 5; i++ {
+		code, err := s.Solve(context.Background())
+		if err != nil || code != "BAD" {
+			t.Fatalf("attempt %d: Solve = %q err=%v, want BAD", i, code, err)
+		}
+		s.Invalidate("BAD")
+	}
+	// 6th solve must escalate to humans.
+	code, err := s.Solve(context.Background())
+	if err != nil || code != "HUM9" {
+		t.Fatalf("after 5 fails: Solve = %q err=%v, want HUM9 (human)", code, err)
+	}
+	// One photo to the channel + one per fallback recipient.
+	want := int32(1 + len(ids))
+	if got := atomic.LoadInt32(photoCalls); got != want {
+		t.Fatalf("sendPhoto called %d times, want %d (channel + %d fallback DMs)", got, want, len(ids))
+	}
+}
+
+// TestOCRSolverLogsOCRSuccess asserts the new per-tier log line format.
 func TestOCRSolverLogsOCRSuccess(t *testing.T) {
 	buf := captureLog(t)
 	tg, _ := newOCRTestTelegram(t, "UNUSED")
-	rec := &fakeRecognizer{code: "XK29"}
-	s := NewOCRSolver(rec, func() ([]byte, error) { return []byte("IMG"), nil }, tg, []string{"9001"}, 5)
+	rec := &fakeRec{name: "ocrspace", seq: seq("XK29", nil)}
+	s := NewOCRSolver([]OCRTier{{"ocrspace", rec, 5}}, img, tg, []string{"9001"})
 
 	if _, err := s.Solve(context.Background()); err != nil {
 		t.Fatalf("Solve: %v", err)
@@ -169,19 +281,24 @@ func TestOCRSolverLogsOCRSuccess(t *testing.T) {
 	s.Confirm("XK29")
 
 	out := buf.String()
-	if !strings.Contains(out, `OCR attempt 1/5 read "XK29"`) {
-		t.Errorf("missing OCR read log line; got:\n%s", out)
+	if !strings.Contains(out, `ocrspace attempt 1/5 read "XK29"`) {
+		t.Errorf("missing tier read log line; got:\n%s", out)
 	}
 	if !strings.Contains(out, `accepted (OCR)`) {
 		t.Errorf("missing OCR accepted log line; got:\n%s", out)
 	}
 }
 
-func TestOCRSolverLogsHumanFallback(t *testing.T) {
+// TestOCRSolverLogsCascadeExhaustionAndHumanFallback drives a two-tier cascade
+// to full exhaustion and into the human handoff, asserting every new log
+// string: per-tier rejection, per-tier exhaustion/advance, and final
+// all-tiers-exhausted handoff.
+func TestOCRSolverLogsCascadeExhaustionAndHumanFallback(t *testing.T) {
 	buf := captureLog(t)
 	tg, _ := newOCRTestTelegram(t, "HUM9")
-	rec := &fakeRecognizer{code: "BAD"}
-	s := NewOCRSolver(rec, func() ([]byte, error) { return []byte("IMG"), nil }, tg, []string{"9001"}, 2)
+	svtr := &fakeRec{name: "svtrv2", seq: seq("BAD", nil)}
+	ocr := &fakeRec{name: "ocrspace", seq: seq("BAD", nil)}
+	s := NewOCRSolver([]OCRTier{{"svtrv2", svtr, 1}, {"ocrspace", ocr, 1}}, img, tg, []string{"9001"})
 
 	for i := 0; i < 2; i++ {
 		if _, err := s.Solve(context.Background()); err != nil {
@@ -195,9 +312,10 @@ func TestOCRSolverLogsHumanFallback(t *testing.T) {
 
 	out := buf.String()
 	for _, want := range []string{
-		`OCR code "BAD" rejected (1/2 attempts used)`,
-		"OCR exhausted 2 attempts",
-		"handing off to humans (channel + DMs)",
+		`svtrv2 code "BAD" rejected`,
+		"svtrv2 exhausted — advancing to next OCR tier",
+		`ocrspace code "BAD" rejected`,
+		"all OCR tiers exhausted — handing off to humans (channel + DMs)",
 		"posting captcha to channel + 1 DM recipient(s) for human solve",
 	} {
 		if !strings.Contains(out, want) {

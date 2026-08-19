@@ -34,6 +34,8 @@ type Env struct {
 	OCREnabled           bool
 	OCRAPIKey            string
 	OCRFallbackChatIDs   []string
+	OCREngine            string // "svtrv2" (default) | "ocrspace"
+	OCRSidecarAddr       string // host:port of the SVTRv2 sidecar
 }
 
 // LoadEnv reads process env (best-effort sourcing a local .env first).
@@ -57,6 +59,8 @@ func LoadEnv() (Env, error) {
 	e.OCREnabled = parseBool(os.Getenv("OCR_ENABLED"))
 	e.OCRAPIKey = os.Getenv("OCR_API_KEY")
 	e.OCRFallbackChatIDs = splitCSV(os.Getenv("OCR_FALLBACK_CHAT_IDS"))
+	e.OCREngine = orDefault(strings.ToLower(strings.TrimSpace(os.Getenv("OCR_ENGINE"))), "svtrv2")
+	e.OCRSidecarAddr = orDefault(os.Getenv("OCR_SIDECAR_ADDR"), "127.0.0.1:8760")
 
 	dsn, err := buildDatabaseURL()
 	if err != nil {
@@ -66,9 +70,6 @@ func LoadEnv() (Env, error) {
 
 	if e.ReboksUser == "" || e.ReboksPass == "" {
 		return e, fmt.Errorf("NUS_USERNAME and NUS_PASSWORD are required")
-	}
-	if e.OCREnabled && e.OCRAPIKey == "" {
-		return e, fmt.Errorf("OCR_API_KEY is required when OCR_ENABLED is true")
 	}
 	return e, nil
 }

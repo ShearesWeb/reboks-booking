@@ -23,6 +23,15 @@ resource "aws_ecs_task_definition" "bot" {
       essential   = true
       stopTimeout = 30
 
+      # START (not HEALTHY): the bot boots once the ocr container has started, not
+      # once the model is warm. A broken/slow sidecar must NOT block the whole bot —
+      # the OCR cascade already degrades a not-yet-ready svtrv2 to OCR.space/human
+      # (never worse than today), and the model warms within the pre-fire window.
+      dependsOn = [{
+        containerName = "ocr"
+        condition     = "START"
+      }]
+
       environment = [
         { name = "TZ", value = var.schedule_timezone },
         { name = "AWS_REGION", value = var.aws_region },
@@ -36,6 +45,10 @@ resource "aws_ecs_task_definition" "bot" {
         # fires concurrently with that GET, not during the OCR dead time. Kept at
         # 0 pending a corrected design (warm strictly during the OCR window).
         { name = "REBOKS_FIRE_WARM_COUNT", value = "0" },
+        # Selects the runtime OCR tier. With the sidecar as a START (not HEALTHY)
+        # dependency, flipping this to "ocrspace" is a genuine env-only rollback:
+        # a bad sidecar degrades through the cascade instead of blocking the bot.
+        { name = "OCR_ENGINE", value = "svtrv2" },
       ]
 
       secrets = concat(
@@ -55,6 +68,28 @@ resource "aws_ecs_task_definition" "bot" {
           "awslogs-group"         = aws_cloudwatch_log_group.bot.name
           "awslogs-region"        = var.aws_region
           "awslogs-stream-prefix" = "bot"
+        }
+      }
+    },
+    {
+      name              = "ocr"
+      image             = "${aws_ecr_repository.ocr_sidecar.repository_url}:latest"
+      essential         = false
+      memoryReservation = 1024
+      environment       = [{ name = "OCR_SIDECAR_PORT", value = "8760" }]
+      healthCheck = {
+        command     = ["CMD-SHELL", "curl -sf http://127.0.0.1:8760/healthz || exit 1"]
+        interval    = 10
+        timeout     = 5
+        retries     = 3
+        startPeriod = 40
+      }
+      logConfiguration = {
+        logDriver = "awslogs"
+        options = {
+          "awslogs-group"         = aws_cloudwatch_log_group.bot.name
+          "awslogs-region"        = var.aws_region
+          "awslogs-stream-prefix" = "ocr"
         }
       }
     }
