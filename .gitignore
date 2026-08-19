@@ -51,6 +51,11 @@ scripts/captcha-eval/data/
 scripts/captcha-eval/results/
 scripts/captcha-eval/__pycache__/
 
+# ocr-sidecar: setup.sh's .venv symlink and test-run caches — not tracked.
+ocr-sidecar/.venv/
+ocr-sidecar/__pycache__/
+ocr-sidecar/.pytest_cache/
+
 # OS
 .DS_Store
 

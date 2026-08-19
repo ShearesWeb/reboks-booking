@@ -91,7 +91,7 @@ def main():
     global RECOGNIZE
     RECOGNIZE = _load()
     READY.set()
-    print(f"ocr-sidecar: ready on 127.0.0.1:{PORT}", flush=True)
+    print(f"ocr-sidecar: ready on 0.0.0.0:{PORT}", flush=True)
     # Bind 0.0.0.0 so `docker run -p 8760:8760` (Dockerfile smoke test, e2e) is
     # reachable via the container's eth0, while 127.0.0.1 still works under ECS
     # awsvpc (the bot connects via OCR_SIDECAR_ADDR=127.0.0.1:8760, unchanged).

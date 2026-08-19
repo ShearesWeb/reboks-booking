@@ -41,7 +41,9 @@ resource "aws_ecs_task_definition" "bot" {
         # fires concurrently with that GET, not during the OCR dead time. Kept at
         # 0 pending a corrected design (warm strictly during the OCR window).
         { name = "REBOKS_FIRE_WARM_COUNT", value = "0" },
-        { name = "OCR_ENGINE", value = "svtrv2" }, # flip to "ocrspace" to bypass the sidecar
+        # Selects the runtime OCR tier only; it does not skip the dependsOn
+        # HEALTHY wait below — a stuck sidecar still blocks the bot regardless, needing an image rollback, not an env-only flip.
+        { name = "OCR_ENGINE", value = "svtrv2" },
       ]
 
       secrets = concat(

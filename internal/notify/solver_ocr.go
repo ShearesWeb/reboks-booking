@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log"
 	"sync"
+	"time"
 
 	"golang.org/x/sync/singleflight"
 )
@@ -108,10 +109,12 @@ func (s *ocrSolver) Solve(ctx context.Context) (string, error) {
 // it without advancing/latching avoids permanently disabling a tier for the
 // whole 9:00 run. Once every tier is exhausted, falls through to humanSolve.
 func (s *ocrSolver) ocrSolve(ctx context.Context) (string, error) {
+	fetchStart := time.Now()
 	img, err := s.fetchImage()
 	if err != nil {
 		return "", err
 	}
+	fetchMs := time.Since(fetchStart).Milliseconds()
 	for {
 		s.mu.Lock()
 		if s.tierIdx >= len(s.tiers) {
@@ -123,7 +126,9 @@ func (s *ocrSolver) ocrSolve(ctx context.Context) (string, error) {
 		attempt := s.attempts
 		s.mu.Unlock()
 
+		recognizeStart := time.Now()
 		code, err := tier.R.Recognize(ctx, img)
+		recognizeMs := time.Since(recognizeStart).Milliseconds()
 		// A cancelled/expired ctx is the CALLER dying (keepalive aborted at fire
 		// time), not a bad recognizer — propagate without advancing/latching.
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
@@ -140,7 +145,7 @@ func (s *ocrSolver) ocrSolve(ctx context.Context) (string, error) {
 		s.mu.Lock()
 		s.solved = code
 		s.mu.Unlock()
-		log.Printf("captcha: %s attempt %d/%d read %q", tier.Name, attempt+1, tier.Max, code)
+		log.Printf("captcha: %s attempt %d/%d read %q (fetch=%dms recognize=%dms)", tier.Name, attempt+1, tier.Max, code, fetchMs, recognizeMs)
 		return code, nil
 	}
 }

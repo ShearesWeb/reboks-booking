@@ -42,3 +42,24 @@ resource "aws_ecr_lifecycle_policy" "bot" {
     ]
   })
 }
+
+resource "aws_ecr_lifecycle_policy" "ocr_sidecar" {
+  repository = aws_ecr_repository.ocr_sidecar.name
+
+  policy = jsonencode({
+    rules = [
+      {
+        rulePriority = 1
+        description  = "Keep last ${var.ecr_max_image_count} images"
+        selection = {
+          tagStatus   = "any"
+          countType   = "imageCountMoreThan"
+          countNumber = var.ecr_max_image_count
+        }
+        action = {
+          type = "expire"
+        }
+      }
+    ]
+  })
+}
