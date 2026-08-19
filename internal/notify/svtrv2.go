@@ -44,6 +44,22 @@ func (r *svtrv2Recognizer) Recognize(ctx context.Context, img []byte) (string, e
 	req.Header.Set("Content-Type", "application/octet-stream")
 	res, err := r.http.Do(req)
 	if err != nil {
+		// r.http.Timeout firing surfaces here as an error satisfying
+		// errors.Is(err, context.DeadlineExceeded) — Go wraps http.Client's own
+		// internal per-request timeout the same way it wraps a real caller ctx
+		// deadline, even though the CALLER's ctx (the one passed into
+		// NewRequestWithContext, and checked below) is still alive. The cascade
+		// (ocrSolve in solver_ocr.go) treats a Canceled/DeadlineExceeded error as
+		// the CALLER dying (the fire-time keepalive aborting) and propagates it
+		// without advancing to the next tier or burning the attempt budget — so
+		// if we let our own timeout masquerade as that, a slow-but-alive sidecar
+		// spin-retries this same tier forever instead of falling through to
+		// ocrspace/human. Mirror the ctx.Err() == nil discriminator solver_ocr.go
+		// already uses to tell keepalive-death from a real error: only forward
+		// the context chain when the caller's ctx actually says it's done.
+		if ctx.Err() == nil {
+			return "", fmt.Errorf("svtrv2: request failed: %v", err)
+		}
 		return "", err
 	}
 	defer res.Body.Close()
