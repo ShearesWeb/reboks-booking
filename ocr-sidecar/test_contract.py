@@ -49,6 +49,24 @@ def test_recognize_empty_body_is_4xx(monkeypatch):
         httpd.shutdown()
 
 
+def test_recognize_raises_is_422(monkeypatch):
+    def _boom(img_bytes):
+        raise ValueError("bad image")
+    server.RECOGNIZE = _boom
+    server.READY.set()
+    httpd, port = _start(server.Handler)
+    try:
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{port}/recognize", data=b"imgbytes", method="POST")
+        try:
+            urllib.request.urlopen(req)
+            assert False, "expected 422"
+        except urllib.error.HTTPError as e:
+            assert e.code == 422
+    finally:
+        httpd.shutdown()
+
+
 def test_healthz_red_before_ready():
     server.READY.clear()
     httpd, port = _start(server.Handler)
