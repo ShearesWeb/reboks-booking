@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"log"
 	"sync"
-	"time"
 
 	"golang.org/x/sync/singleflight"
 )
@@ -18,32 +17,50 @@ type OCRRecognizer interface {
 	Recognize(ctx context.Context, img []byte) (string, error)
 }
 
-// ocrSolver solves the captcha with OCR first and escalates to human Telegram
-// DMs after ocrMax reboks rejections. It implements CaptchaSolver.
+// OCRTier is one recognizer in the cascade, with its own attempt budget
+// (reboks rejections) before the solver advances to the next tier.
+type OCRTier struct {
+	Name string
+	R    OCRRecognizer
+	Max  int
+}
+
+// ocrSolver solves the captcha by walking an ordered cascade of OCR tiers and
+// escalates to human Telegram DMs once every tier is exhausted. Implements CaptchaSolver.
 type ocrSolver struct {
-	ocr         OCRRecognizer
+	tiers       []OCRTier
 	fetchImage  func() ([]byte, error)
 	tg          *Telegram
 	fallbackIDs []string
-	ocrMax      int
 
 	sf singleflight.Group
 	mu sync.Mutex
 
 	solved        string
 	lastImageHash string
-	attempts      int
+	tierIdx       int // current tier; >= len(tiers) means OCR exhausted -> human
+	attempts      int // rejections within the current tier
 	humanMode     bool
 	humanCode     string
 }
 
-// NewOCRSolver builds the OCR-first solver. ocrMax is the number of OCR attempts
-// (reboks rejections) before the human DM fallback; values < 1 are clamped to 1.
-func NewOCRSolver(ocr OCRRecognizer, fetchImage func() ([]byte, error), tg *Telegram, fallbackIDs []string, ocrMax int) CaptchaSolver {
-	if ocrMax < 1 {
-		ocrMax = 1
+// NewOCRSolver builds the cascade solver. Each tier's Max is clamped to >= 1.
+func NewOCRSolver(tiers []OCRTier, fetchImage func() ([]byte, error), tg *Telegram, fallbackIDs []string) CaptchaSolver {
+	for i := range tiers {
+		if tiers[i].Max < 1 {
+			tiers[i].Max = 1
+		}
 	}
-	return &ocrSolver{ocr: ocr, fetchImage: fetchImage, tg: tg, fallbackIDs: fallbackIDs, ocrMax: ocrMax}
+	return &ocrSolver{tiers: tiers, fetchImage: fetchImage, tg: tg, fallbackIDs: fallbackIDs}
+}
+
+// TotalOCRAttempts is the summed tier budget, used to size the booking submit cap.
+func (s *ocrSolver) TotalOCRAttempts() int {
+	n := 0
+	for _, t := range s.tiers {
+		n += t.Max
+	}
+	return n
 }
 
 func (s *ocrSolver) Solve(ctx context.Context) (string, error) {
@@ -63,7 +80,7 @@ func (s *ocrSolver) Solve(ctx context.Context) (string, error) {
 				s.mu.Unlock()
 				return code, nil
 			}
-			human := s.humanMode || s.attempts >= s.ocrMax
+			human := s.humanMode || s.tierIdx >= len(s.tiers)
 			s.mu.Unlock()
 			if human {
 				return s.humanSolve(ctx)
@@ -83,45 +100,57 @@ func (s *ocrSolver) Solve(ctx context.Context) (string, error) {
 	}
 }
 
-// ocrSolve fetches the live image and recognizes it. A transport/API error
-// escalates to humans immediately (don't burn rounds on a dead API) — except a
-// context cancellation, which is the CALLER dying (the pre-warm keepalive
-// aborted at fire time), not the OCR API: latching humanMode there would
-// permanently disable OCR for the whole 9:00 run.
+// ocrSolve fetches the live image and walks the tier cascade starting at the
+// current tier. A recognizer error advances to the NEXT tier immediately (a
+// down sidecar must not burn its whole attempt budget) and retries the SAME
+// image — except a context cancellation, which is the CALLER dying (the
+// pre-warm keepalive aborted at fire time), not the recognizer: propagating
+// it without advancing/latching avoids permanently disabling a tier for the
+// whole 9:00 run. Once every tier is exhausted, falls through to humanSolve.
 func (s *ocrSolver) ocrSolve(ctx context.Context) (string, error) {
-	tFetch := time.Now()
 	img, err := s.fetchImage()
-	fetchMs := time.Since(tFetch).Milliseconds()
 	if err != nil {
 		return "", err
 	}
-	tOCR := time.Now()
-	code, err := s.ocr.Recognize(ctx, img)
-	ocrMs := time.Since(tOCR).Milliseconds()
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-		return "", err
-	}
-	if err != nil {
-		log.Printf("captcha: OCR request failed (%v) — handing off to humans (channel + DMs)", err)
+	for {
 		s.mu.Lock()
-		s.humanMode = true
+		if s.tierIdx >= len(s.tiers) {
+			s.humanMode = true
+			s.mu.Unlock()
+			return s.humanSolve(ctx)
+		}
+		tier := s.tiers[s.tierIdx]
+		attempt := s.attempts
 		s.mu.Unlock()
-		return s.humanSolve(ctx)
+
+		code, err := tier.R.Recognize(ctx, img)
+		// A cancelled/expired ctx is the CALLER dying (keepalive aborted at fire
+		// time), not a bad recognizer — propagate without advancing/latching.
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return "", err
+		}
+		if err != nil {
+			log.Printf("captcha: %s recognizer failed (%v) — advancing to next tier", tier.Name, err)
+			s.mu.Lock()
+			s.tierIdx++
+			s.attempts = 0
+			s.mu.Unlock()
+			continue // retry the SAME image with the next tier
+		}
+		s.mu.Lock()
+		s.solved = code
+		s.mu.Unlock()
+		log.Printf("captcha: %s attempt %d/%d read %q", tier.Name, attempt+1, tier.Max, code)
+		return code, nil
 	}
-	s.mu.Lock()
-	s.solved = code
-	attempt, max := s.attempts+1, s.ocrMax
-	s.mu.Unlock()
-	// TIMING: fetch = captcha-image download (competes for the throttled request
-	// budget), ocr = OCR.space API latency. Splits the fire-time captcha cost so
-	// we can see whether the ~7s solve is image-download starvation or OCR.
-	log.Printf("captcha: OCR attempt %d/%d read %q (fetch=%dms ocr=%dms)", attempt, max, code, fetchMs, ocrMs)
-	return code, nil
 }
 
 // humanSolve DMs the captcha image to each fallback recipient (deduped by image
 // hash) and waits for the first reply from any of them.
 func (s *ocrSolver) humanSolve(ctx context.Context) (string, error) {
+	if s.tg == nil {
+		return "", fmt.Errorf("no human fallback configured (nil Telegram)")
+	}
 	img, err := s.fetchImage()
 	if err != nil {
 		return "", err
@@ -183,25 +212,31 @@ func (s *ocrSolver) humanSolve(ctx context.Context) (string, error) {
 
 // Invalidate counts one reboks rejection of the currently-cached code (the
 // `s.solved == code` guard dedups concurrent burst rejections of the same code).
-// At ocrMax rejections it flips to human mode.
+// At a tier's Max rejections it advances to the next tier; exhausting the last
+// tier flips to human mode.
 func (s *ocrSolver) Invalidate(code string) {
 	s.mu.Lock()
-	var rejected, exhausted, humanReject bool
-	var attempts, max int
+	var humanReject, rejected, advanced, exhausted bool
+	var tierName string
 	if s.solved == code {
-		wasHuman := s.humanMode
 		s.solved = ""
 		s.lastImageHash = ""
-		s.attempts++
-		attempts, max = s.attempts, s.ocrMax
-		switch {
-		case wasHuman:
+		if s.humanMode {
 			humanReject = true
-		case s.attempts >= s.ocrMax:
-			s.humanMode = true
-			rejected, exhausted = true, true
-		default:
+		} else {
+			tierName = s.tiers[s.tierIdx].Name
+			s.attempts++
 			rejected = true
+			if s.attempts >= s.tiers[s.tierIdx].Max {
+				s.tierIdx++
+				s.attempts = 0
+				if s.tierIdx >= len(s.tiers) {
+					s.humanMode = true
+					exhausted = true
+				} else {
+					advanced = true
+				}
+			}
 		}
 	}
 	s.mu.Unlock()
@@ -210,9 +245,12 @@ func (s *ocrSolver) Invalidate(code string) {
 	case humanReject:
 		log.Printf("captcha: human code %q rejected", code)
 	case rejected:
-		log.Printf("captcha: OCR code %q rejected (%d/%d attempts used)", code, attempts, max)
+		log.Printf("captcha: %s code %q rejected", tierName, code)
+		if advanced {
+			log.Printf("captcha: %s exhausted — advancing to next OCR tier", tierName)
+		}
 		if exhausted {
-			log.Printf("captcha: OCR exhausted %d attempts — handing off to humans (channel + DMs)", max)
+			log.Printf("captcha: all OCR tiers exhausted — handing off to humans (channel + DMs)")
 		}
 	}
 }
@@ -221,17 +259,19 @@ func (s *ocrSolver) Invalidate(code string) {
 // message only for a human-provided code (OCR successes stay silent on Telegram
 // — no group noise on the happy path; the log line is the observability signal).
 // It also evicts the accepted code (a later captcha page is a NEW challenge the
-// stale code can never satisfy) and resets the OCR rejection budget: attempts
-// count consecutive failures against ONE challenge, and letting them accumulate
-// across cleared challenges would eventually latch permanent human mode even
-// though OCR keeps working.
+// stale code can never satisfy) and resets the cascade to tier 0: attempts and
+// tierIdx count consecutive failures against ONE challenge, and letting them
+// accumulate across cleared challenges would eventually latch permanent human
+// mode even though earlier tiers keep working.
 func (s *ocrSolver) Confirm(code string) {
 	s.mu.Lock()
 	if s.solved == code {
 		s.solved = ""
 		s.lastImageHash = ""
 	}
+	s.tierIdx = 0
 	s.attempts = 0
+	s.humanMode = false
 	isHuman := s.humanCode == code
 	if isHuman {
 		s.humanCode = ""
