@@ -23,9 +23,13 @@ resource "aws_ecs_task_definition" "bot" {
       essential   = true
       stopTimeout = 30
 
+      # START (not HEALTHY): the bot boots once the ocr container has started, not
+      # once the model is warm. A broken/slow sidecar must NOT block the whole bot —
+      # the OCR cascade already degrades a not-yet-ready svtrv2 to OCR.space/human
+      # (never worse than today), and the model warms within the pre-fire window.
       dependsOn = [{
         containerName = "ocr"
-        condition     = "HEALTHY"
+        condition     = "START"
       }]
 
       environment = [
@@ -41,8 +45,9 @@ resource "aws_ecs_task_definition" "bot" {
         # fires concurrently with that GET, not during the OCR dead time. Kept at
         # 0 pending a corrected design (warm strictly during the OCR window).
         { name = "REBOKS_FIRE_WARM_COUNT", value = "0" },
-        # Selects the runtime OCR tier only; it does not skip the dependsOn
-        # HEALTHY wait below — a stuck sidecar still blocks the bot regardless, needing an image rollback, not an env-only flip.
+        # Selects the runtime OCR tier. With the sidecar as a START (not HEALTHY)
+        # dependency, flipping this to "ocrspace" is a genuine env-only rollback:
+        # a bad sidecar degrades through the cascade instead of blocking the bot.
         { name = "OCR_ENGINE", value = "svtrv2" },
       ]
 
