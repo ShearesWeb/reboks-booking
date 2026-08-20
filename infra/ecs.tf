@@ -38,10 +38,12 @@ resource "aws_ecs_task_definition" "bot" {
         # Concurrency cap for the fire's searches. REBOKS rate-limits concurrent
         # request volume (an unbounded burst snowballs latency 300ms -> 6s), so
         # this paces it. Tune live by changing the value + `terraform apply` — no
-        # code change. Code default is 6 if this is unset. Currently 8 (experiment
-        # above the proven-fast 6): watch "search peak N/8 concurrent" in the fire
-        # summary + the search-timing latency, and revert to 6 if latency snowballs.
-        { name = "REBOKS_MAX_CONCURRENT_SEARCHES", value = "8" },
+        # code change. Back to 6 (the proven-fast zone): the 2026-08-20 09:00 fire
+        # ran at 8 and REBOKS throttled the burst — search latency snowballed
+        # 300ms -> 7.7s and only 18/156 booked, so 8 was worse, not better. Watch
+        # "search peak N/6 concurrent" + search-timing; if 6 still snowballs,
+        # experiment LOWER, never higher.
+        { name = "REBOKS_MAX_CONCURRENT_SEARCHES", value = "6" },
         # Fire-time connection warming is DISABLED (0). The 2026-07-31 run showed
         # it starved the prime's initial search GET (4.8s vs ~0.3s) because it
         # fires concurrently with that GET, not during the OCR dead time. Kept at
