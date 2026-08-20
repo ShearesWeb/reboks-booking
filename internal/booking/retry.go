@@ -56,13 +56,17 @@ func newRetryQueue(ctx context.Context, capacity int, targetISO string, fire fun
 	return q
 }
 
-// maxRetriesFor caps retries per date. The target date is the contested race: a
-// slot missed at fire is taken, not early — allow just ONE re-fire (covering the
-// window-flip moment) instead of the full backoff ladder. Older catch-up dates
-// keep maxShotRetries (a retry there catches genuinely freed slots).
+// maxRetriesFor caps retries per date. The target date is the contested race and
+// gets ZERO retries: a slot missed at fire was grabbed by a faster competitor,
+// not window-flipping. Across 6 production fires the target-date retry resolved 0
+// of ~250 attempts while its Drain blocked checkout ~11s — delaying the commit,
+// costing slots to competitors, and (under a search snowball) aging the earliest
+// cart items out before checkout. So skip it and check out right after the first
+// wave. Older catch-up dates keep maxShotRetries — a retry there catches
+// genuinely freed slots.
 func (q *retryQueue) maxRetriesFor(sh shot) int {
 	if sh.ISO == q.targetISO {
-		return 1
+		return 0
 	}
 	return maxShotRetries
 }

@@ -43,6 +43,25 @@ func TestRetryQueue_exhaustsAtMaxRetries(t *testing.T) {
 	}
 }
 
+// TestRetryQueue_targetDateGetsNoRetry pins the contested-date policy: a shot on
+// the target date is NOT re-fired (the wave already tried it once and lost the
+// race). Across 6 production fires the target-date retry resolved 0 of ~250
+// attempts while blocking checkout ~11s, so it is skipped entirely; Drain must
+// return immediately without re-firing.
+func TestRetryQueue_targetDateGetsNoRetry(t *testing.T) {
+	fastBackoff(t)
+	var attempts int32
+	q := newRetryQueue(context.Background(), 4, "2026-10-14", func(sh shot) bool {
+		atomic.AddInt32(&attempts, 1)
+		return false // always fails
+	})
+	q.push(shot{ISO: "2026-10-14"}, 0) // the contested target date
+	q.Drain()                          // must return immediately — nothing queued
+	if got := atomic.LoadInt32(&attempts); got != 0 {
+		t.Fatalf("target-date shot re-fired %d time(s), want 0 (retry skipped)", got)
+	}
+}
+
 func TestRetryQueue_doesNotBlockPusher(t *testing.T) {
 	fastBackoff(t)
 	// A slow retry must not block push: the wave path only enqueues.

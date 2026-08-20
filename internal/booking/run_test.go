@@ -381,13 +381,13 @@ func TestFireDate_primeNotSerialRetried(t *testing.T) {
 	}
 }
 
-func TestRetryQueue_targetDateOneImmediateRetry(t *testing.T) {
+func TestRetryQueue_targetDateNoRetryCatchupKeepsLadder(t *testing.T) {
 	q := &retryQueue{targetISO: "2026-09-21"}
 	target := shot{ISO: "2026-09-21"}
 	catchup := shot{ISO: "2026-09-20"}
 
-	if got := q.maxRetriesFor(target); got != 1 {
-		t.Fatalf("target maxRetries = %d, want 1", got)
+	if got := q.maxRetriesFor(target); got != 0 {
+		t.Fatalf("target maxRetries = %d, want 0 (contested date skips the 0%%-effective retry)", got)
 	}
 	if got := q.maxRetriesFor(catchup); got != maxShotRetries {
 		t.Fatalf("catch-up maxRetries = %d, want %d", got, maxShotRetries)
