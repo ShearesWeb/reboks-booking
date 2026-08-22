@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/url"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -309,6 +310,48 @@ func logFireDiag(searchURL string, parsed, selected []reboksSlot, result, params
 	for _, s := range selected {
 		log.Printf("    post No=%d %q %s %s-%s", s.RowNum, s.SubVenue, s.Date, s.TimeFrom, s.TimeTo)
 	}
+	// When nothing landed in-window but the search DID return rows, dump the
+	// hours it offered. A group that is persistently zero-in-window — the tennis
+	// courts at 19:00 across a whole month — reveals here WHY: either the wanted
+	// hour is absent from the offered set entirely (not bookable at 7pm, the list
+	// ends mid-afternoon), or it is present-but-taken (the list holds the evening
+	// hours on either side but skips exactly 19:00). Counterpart to the posting-0
+	// line: "what WAS available when none of it was what we wanted".
+	if len(selected) == 0 && len(parsed) > 0 {
+		log.Printf("    available (none in-window): %s", formatAvailableTimes(parsed))
+	}
+}
+
+// fireDiagMaxTimes caps how many distinct slot times one zero-in-window
+// fire-diag line prints, so a block-book search that ignores the single-date
+// filter and returns the whole ~62-day window can't flood the log. Tennis (≈9
+// rows on 1 date) sits far under this.
+const fireDiagMaxTimes = 30
+
+// formatAvailableTimes renders the distinct (date, time) slots a search
+// returned as one compact, sorted, capped string — the evidence for WHY a group
+// posted 0 in-window. Deduped because a block-book search can repeat a slot
+// across its pages; sorted so the output is stable and scannable (ISO dates
+// order naturally); capped with a "+N more" suffix so a wide date span stays a
+// single line.
+func formatAvailableTimes(parsed []reboksSlot) string {
+	seen := make(map[string]struct{}, len(parsed))
+	times := make([]string, 0, len(parsed))
+	for _, s := range parsed {
+		entry := fmt.Sprintf("%s %s-%s", s.Date, s.TimeFrom, s.TimeTo)
+		if _, dup := seen[entry]; dup {
+			continue
+		}
+		seen[entry] = struct{}{}
+		times = append(times, entry)
+	}
+	sort.Strings(times)
+	suffix := ""
+	if len(times) > fireDiagMaxTimes {
+		suffix = fmt.Sprintf(" (+%d more)", len(times)-fireDiagMaxTimes)
+		times = times[:fireDiagMaxTimes]
+	}
+	return strings.Join(times, ", ") + suffix
 }
 
 // searchTag extracts a compact activity/venue/subvenue identifier from a search
