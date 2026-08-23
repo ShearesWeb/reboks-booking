@@ -137,6 +137,20 @@ jobs:
             .
           docker push $REGISTRY/$ECR_REPOSITORY --all-tags
 
+      - name: Mirror SVTRv2 checkpoint from S3 (build gdowns from Google Drive if absent)
+        run: |
+          ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+          BUCKET="${ECR_REPOSITORY/-ecr-/-}-models-${ACCOUNT}"   # matches aws_s3_bucket.model_artifacts
+          DEST=scripts/captcha-eval/ckpt/svtrv2_b_en
+          mkdir -p "$DEST"
+          if aws s3 cp "s3://$BUCKET/svtrv2_b_en/best.pth" "$DEST/best.pth" \
+             && aws s3 cp "s3://$BUCKET/svtrv2_b_en/svtrv2_smtr_gtc_rctc.csv" "$DEST/svtrv2_smtr_gtc_rctc.csv"; then
+            echo "checkpoint mirrored from s3://$BUCKET — the sidecar build will skip gdown"
+          else
+            echo "::warning::checkpoint not in s3://$BUCKET — sidecar build will gdown from Google Drive (fallback). Upload it to enable the mirror."
+            rm -f "$DEST/best.pth"   # force setup.sh to gdown a clean full set
+          fi
+
       - name: Build and push OCR sidecar image
         env:
           REGISTRY: ${{ steps.ecr.outputs.registry }}

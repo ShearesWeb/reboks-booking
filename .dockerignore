@@ -25,7 +25,10 @@ tsconfig.json
 **/__pycache__/
 **/.pytest_cache/
 scripts/captcha-eval/vendor/
-scripts/captcha-eval/ckpt/
+# NOTE: scripts/captcha-eval/ckpt/ is intentionally NOT ignored. The deploy
+# pipeline drops the mirrored checkpoint here (from S3) before `docker build`, so
+# the image bakes it in and setup.sh skips gdown. A present ckpt/ locally is baked
+# in the same way; when absent, setup.sh gdowns as the fallback.
 scripts/captcha-eval/results/
 scripts/captcha-eval/data/
 # repo cruft that must never enter the build context
