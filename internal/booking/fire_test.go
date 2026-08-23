@@ -2,7 +2,9 @@ package booking
 
 import (
 	"context"
+	"fmt"
 	"net/url"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -257,5 +259,39 @@ func TestUpdateSearchesPeakTracksMaxAndResets(t *testing.T) {
 	}
 	if got := takeSearchesPeak(); got != 0 {
 		t.Fatalf("peak after take = %d, want 0 (reset for next fire)", got)
+	}
+}
+
+// TestFormatAvailableTimes covers the zero-in-window diagnostic: the times a
+// search offered are deduped and sorted so the fire log can show WHY a group
+// (e.g. tennis at 19:00) posted 0 in-window — what hours it did return.
+func TestFormatAvailableTimes(t *testing.T) {
+	got := formatAvailableTimes([]reboksSlot{
+		{Date: "2026-10-23", TimeFrom: "9:00 AM", TimeTo: "10:00 AM"},
+		{Date: "2026-10-23", TimeFrom: "8:00 AM", TimeTo: "9:00 AM"},
+		{Date: "2026-10-23", TimeFrom: "9:00 AM", TimeTo: "10:00 AM"}, // duplicate of row 1
+	})
+	want := "2026-10-23 8:00 AM-9:00 AM, 2026-10-23 9:00 AM-10:00 AM"
+	if got != want {
+		t.Errorf("dedup/sort:\n got %q\nwant %q", got, want)
+	}
+}
+
+// TestFormatAvailableTimes_capsWidth verifies a block-book search that returns
+// more than the cap collapses to fireDiagMaxTimes entries plus a "+N more"
+// suffix, so a ~62-day span stays a single log line.
+func TestFormatAvailableTimes_capsWidth(t *testing.T) {
+	slots := make([]reboksSlot, 0, fireDiagMaxTimes+5)
+	for i := 0; i < fireDiagMaxTimes+5; i++ {
+		// Distinct dates so nothing dedups; the date value is irrelevant to
+		// formatting (no parsing happens here).
+		slots = append(slots, reboksSlot{Date: fmt.Sprintf("2026-11-%02d", i+1), TimeFrom: "7:00 PM", TimeTo: "8:00 PM"})
+	}
+	got := formatAvailableTimes(slots)
+	if !strings.HasSuffix(got, " (+5 more)") {
+		t.Errorf("want a \"(+5 more)\" suffix, got %q", got)
+	}
+	if n := strings.Count(got, "2026-11-"); n != fireDiagMaxTimes {
+		t.Errorf("want %d listed entries, got %d in %q", fireDiagMaxTimes, n, got)
 	}
 }
