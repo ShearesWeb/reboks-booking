@@ -113,6 +113,24 @@ func fireWarmCount() int {
 	return maxConcurrentSearches()
 }
 
+// secondPassBackoff is how long AFTER fire the second-pass re-search waits before
+// re-attempting the shots the first wave missed. The target date's window opens at
+// fire, but the server finishes publishing some slots (the tennis 7-9pm evenings)
+// ~10s later — the first wave searches them in the first few seconds and gets 0, so
+// a re-search past the flip catches them. It's a FLOOR from fire time: if the first
+// checkout already ran past it, the second pass fires immediately with no extra wait.
+// Env-tunable (REBOKS_SECOND_PASS_BACKOFF_SECONDS) so we tighten it to the observed
+// flip; default 15s (flip observed ~10s after fire). 0 disables the floor;
+// empty/invalid/negative -> default.
+func secondPassBackoff() time.Duration {
+	if v := os.Getenv("REBOKS_SECOND_PASS_BACKOFF_SECONDS"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
+			return time.Duration(n) * time.Second
+		}
+	}
+	return 15 * time.Second
+}
+
 // searchesInFlight counts concurrent searchWithCaptcha calls, so a captcha can
 // be attributed to the single-tenant prime (count 1) vs the concurrent burst
 // (count > 1). Step-1 measurement for the mid-burst captcha race; see the
