@@ -114,6 +114,50 @@ func finalize(ctx context.Context, sr searcher, dryRun bool, remark string, idBy
 	return singleSchedulesFromCart(cart, idBySlot)
 }
 
+// collectMissedShots returns the shots still wanting hours after the first wave.
+// fireShot deletes each secured hour from a shot's Wanted map (a shared reference,
+// so the mutation is visible here), so a shot with a non-empty Wanted was not fully
+// booked. These are the second pass's re-attempt set — mostly the target date's
+// window-flip slots (tennis 7-9pm) that published a few seconds after fire.
+func collectMissedShots(shotsByISO map[string][]shot) []shot {
+	var missed []shot
+	for _, shots := range shotsByISO {
+		for _, sh := range shots {
+			if len(sh.Wanted) > 0 {
+				missed = append(missed, sh)
+			}
+		}
+	}
+	return missed
+}
+
+// secondPass re-attempts every still-unbooked shot and checks out separately. The
+// target date's window opens at fire, but the server finishes publishing some slots
+// (the tennis 7-9pm evenings) a few seconds later, so the first wave — which searches
+// in the first ~10s — misses them; re-searching past the flip catches them. The
+// first checkout has already committed and emptied the cart, so this starts clean:
+// clear any residue, re-fire every missed shot, then check out the newly-secured
+// slots. Live-only (the caller returns before this in dry-run). A checkout error is
+// returned so the caller can log it without losing the first pass's bookings.
+func secondPass(ctx context.Context, sr searcher, missed []shot, fireShot func(shot) bool, remark string, idBySlot map[slotKey]int) ([]model.FacilitySingleSchedule, error) {
+	if len(missed) == 0 {
+		return nil, nil
+	}
+	if n, err := sr.ClearCart(); err != nil {
+		return nil, fmt.Errorf("second pass clear cart (%d deleted): %w", n, err)
+	} else if n > 0 {
+		log.Printf("second pass: cleared %d residual cart item(s)", n)
+	}
+	resolved := 0
+	for _, sh := range missed {
+		if fireShot(sh) {
+			resolved++
+		}
+	}
+	log.Printf("second pass: re-fired %d missed shot(s), %d now resolved", len(missed), resolved)
+	return finalize(ctx, sr, false /*live*/, remark, idBySlot)
+}
+
 // venueSubKey is the venue-qualified facility key. Sub-venue names repeat
 // across venues (identical swimming-lane/court names under different venues),
 // so nothing may key on sub-venue alone.
@@ -470,6 +514,24 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 	if dryRun {
 		log.Print("DRY RUN — no checkout, no DB write")
 		return sum, nil
+	}
+
+	// Second pass: the target date's window opens at fire, but the server finishes
+	// publishing some slots (tennis's 7-9pm evenings) ~10s later — the first wave
+	// searches them in the first few seconds and gets 0. Now that the first checkout
+	// has secured everything live at fire, re-fire every shot still unbooked, past the
+	// flip, and check out again. WaitUntil is a floor from fire time, so it's skipped
+	// when the first checkout already ran long enough (it usually has).
+	if missed := collectMissedShots(shotsByISO); len(missed) > 0 {
+		WaitUntil(ctx, FireTimestamp(now, s.FireTime).Add(secondPassBackoff()))
+		if ctx.Err() == nil {
+			log.Printf("second pass: %d shot(s) unbooked after the first checkout — re-firing to catch the window flip", len(missed))
+			if bookings2, serr := secondPass(ctx, c, missed, fireShot, checkoutRemark, idBySlot); serr != nil {
+				log.Printf("second pass: %v", serr)
+			} else {
+				bookings = append(bookings, bookings2...)
+			}
+		}
 	}
 
 	var allBooked []BookedSlot

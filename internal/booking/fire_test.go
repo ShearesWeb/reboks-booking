@@ -295,3 +295,23 @@ func TestFormatAvailableTimes_capsWidth(t *testing.T) {
 		t.Errorf("want %d listed entries, got %d in %q", fireDiagMaxTimes, n, got)
 	}
 }
+
+func TestSecondPassBackoff(t *testing.T) {
+	if got := secondPassBackoff(); got != 15*time.Second {
+		t.Fatalf("default = %v, want 15s", got)
+	}
+	t.Setenv("REBOKS_SECOND_PASS_BACKOFF_SECONDS", "8")
+	if got := secondPassBackoff(); got != 8*time.Second {
+		t.Fatalf("override = %v, want 8s", got)
+	}
+	t.Setenv("REBOKS_SECOND_PASS_BACKOFF_SECONDS", "0")
+	if got := secondPassBackoff(); got != 0 {
+		t.Fatalf("explicit 0 = %v, want 0 (floor disabled)", got)
+	}
+	for _, bad := range []string{"", "x", "-1"} {
+		t.Setenv("REBOKS_SECOND_PASS_BACKOFF_SECONDS", bad)
+		if got := secondPassBackoff(); got != 15*time.Second {
+			t.Fatalf("bad %q -> %v, want default 15s", bad, got)
+		}
+	}
+}

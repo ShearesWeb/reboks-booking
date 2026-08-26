@@ -399,3 +399,71 @@ func TestRetryQueue_targetDateNoRetryCatchupKeepsLadder(t *testing.T) {
 		t.Fatalf("catch-up backoff = %v, want %v", got, retryBackoff(1))
 	}
 }
+
+func TestCollectMissedShots_onlyUnresolved(t *testing.T) {
+	shotsByISO := map[string][]shot{
+		"2026-10-27": {
+			{Group: bookingGroup{SubVenue: "Booked"}, Wanted: map[int]bool{}},                     // fully secured
+			{Group: bookingGroup{SubVenue: "MissedOne"}, Wanted: map[int]bool{19: true}},           // still wants 19
+			{Group: bookingGroup{SubVenue: "MissedTwo"}, Wanted: map[int]bool{20: true, 21: true}}, // wants 20,21
+		},
+	}
+	missed := collectMissedShots(shotsByISO)
+	if len(missed) != 2 {
+		t.Fatalf("got %d missed, want 2 (only shots with a non-empty Wanted)", len(missed))
+	}
+	got := map[string]bool{}
+	for _, sh := range missed {
+		got[sh.Group.SubVenue] = true
+	}
+	if !got["MissedOne"] || !got["MissedTwo"] || got["Booked"] {
+		t.Fatalf("missed set = %v, want MissedOne+MissedTwo only (Booked excluded)", got)
+	}
+}
+
+// TestSecondPass_reFiresMissesAndChecksOut simulates the window flip: the first wave
+// missed tennis (it's in `missed`), the re-search now finds it, and secondPass carts
+// it and checks out separately — the fix for the flip-race that lost tennis.
+func TestSecondPass_reFiresMissesAndChecksOut(t *testing.T) {
+	f := &checkoutSearcher{fakeSearcher: fakeSearcher{}, ok: true} // cart starts empty
+	missed := []shot{{
+		ISO:    "2026-10-27",
+		Group:  bookingGroup{SubVenue: "Tennis Court 6", Venue: "Kent Ridge - Outdoor Tennis Courts"},
+		Wanted: map[int]bool{19: true},
+	}}
+	idBySlot := map[slotKey]int{{sub: "Tennis Court 6", date: "2026-10-27", hour: 19}: 6}
+	fired := 0
+	fireShot := func(sh shot) bool {
+		fired++
+		f.cart = append(f.cart, model.CartItem{SubVenue: "Tennis Court 6", Date: "2026-10-27", TimeFrom: "7:00 PM", TimeTo: "8:00 PM"})
+		delete(sh.Wanted, 19)
+		return true
+	}
+	rows, err := secondPass(context.Background(), f, missed, fireShot, "remark", idBySlot)
+	if err != nil {
+		t.Fatalf("err: %v", err)
+	}
+	if fired != 1 {
+		t.Fatalf("fireShot called %d times, want 1 (every miss re-fired)", fired)
+	}
+	if n := atomic.LoadInt32(&f.checkoutN); n != 1 {
+		t.Fatalf("second checkout called %d times, want 1", n)
+	}
+	if len(rows) != 1 || rows[0].FacilityID != 6 || rows[0].Hour != 19 {
+		t.Fatalf("rows = %+v, want one Tennis Court 6 @19 row", rows)
+	}
+}
+
+func TestSecondPass_noMissesIsNoOp(t *testing.T) {
+	f := &checkoutSearcher{fakeSearcher: fakeSearcher{}, ok: true}
+	rows, err := secondPass(context.Background(), f, nil /*no misses*/, func(shot) bool { return true }, "remark", map[slotKey]int{})
+	if err != nil {
+		t.Fatalf("err: %v", err)
+	}
+	if rows != nil {
+		t.Fatalf("no misses produced %d rows, want none", len(rows))
+	}
+	if n := atomic.LoadInt32(&f.checkoutN) + atomic.LoadInt32(&f.clearCalls); n != 0 {
+		t.Fatalf("no misses touched the server (checkout+clear = %d), want 0", n)
+	}
+}
