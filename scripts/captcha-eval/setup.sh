@@ -56,12 +56,44 @@ else
 fi
 PY="$HERE/.venv/bin/python"
 
+# torch's default PyPI wheel drags in the entire CUDA stack (nvidia-* / cuda-*
+# packages) through UNPINNED transitive deps -- several GB that nothing here can
+# use: Fargate has no GPU, and the macOS wheels ship no CUDA at all. On Linux we
+# install the same pinned versions from PyTorch's CPU index FIRST, so the
+# requirements install below finds them already satisfied and never reaches for
+# the CUDA wheels.
+#
+# Not hypothetical: on 2026-09-03 a fresh cu13 release grew that stack past the
+# GitHub runner's disk and killed the OCR sidecar build with
+#   ERROR: Could not install packages due to an OSError: [Errno 28] No space left on device
+# while torch itself was still pinned to the version that had built fine a week
+# earlier. Pinning torch is not enough; its CUDA deps float.
+#
+# TORCH_CPU_ONLY=1 forces this, =0 skips it, unset auto-detects Linux (so a Mac
+# checkout behaves exactly as before).
+TORCH_CPU_ONLY="${TORCH_CPU_ONLY:-$([[ "$(uname -s)" == Linux ]] && echo 1 || echo 0)}"
+
 say "installing requirements (torch is ~250 MB, this is the slow step)"
+[[ $PY_SETUP == uv ]] || "$PY" -m pip install --upgrade pip
+if [[ $TORCH_CPU_ONLY == 1 ]]; then
+  # Versions come straight from requirements.txt so there is one place to bump.
+  # Unquoted on purpose: the grep yields two lines that must become two args.
+  TORCH_PINS=$(grep -E '^(torch|torchvision)==' requirements.txt)
+  [[ -n $TORCH_PINS ]] || die "no torch/torchvision pins in requirements.txt"
+  say "pre-installing CPU-only: $(echo $TORCH_PINS | tr '\n' ' ')"
+  if [[ $PY_SETUP == uv ]]; then
+    VIRTUAL_ENV="$HERE/.venv" uv pip install \
+      --index-url https://download.pytorch.org/whl/cpu $TORCH_PINS
+  else
+    "$PY" -m pip install --no-cache-dir \
+      --index-url https://download.pytorch.org/whl/cpu $TORCH_PINS
+  fi
+fi
 if [[ $PY_SETUP == uv ]]; then
   VIRTUAL_ENV="$HERE/.venv" uv pip install -r requirements.txt
 else
-  "$PY" -m pip install --upgrade pip
-  "$PY" -m pip install -r requirements.txt
+  # --no-cache-dir: the wheel cache doubles peak disk on the build runner.
+  "$PY" -m pip install --no-cache-dir -r requirements.txt
 fi
 
 # ------------------------------------------------------------------- OpenOCR

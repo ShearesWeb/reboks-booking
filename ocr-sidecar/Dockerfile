@@ -11,7 +11,11 @@ COPY ocr-sidecar /app/ocr-sidecar
 
 # Reuse the eval harness's pinned setup: venv + OpenOCR clone + checkpoint + samples.
 # gdown pulls the checkpoint from Google Drive at build time.
-RUN cd /app/scripts/captcha-eval && ./setup.sh
+# TORCH_CPU_ONLY: this task runs on Fargate, which has no GPU. Without it, torch's
+# PyPI wheel pulls several GB of unpinned nvidia-*/cuda-* wheels that are never
+# used -- and which overflowed the build runner's disk on 2026-09-03. setup.sh
+# also auto-detects Linux; setting it here makes the intent explicit.
+RUN cd /app/scripts/captcha-eval && TORCH_CPU_ONLY=1 ./setup.sh
 
 ENV EVAL_DIR=/app/scripts/captcha-eval \
     OCR_SIDECAR_PORT=8760
