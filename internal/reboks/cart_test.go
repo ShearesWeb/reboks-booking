@@ -1,8 +1,11 @@
 package reboks
 
 import (
+	"bytes"
+	"log"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -255,5 +258,41 @@ func TestCheckoutFailureDetection(t *testing.T) {
 	}
 	if ok {
 		t.Fatal("Checkout should report failure when final URL lacks /cart/success")
+	}
+}
+
+// The prune must say WHAT it deleted. On 2026-09-26 it removed 2 items and the
+// log could only say "removed 2", so we could not tell which slot REBOKS had
+// actually put in the cart for the stadium add.
+func TestPruneCartExcept_logsEachRemovedItem(t *testing.T) {
+	stray := `<a class="deleteFacility" data-id="33" data-booking-id="44" data-options='{"activityId":"a","subvenueName":"Stadium Field 1","bookingAt":"2026-11-27","timeFrom":"07:00:00","timeTo":"08:00:00"}'></a>`
+	rows := []string{stray, ""}
+	var gets int32
+	mux := http.NewServeMux()
+	mux.HandleFunc("/cart", func(w http.ResponseWriter, r *http.Request) {
+		idx := int(atomic.AddInt32(&gets, 1)) - 1
+		if idx >= len(rows) {
+			idx = len(rows) - 1
+		}
+		w.Write([]byte(`<input name="csrf_test_name" value="csrf">` + rows[idx]))
+	})
+	mux.HandleFunc("/cart/ajax/deleteFacility", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) })
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	c := newTestClient(t, srv)
+
+	var buf bytes.Buffer
+	orig := log.Writer()
+	log.SetOutput(&buf)
+	defer log.SetOutput(orig)
+
+	if _, err := c.PruneCartExcept(func(model.CartItem) bool { return false }); err != nil {
+		t.Fatal(err)
+	}
+	got := buf.String()
+	for _, want := range []string{"Stadium Field 1", "2026-11-27", "07:00:00"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("prune log %q missing %q", got, want)
+		}
 	}
 }

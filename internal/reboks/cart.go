@@ -3,6 +3,7 @@ package reboks
 import (
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/url"
 	"regexp"
 	"strings"
@@ -173,6 +174,10 @@ func (c *Client) PruneCartExcept(keep func(model.CartItem) bool) (int, error) {
 		if res.StatusCode < 200 || res.StatusCode >= 300 {
 			return pruned, fmt.Errorf("prune cart: delete item %s: status %d", target.itemID, res.StatusCode)
 		}
+		// Name what was removed: a count alone cannot say which slot REBOKS put in
+		// the cart instead of the one the bot asked for.
+		it := target.item
+		log.Printf("  prune: removed %q %s %s-%s (%s)", it.SubVenue, it.Date, it.TimeFrom, it.TimeTo, it.Activity)
 		pruned++
 	}
 	return pruned, nil

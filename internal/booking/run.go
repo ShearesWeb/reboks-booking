@@ -131,6 +131,53 @@ func collectMissedShots(shotsByISO map[string][]shot) []shot {
 	return missed
 }
 
+// requeueUncheckedOut puts back into each shot's Wanted every attempted hour that
+// checkout did not actually book, and returns how many it restored. fireShot
+// crosses an hour off when add-to-cart answers OK, but that is not the booking:
+// the pre-checkout prune can delete what the add really put in the cart (the
+// row-number race lands a different slot), and checkout can drop items. Without
+// this, such a shot looks finished and the second pass never retries it, even
+// though the slot it wanted is still free. Regression: 2026-09-26, stadium
+// after-hours 21-22 "added", pruned, never retried.
+//
+// "Attempted" is the pre-fire snapshot idBySlot, so hours collate dropped as
+// already booked are never re-queued. Each hour goes back only to the shot whose
+// own Group.Hours holds it, since one sub-venue can carry several activities.
+func requeueUncheckedOut(shotsByISO map[string][]shot, idBySlot map[slotKey]int, checkedOut []model.FacilitySingleSchedule) int {
+	type bookedKey struct {
+		fid  int
+		date string
+		hour int
+	}
+	booked := make(map[bookedKey]bool, len(checkedOut))
+	for _, b := range checkedOut {
+		booked[bookedKey{b.FacilityID, b.Date.Format("2006-01-02"), b.Hour}] = true
+	}
+	restored := 0
+	for iso, shots := range shotsByISO {
+		for _, sh := range shots {
+			for h := range sh.Group.Hours {
+				fid, attempted := idBySlot[slotKey{sub: sh.Group.SubVenue, date: iso, hour: h}]
+				if !attempted || booked[bookedKey{fid, iso, h}] || sh.Wanted[h] {
+					continue
+				}
+				sh.Wanted[h] = true
+				restored++
+			}
+		}
+	}
+	return restored
+}
+
+// missedAfterCheckout is the second pass's input: every shot the first pass did
+// not actually book, counting an hour as booked only if checkout booked it.
+func missedAfterCheckout(shotsByISO map[string][]shot, idBySlot map[slotKey]int, checkedOut []model.FacilitySingleSchedule) []shot {
+	if n := requeueUncheckedOut(shotsByISO, idBySlot, checkedOut); n > 0 {
+		log.Printf("reconcile: %d hour(s) were added to the cart but not booked at checkout — re-queued for the second pass", n)
+	}
+	return collectMissedShots(shotsByISO)
+}
+
 // secondPass re-attempts every still-unbooked shot and checks out separately. The
 // target date's window opens at fire, but the server finishes publishing some slots
 // (the tennis 7-9pm evenings) a few seconds later, so the first wave — which searches
@@ -522,7 +569,7 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 	// has secured everything live at fire, re-fire every shot still unbooked, past the
 	// flip, and check out again. WaitUntil is a floor from fire time, so it's skipped
 	// when the first checkout already ran long enough (it usually has).
-	if missed := collectMissedShots(shotsByISO); len(missed) > 0 {
+	if missed := missedAfterCheckout(shotsByISO, idBySlot, bookings); len(missed) > 0 {
 		WaitUntil(ctx, FireTimestamp(now, s.FireTime).Add(secondPassBackoff()))
 		if ctx.Err() == nil {
 			log.Printf("second pass: %d shot(s) unbooked after the first checkout — re-firing to catch the window flip", len(missed))
