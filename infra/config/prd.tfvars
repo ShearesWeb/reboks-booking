@@ -21,51 +21,19 @@ schedules = {
     fire_time    = "09:00:00"
     catchup_days = 0
   }
-  # EXPERIMENT (2026-08-28): tennis evening slots (7-9pm) release at a variable
-  # time — sometimes after the 09:00 fire, before the 12:00 wave. This third wave
-  # takes a second shot at the freshly-opened target date at 10:00 to see whether
-  # tennis has released by then. catchup_days=0 keeps it a lean re-try of the same
-  # target date the 09:00 wave hit; collate skips slot-hours already booked, so it
-  # only re-fires the gaps (mainly tennis) and never touches confirmed bookings.
+  # CART-EXPIRY WAVES (2026-09-28, from 14 days of 09:15/09:30/09:45/10:00 probes).
+  # REBOKS auto-releases an unpaid cart item ~33-34 min after it was added
+  # (measured directly). On days a club holds tennis courts 9-13 by advance block
+  # (NUS Tennis Mon/Wed, Medical Club Thu), courts 4-8 7-9pm are held at 09:00 and
+  # come back together when that hold expires: first seen at 09:30:03 (Nov 19),
+  # 09:30:07 (Nov 18) and 09:45:07 (Nov 16). These two waves catch that release;
+  # collate skips slot-hours already booked, so each only re-fires the gaps.
+  # The 09:15 and 10:00 waves booked nothing in 14 days and were removed.
+  # Keys keep their old names so Terraform doesn't recreate these schedules.
   #
-  # TO TAKE OFFLINE once we know the answer, either:
-  #   - clean (permanent): delete this block, then deploy; OR
-  #   - instant (no deploy): aws scheduler delete-schedule --group-name default \
-  #       --name prd-app-schedule-midmorning-reboks-booking-bot --region ap-southeast-1
-  #     (a later terraform apply would recreate it until this block is also removed)
-  midmorning = {
-    cron         = "cron(55 9 * * ? *)"
-    fire_time    = "10:00:00"
-    catchup_days = 0
-  }
-  # PROBE (2026-09-01): bracket WHEN the late slots appear.
-  # Established from 30 prod log streams: there is no ~10s "window flip" (that
-  # reading was a court search-order artifact). What is real is a slower effect —
-  # tennis 7-9pm on courts 4-8 appeared between 09:00:31 and 10:00:07 on 11-02,
-  # and stadium Field 1 gained hours 15-18 between 09:00 and 10:00 on 08-28 (then
-  # lost them again by 12:00). The 09:00:31 -> 10:00 window is entirely unsampled.
-  #
-  # These three waves cut that hour into 15-minute brackets. Each wave logs the
-  # full `fire-diag ... available` list for every court, so the FIRST wave that
-  # sees the slots dates the release to a 15-minute window. Clustered at the same
-  # clock time across days => scheduled/institutional release; scattered => cart-hold
-  # expiry or manual staff action. They are live (not dry-run) on purpose: collate
-  # skips slot-hours already booked, so a wave only re-fires the gaps and also
-  # CAPTURES anything that appeared instead of merely observing it.
-  #
-  # Cost: 3 extra Fargate tasks/day, ~2 min each. Each posts its own Telegram
-  # summary, so expect 6 morning messages instead of 3 while this runs.
-  #
-  # TO TAKE OFFLINE once the release time is known (expected ~1-2 weeks), delete
-  # these three blocks and deploy; or for an instant stop with no deploy:
-  #   for w in probe0915 probe0930 probe0945; do \
-  #     aws scheduler delete-schedule --group-name default \
-  #       --name prd-app-schedule-$w-reboks-booking-bot --region ap-southeast-1; done
-  probe0915 = {
-    cron         = "cron(10 9 * * ? *)"
-    fire_time    = "09:15:00"
-    catchup_days = 0
-  }
+  # Instant stop without a deploy:
+  #   for w in probe0930 probe0945; do aws scheduler delete-schedule --group-name default \
+  #     --name prd-app-schedule-$w-reboks-booking-bot --region ap-southeast-1; done
   probe0930 = {
     cron         = "cron(25 9 * * ? *)"
     fire_time    = "09:30:00"
