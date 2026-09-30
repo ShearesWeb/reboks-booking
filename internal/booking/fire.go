@@ -2,6 +2,7 @@ package booking
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"net/url"
@@ -213,6 +214,19 @@ func searchWithCaptcha(ctx context.Context, sr searcher, solver notify.CaptchaSo
 			return nil, "", cerr
 		}
 		code, serr := solver.Solve(ctx)
+		if errors.Is(serr, notify.ErrSameImage) {
+			// REBOKS kept serving a picture every reader has already failed on;
+			// re-reading it cannot help. Reload the search page for a new
+			// challenge. Counts as an attempt, so captchaSubmitCap still bounds it.
+			log.Printf("captcha: same picture after every reader failed — reloading the search page for a new challenge")
+			if html, err = sr.GetHTML(searchURL); err != nil {
+				return nil, "", err
+			}
+			if ctx.Err() == nil {
+				setLastSearchHTML(html)
+			}
+			continue
+		}
 		if serr != nil {
 			return nil, "", fmt.Errorf("captcha solve: %w", serr)
 		}

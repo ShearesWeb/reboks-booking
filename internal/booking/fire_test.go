@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/ShearesWeb/reboks-booking/internal/model"
+	"github.com/ShearesWeb/reboks-booking/internal/notify"
 )
 
 // fakeSearcher records mutating calls; GetHTML returns a canned search page.
@@ -133,7 +134,7 @@ func (s *captchaThenResultsSearcher) ClearCart() (int, error)                   
 func (s *captchaThenResultsSearcher) PruneCartExcept(func(model.CartItem) bool) (int, error) {
 	return 0, nil
 }
-func (s *captchaThenResultsSearcher) Checkout(remark string) (bool, error)          { return true, nil }
+func (s *captchaThenResultsSearcher) Checkout(remark string) (bool, error) { return true, nil }
 
 // codeSolver returns a fixed captcha code.
 type codeSolver struct{ code string }
@@ -313,5 +314,54 @@ func TestSecondPassBackoff(t *testing.T) {
 		if got := secondPassBackoff(); got != 15*time.Second {
 			t.Fatalf("bad %q -> %v, want default 15s", bad, got)
 		}
+	}
+}
+
+const captchaPageHTML = `<html><form><img src="/securimage/captcha_setup?x=1"><input name="captcha_response"></form></html>`
+
+// reloadSearcher serves a captcha on the first GET, rejects every answer (the
+// POST returns the captcha again), and serves results on the next GET.
+type reloadSearcher struct {
+	fakeSearcher
+	gets, posts int
+}
+
+func (r *reloadSearcher) GetHTML(path string) (string, error) {
+	r.gets++
+	if r.gets == 1 {
+		return captchaPageHTML, nil
+	}
+	return oneRowSearchHTML, nil
+}
+
+func (r *reloadSearcher) PostHTML(path string, form url.Values) (string, error) {
+	r.posts++
+	return captchaPageHTML, nil
+}
+
+// stuckImageSolver's first answer is wrong; after that every reader has failed
+// on the same picture.
+type stuckImageSolver struct{ calls int }
+
+func (s *stuckImageSolver) Solve(ctx context.Context) (string, error) {
+	s.calls++
+	if s.calls == 1 {
+		return "WRONG", nil
+	}
+	return "", notify.ErrSameImage
+}
+func (s *stuckImageSolver) Invalidate(code string) {}
+func (s *stuckImageSolver) Confirm(code string)    {}
+
+// When every reader has failed on the same picture, re-reading cannot help:
+// reload the search page for a new challenge instead of failing the search.
+func TestSearchWithCaptcha_reloadsPageWhenImageIsStuck(t *testing.T) {
+	r := &reloadSearcher{}
+	slots, _, err := searchWithCaptcha(context.Background(), r, &stuckImageSolver{}, "/search?x=1")
+	if err != nil {
+		t.Fatalf("err = %v, want the reloaded page's results", err)
+	}
+	if len(slots) != 1 || r.gets != 2 || r.posts != 1 {
+		t.Fatalf("rows=%d gets=%d posts=%d, want 1 row after one rejected submit and one reload", len(slots), r.gets, r.posts)
 	}
 }
