@@ -43,6 +43,23 @@ type ocrSolver struct {
 	attempts      int // rejections within the current tier
 	humanMode     bool
 	humanCode     string
+	// triedBy records, per image fingerprint, which tiers have already read that
+	// exact picture during the current challenge. A deterministic reader given the
+	// same picture returns the same code, so once it has been rejected there is no
+	// point asking that reader again. Reset on Confirm.
+	triedBy map[string]map[int]bool
+}
+
+// ErrSameImage means every OCR reader has already read, and had rejected, this
+// exact captcha picture. Re-reading it cannot help; the caller should fetch a new
+// challenge (reload the search page) and solve again.
+var ErrSameImage = errors.New("captcha: every reader already failed on this exact image")
+
+// imageFingerprint is a short, stable id for a captcha picture, for logs and for
+// spotting that REBOKS served the same picture again.
+func imageFingerprint(img []byte) string {
+	sum := sha256.Sum256(img)
+	return hex.EncodeToString(sum[:])[:8]
 }
 
 // NewOCRSolver builds the cascade solver. Each tier's Max is clamped to >= 1.
@@ -115,6 +132,7 @@ func (s *ocrSolver) ocrSolve(ctx context.Context) (string, error) {
 		return "", err
 	}
 	fetchMs := time.Since(fetchStart).Milliseconds()
+	fp := imageFingerprint(img)
 	for {
 		s.mu.Lock()
 		if s.tierIdx >= len(s.tiers) {
@@ -122,8 +140,28 @@ func (s *ocrSolver) ocrSolve(ctx context.Context) (string, error) {
 			s.mu.Unlock()
 			return s.humanSolve(ctx)
 		}
-		tier := s.tiers[s.tierIdx]
+		idx := s.tierIdx
+		if s.triedBy[fp][idx] {
+			// REBOKS served the same picture this reader already got wrong. Ask a
+			// reader that has not seen it yet; if none is left, say so.
+			alt := -1
+			for j := idx + 1; j < len(s.tiers); j++ {
+				if !s.triedBy[fp][j] {
+					alt = j
+					break
+				}
+			}
+			if alt < 0 {
+				s.mu.Unlock()
+				log.Printf("captcha: image %s already failed with every reader — need a new challenge", fp)
+				return "", ErrSameImage
+			}
+			log.Printf("captcha: image %s already failed with %s — second opinion from %s", fp, s.tiers[idx].Name, s.tiers[alt].Name)
+			idx = alt
+		}
+		tier := s.tiers[idx]
 		attempt := s.attempts
+		primary := idx == s.tierIdx
 		s.mu.Unlock()
 
 		recognizeStart := time.Now()
@@ -137,17 +175,37 @@ func (s *ocrSolver) ocrSolve(ctx context.Context) (string, error) {
 		if err != nil {
 			log.Printf("captcha: %s recognizer failed (%v) — advancing to next tier", tier.Name, err)
 			s.mu.Lock()
-			s.tierIdx++
-			s.attempts = 0
+			if primary {
+				s.tierIdx++
+				s.attempts = 0
+			} else {
+				s.markTried(fp, idx) // a failed second opinion counts as tried
+			}
 			s.mu.Unlock()
 			continue // retry the SAME image with the next tier
 		}
 		s.mu.Lock()
 		s.solved = code
+		s.markTried(fp, idx)
 		s.mu.Unlock()
-		log.Printf("captcha: %s attempt %d/%d read %q (fetch=%dms recognize=%dms)", tier.Name, attempt+1, tier.Max, code, fetchMs, recognizeMs)
+		label := fmt.Sprintf("attempt %d/%d", attempt+1, tier.Max)
+		if !primary {
+			label = "second opinion"
+		}
+		log.Printf("captcha: %s %s read %q (fetch=%dms recognize=%dms img=%s)", tier.Name, label, code, fetchMs, recognizeMs, fp)
 		return code, nil
 	}
+}
+
+// markTried records that tier idx has read the picture fp. Caller holds s.mu.
+func (s *ocrSolver) markTried(fp string, idx int) {
+	if s.triedBy == nil {
+		s.triedBy = map[string]map[int]bool{}
+	}
+	if s.triedBy[fp] == nil {
+		s.triedBy[fp] = map[int]bool{}
+	}
+	s.triedBy[fp][idx] = true
 }
 
 // humanSolve DMs the captcha image to each fallback recipient (deduped by image
@@ -277,6 +335,7 @@ func (s *ocrSolver) Confirm(code string) {
 	s.tierIdx = 0
 	s.attempts = 0
 	s.humanMode = false
+	s.triedBy = nil
 	isHuman := s.humanCode == code
 	if isHuman {
 		s.humanCode = ""

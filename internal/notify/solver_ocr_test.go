@@ -46,6 +46,17 @@ func (f *fakeRec) Recognize(ctx context.Context, img []byte) (string, error) {
 
 func img() ([]byte, error) { return []byte("img"), nil }
 
+// freshImg returns a fetcher that serves a different picture on every call, as
+// REBOKS does when each wrong answer is followed by a new challenge. Use it for
+// tests about per-reader attempt budgets, which assume every attempt is a new
+// captcha (a repeated picture is instead routed to another reader).
+func freshImg() func() ([]byte, error) {
+	var n int32
+	return func() ([]byte, error) {
+		return []byte(fmt.Sprintf("img-%d", atomic.AddInt32(&n, 1))), nil
+	}
+}
+
 // seq is a helper to build a one-element scripted response reused every call.
 func seq(code string, err error) []struct {
 	code string
@@ -91,7 +102,7 @@ func TestCascade_PrimaryHitsFirstTry(t *testing.T) {
 func TestCascade_PrimaryWrong5xFallsToSecondary(t *testing.T) {
 	svtr := &fakeRec{name: "svtrv2", seq: seq("WRONG", nil)} // always wrong
 	ocr := &fakeRec{name: "ocrspace", seq: seq("4ArFq", nil)}
-	s := NewOCRSolver([]OCRTier{{"svtrv2", svtr, 5}, {"ocrspace", ocr, 5}}, img, nil, nil)
+	s := NewOCRSolver([]OCRTier{{"svtrv2", svtr, 5}, {"ocrspace", ocr, 5}}, freshImg(), nil, nil)
 	driveUntilAccept(t, s, "4ArFq", 10)
 	if svtr.calls != 5 {
 		t.Fatalf("svtrv2 should get exactly 5 tries, got %d", svtr.calls)
@@ -246,7 +257,7 @@ func TestOCRSolverFallsBackToHumanAfterMax(t *testing.T) {
 	tg, photoCalls := newOCRTestTelegram(t, "HUM9")
 	rec := &fakeRec{name: "ocrspace", seq: seq("BAD", nil)}
 	ids := []string{"9001", "9002"}
-	s := NewOCRSolver([]OCRTier{{"ocrspace", rec, 5}}, img, tg, ids)
+	s := NewOCRSolver([]OCRTier{{"ocrspace", rec, 5}}, freshImg(), tg, ids)
 
 	// 5 OCR attempts, each rejected by reboks (Invalidate).
 	for i := 0; i < 5; i++ {
@@ -321,5 +332,72 @@ func TestOCRSolverLogsCascadeExhaustionAndHumanFallback(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing log line %q; got:\n%s", want, out)
 		}
+	}
+}
+
+func sameImg() ([]byte, error) { return []byte("the-same-picture"), nil }
+
+// A deterministic reader given the same picture returns the same wrong code.
+// After a rejection, the SAME image must go to a different reader, not back to
+// the one that just failed (2026-09-29: svtrv2 read "v91SR" three times).
+func TestSolver_sameImageAfterRejectionGetsSecondOpinion(t *testing.T) {
+	svtr := &fakeRec{name: "svtrv2", seq: seq("WRONG", nil)}
+	ocr := &fakeRec{name: "ocrspace", seq: seq("RIGHT", nil)}
+	s := NewOCRSolver([]OCRTier{{"svtrv2", svtr, 5}, {"ocrspace", ocr, 5}}, sameImg, nil, nil)
+	code, err := s.Solve(context.Background())
+	if err != nil || code != "WRONG" {
+		t.Fatalf("first read: %q %v", code, err)
+	}
+	s.Invalidate(code)
+	code, err = s.Solve(context.Background())
+	if err != nil || code != "RIGHT" {
+		t.Fatalf("second read: %q %v, want the second reader's answer", code, err)
+	}
+	if svtr.calls != 1 || ocr.calls != 1 {
+		t.Fatalf("svtrv2 calls=%d ocrspace calls=%d, want 1 and 1 (never re-read the same image with svtrv2)", svtr.calls, ocr.calls)
+	}
+}
+
+// Once every reader has failed on this exact image, re-reading is pointless:
+// the solver reports ErrSameImage so the caller can fetch a new challenge.
+func TestSolver_sameImageAllReadersTriedReturnsErrSameImage(t *testing.T) {
+	svtr := &fakeRec{name: "svtrv2", seq: seq("WRONG", nil)}
+	s := NewOCRSolver([]OCRTier{{"svtrv2", svtr, 5}}, sameImg, nil, nil)
+	code, _ := s.Solve(context.Background())
+	s.Invalidate(code)
+	if _, err := s.Solve(context.Background()); !errors.Is(err, ErrSameImage) {
+		t.Fatalf("err = %v, want ErrSameImage", err)
+	}
+	if svtr.calls != 1 {
+		t.Fatalf("svtrv2 calls = %d, want 1", svtr.calls)
+	}
+}
+
+// A genuinely new picture is read by the current reader as normal.
+func TestSolver_newImageIsReadByCurrentReader(t *testing.T) {
+	n := 0
+	fresh := func() ([]byte, error) { n++; return []byte(fmt.Sprintf("picture-%d", n)), nil }
+	svtr := &fakeRec{name: "svtrv2", seq: seq("WRONG", nil)}
+	ocr := &fakeRec{name: "ocrspace", seq: seq("RIGHT", nil)}
+	s := NewOCRSolver([]OCRTier{{"svtrv2", svtr, 5}, {"ocrspace", ocr, 5}}, fresh, nil, nil)
+	code, _ := s.Solve(context.Background())
+	s.Invalidate(code)
+	if _, err := s.Solve(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if svtr.calls != 2 || ocr.calls != 0 {
+		t.Fatalf("svtrv2 calls=%d ocrspace calls=%d, want 2 and 0", svtr.calls, ocr.calls)
+	}
+}
+
+func TestSolver_attemptLogIncludesImageFingerprint(t *testing.T) {
+	buf := captureLog(t)
+	svtr := &fakeRec{name: "svtrv2", seq: seq("CODE1", nil)}
+	s := NewOCRSolver([]OCRTier{{"svtrv2", svtr, 5}}, sameImg, nil, nil)
+	if _, err := s.Solve(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(buf.String(), "img="+imageFingerprint([]byte("the-same-picture"))) {
+		t.Fatalf("attempt log %q lacks the image fingerprint", buf.String())
 	}
 }
