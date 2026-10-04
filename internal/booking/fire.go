@@ -25,6 +25,11 @@ import (
 // is single-threaded at the point it would be set, so no concurrent writers.
 var captchaSubmitCap = 4
 
+// maxCaptchaReloads bounds how many times one search reloads its page because
+// REBOKS kept serving a picture every reader already failed on. Separate from
+// captchaSubmitCap, which is sized for real answers (OCR budget + human tries).
+const maxCaptchaReloads = 3
+
 // SetCaptchaSubmitCap overrides the captcha submit-loop bound. n <= 0 is ignored.
 func SetCaptchaSubmitCap(n int) {
 	if n > 0 {
@@ -209,7 +214,8 @@ func searchWithCaptcha(ctx context.Context, sr searcher, solver notify.CaptchaSo
 		}
 	}
 	tSolve := time.Now()
-	for attempt := 1; attempt <= captchaSubmitCap && reboks.IsCaptchaPage(html); attempt++ {
+	reloads := 0
+	for submits := 0; submits < captchaSubmitCap && reboks.IsCaptchaPage(html); {
 		if cerr := ctx.Err(); cerr != nil {
 			return nil, "", cerr
 		}
@@ -217,8 +223,13 @@ func searchWithCaptcha(ctx context.Context, sr searcher, solver notify.CaptchaSo
 		if errors.Is(serr, notify.ErrSameImage) {
 			// REBOKS kept serving a picture every reader has already failed on;
 			// re-reading it cannot help. Reload the search page for a new
-			// challenge. Counts as an attempt, so captchaSubmitCap still bounds it.
-			log.Printf("captcha: same picture after every reader failed — reloading the search page for a new challenge")
+			// challenge. Reloads have their own bound (maxCaptchaReloads) so they
+			// never eat the submissions captchaSubmitCap was sized for.
+			if reloads >= maxCaptchaReloads {
+				return nil, "", fmt.Errorf("captcha: picture still repeated after %d reloads", maxCaptchaReloads)
+			}
+			reloads++
+			log.Printf("captcha: same picture after every reader failed — reloading the search page for a new challenge (%d/%d)", reloads, maxCaptchaReloads)
 			if html, err = sr.GetHTML(searchURL); err != nil {
 				return nil, "", err
 			}
@@ -237,6 +248,7 @@ func searchWithCaptcha(ctx context.Context, sr searcher, solver notify.CaptchaSo
 		form.Set("csrf_test_name", freshCSRF)
 		form.Set("captcha_response", code)
 		html, err = sr.PostHTML(searchURL, form)
+		submits++
 		if err != nil {
 			return nil, "", err
 		}

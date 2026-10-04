@@ -365,3 +365,60 @@ func TestSearchWithCaptcha_reloadsPageWhenImageIsStuck(t *testing.T) {
 		t.Fatalf("rows=%d gets=%d posts=%d, want 1 row after one rejected submit and one reload", len(slots), r.gets, r.posts)
 	}
 }
+
+// alwaysCaptchaSearcher never clears the captcha, counting GETs and POSTs.
+type alwaysCaptchaSearcher struct {
+	fakeSearcher
+	gets, posts int
+}
+
+func (a *alwaysCaptchaSearcher) GetHTML(path string) (string, error) {
+	a.gets++
+	return captchaPageHTML, nil
+}
+
+func (a *alwaysCaptchaSearcher) PostHTML(path string, form url.Values) (string, error) {
+	a.posts++
+	return captchaPageHTML, nil
+}
+
+// alternatingStuckSolver answers, then reports the picture stuck, and repeats.
+type alternatingStuckSolver struct{ calls int }
+
+func (s *alternatingStuckSolver) Solve(ctx context.Context) (string, error) {
+	s.calls++
+	if s.calls%2 == 0 {
+		return "", notify.ErrSameImage
+	}
+	return "WRONG", nil
+}
+func (s *alternatingStuckSolver) Invalidate(code string) {}
+func (s *alternatingStuckSolver) Confirm(code string)    {}
+
+// Codex P1 on #54: reloads must not use up the submission budget, or the
+// answers it was sized for (OCR budget + human attempts) never get submitted.
+func TestSearchWithCaptcha_reloadsDoNotConsumeSubmitBudget(t *testing.T) {
+	a := &alwaysCaptchaSearcher{}
+	_, _, err := searchWithCaptcha(context.Background(), a, &alternatingStuckSolver{}, "/search?x=1")
+	if err == nil {
+		t.Fatal("want an error: the captcha never clears")
+	}
+	if a.posts != captchaSubmitCap {
+		t.Fatalf("posts = %d, want %d (every submission slot used for an answer)", a.posts, captchaSubmitCap)
+	}
+	if reloads := a.gets - 1; reloads != captchaSubmitCap-1 || reloads > maxCaptchaReloads {
+		t.Fatalf("reloads = %d, want %d and at most %d", reloads, captchaSubmitCap-1, maxCaptchaReloads)
+	}
+}
+
+// Reloads have their own bound, so a picture that never changes cannot loop.
+func TestSearchWithCaptcha_reloadsAreBounded(t *testing.T) {
+	a := &alwaysCaptchaSearcher{}
+	_, _, err := searchWithCaptcha(context.Background(), a, &stuckImageSolver{}, "/search?x=1")
+	if err == nil {
+		t.Fatal("want an error once reloads are used up")
+	}
+	if a.posts != 1 || a.gets-1 != maxCaptchaReloads {
+		t.Fatalf("posts=%d reloads=%d, want 1 and %d", a.posts, a.gets-1, maxCaptchaReloads)
+	}
+}
