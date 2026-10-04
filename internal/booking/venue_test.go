@@ -140,6 +140,7 @@ func TestUnmatchedVenues_reportsTypos(t *testing.T) {
 type scriptedSearcher struct {
 	fakeSearcher
 	pages     []string
+	errs      []error // errs[i], when non-nil, is returned by the i-th search
 	gets      int
 	addOK     bool
 	addResult string
@@ -151,7 +152,11 @@ func (s *scriptedSearcher) GetHTML(path string) (string, error) {
 	if s.gets < len(s.pages) {
 		p = s.pages[s.gets]
 	}
+	i := s.gets
 	s.gets++
+	if i < len(s.errs) && s.errs[i] != nil {
+		return "", s.errs[i]
+	}
 	return p, nil
 }
 
@@ -203,6 +208,10 @@ func TestFireVenueGroup_oneSearchOneAddAcrossCourts(t *testing.T) {
 	if res.Parsed != 5 || res.Posted != 3 {
 		t.Fatalf("parsed=%d posted=%d, want 5 and 3", res.Parsed, res.Posted)
 	}
+	// Courts 4, 5 and 9 appear in the rows; 4 and 5 are members.
+	if res.RowCourts != 3 || res.MatchedCourts != 2 {
+		t.Fatalf("rowCourts=%d matchedCourts=%d, want 3 and 2", res.RowCourts, res.MatchedCourts)
+	}
 }
 
 func TestFireVenueGroup_retriesOnceOnBrokenPage(t *testing.T) {
@@ -212,6 +221,18 @@ func TestFireVenueGroup_retriesOnceOnBrokenPage(t *testing.T) {
 	}
 	if s.gets != 2 || s.addCalls != 1 {
 		t.Fatalf("searches=%d adds=%d, want one retry then one add", s.gets, s.addCalls)
+	}
+}
+
+func TestFireVenueGroup_noMemberNameMatchesIsVisible(t *testing.T) {
+	m := []shot{vshot(testISO, tennisVenue, tennisAct, "Tennis Court 04", "52", 4, 19)}
+	s := &scriptedSearcher{pages: []string{tennisVenueHTML}, addOK: true}
+	res, err := fireVenueGroup(context.Background(), s, noopSolver{}, "/search?x=1", "fallback", m, false)
+	if err != nil || s.addCalls != 0 {
+		t.Fatalf("err=%v adds=%d, want nothing added", err, s.addCalls)
+	}
+	if res.Parsed != 5 || res.RowCourts != 3 || res.MatchedCourts != 0 {
+		t.Fatalf("parsed=%d rowCourts=%d matchedCourts=%d, want 5, 3, 0", res.Parsed, res.RowCourts, res.MatchedCourts)
 	}
 }
 

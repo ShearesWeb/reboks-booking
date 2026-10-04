@@ -535,8 +535,11 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 		if len(sh.Members) > 0 {
 			searchURL := reboks.BuildSearchURL(s, sh.IDs, sh.Human, sh.Human, c.CSRF())
 			res, ferr := fireVenueGroup(ctx, c, solver, searchURL, sh.Fallback, sh.Members, dryRun)
-			log.Printf("  venue-search [%s %s]: %d court(s), parsed %d row(s), posting %d, +%.1fs after fire",
-				sh.Group.Venue, sh.ISO, len(sh.Members), res.Parsed, res.Posted, time.Since(fireAt).Seconds())
+			log.Printf("  venue-search [%s %s]: %d court(s), parsed %d row(s) on %d court(s) (%d matched), posting %d, +%.1fs after fire",
+				sh.Group.Venue, sh.ISO, len(sh.Members), res.Parsed, res.RowCourts, res.MatchedCourts, res.Posted, time.Since(fireAt).Seconds())
+			if res.Parsed > 0 && res.MatchedCourts == 0 {
+				log.Printf("  WARN venue-search [%s %s]: rows returned but no court name matched the schedule — check sub_venue spelling", sh.Group.Venue, sh.ISO)
+			}
 			if ferr != nil {
 				log.Printf("  %s %s: %v", sh.Group.Venue, sh.ISO, ferr)
 				return false

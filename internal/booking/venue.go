@@ -112,6 +112,11 @@ type venueResult struct {
 	Added  map[string]map[int]bool // sub-venue -> hours added to the cart
 	Parsed int
 	Posted int
+	// RowCourts is how many distinct court names the parsed rows carry;
+	// MatchedCourts is how many of those are member courts. Parsed > 0 with
+	// MatchedCourts == 0 means the search-table names differ from the schedule.
+	RowCourts     int
+	MatchedCourts int
 }
 
 // fireVenueGroup books a venue shot's members with ONE search (court filter
@@ -145,7 +150,17 @@ func fireVenueGroup(ctx context.Context, sr searcher, solver notify.CaptchaSolve
 		params = fallbackParams
 	}
 	logFireDiag(searchURL, slots, inWin, result, params)
-	res := venueResult{Parsed: len(slots), Posted: len(inWin)}
+	rowCourts := map[string]bool{}
+	matched := 0
+	for _, sl := range slots {
+		if !rowCourts[sl.SubVenue] {
+			rowCourts[sl.SubVenue] = true
+			if _, ok := wantedBySub[sl.SubVenue]; ok {
+				matched++
+			}
+		}
+	}
+	res := venueResult{Parsed: len(slots), Posted: len(inWin), RowCourts: len(rowCourts), MatchedCourts: matched}
 	if broken {
 		return res, fmt.Errorf("venue search: response was not a booking page after one retry")
 	}
