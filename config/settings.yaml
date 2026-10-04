@@ -8,10 +8,9 @@ group_two: "Other Sports Activity"
 
 # Dates the bot must NOT book (inclusive ranges, YYYY-MM-DD). Applies to the 09:00
 # target date AND every 12:00 catch-up date; a blacked-out date is not searched.
-# CONFIRM: these are an INFERENCE of the NUS AY2026/27 Semester 1 exam period
-# (exams + study-week buffer), NOT official dates. Verify against the NUS
-# academic calendar / ask the hall coordinator before relying on them.
+# AY2026/27 Semester 1 examination: Sat 21 Nov - Sat 5 Dec 2026 (NUS academic
+# calendar). REBOKS flags hall bookings made inside the exam period.
 blackout_dates:
   - from: "2026-11-21"
     to: "2026-12-05"
-    reason: "NUS Semester 1 examinations (CONFIRM DATES)"
+    reason: "NUS Semester 1 examinations"
