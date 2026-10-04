@@ -422,3 +422,27 @@ func TestSearchWithCaptcha_reloadsAreBounded(t *testing.T) {
 		t.Fatalf("posts=%d reloads=%d, want 1 and %d", a.posts, a.gets-1, maxCaptchaReloads)
 	}
 }
+
+func TestSearchWithCaptchaPage_flagsBrokenPage(t *testing.T) {
+	f := &fakeSearcher{searchHTML: `""`}
+	_, _, broken, err := searchWithCaptchaPage(context.Background(), f, noopSolver{}, "/search?x=1")
+	if err != nil || !broken {
+		t.Fatalf("broken=%v err=%v, want broken=true for an empty body", broken, err)
+	}
+}
+
+func TestSearchWithCaptchaPage_validEmptyBookingPageIsNotBroken(t *testing.T) {
+	f := &fakeSearcher{searchHTML: `<html><select name="group_activity_filter"></select><table></table></html>`}
+	slots, _, broken, err := searchWithCaptchaPage(context.Background(), f, noopSolver{}, "/search?x=1")
+	if err != nil || broken || len(slots) != 0 {
+		t.Fatalf("broken=%v rows=%d err=%v, want a valid page with no slots", broken, len(slots), err)
+	}
+}
+
+func TestSearchWithCaptchaPage_pageWithRowsIsNotBroken(t *testing.T) {
+	f := &fakeSearcher{searchHTML: oneRowSearchHTML}
+	slots, params, broken, err := searchWithCaptchaPage(context.Background(), f, noopSolver{}, "/search?x=1")
+	if err != nil || broken || len(slots) != 1 || params == "" {
+		t.Fatalf("broken=%v rows=%d params=%q err=%v", broken, len(slots), params, err)
+	}
+}
