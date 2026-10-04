@@ -41,8 +41,32 @@ type ocrSolver struct {
 	lastImageHash string
 	tierIdx       int // current tier; >= len(tiers) means OCR exhausted -> human
 	attempts      int // rejections within the current tier
-	humanMode     bool
-	humanCode     string
+	// solvedTier is the tier that produced the cached code (a second opinion
+	// comes from a tier other than tierIdx), so a rejection is charged to the
+	// reader that was actually wrong.
+	solvedTier int
+	// rejects counts rejections per tier during the current challenge; a tier
+	// at its Max is skipped, whether it got there as primary or second opinion.
+	rejects   []int
+	humanMode bool
+	humanCode string
+	// triedBy records, per image fingerprint, which tiers have already read that
+	// exact picture during the current challenge. A deterministic reader given the
+	// same picture returns the same code, so once it has been rejected there is no
+	// point asking that reader again. Reset on Confirm.
+	triedBy map[string]map[int]bool
+}
+
+// ErrSameImage means every OCR reader has already read, and had rejected, this
+// exact captcha picture. Re-reading it cannot help; the caller should fetch a new
+// challenge (reload the search page) and solve again.
+var ErrSameImage = errors.New("captcha: every reader already failed on this exact image")
+
+// imageFingerprint is a short, stable id for a captcha picture, for logs and for
+// spotting that REBOKS served the same picture again.
+func imageFingerprint(img []byte) string {
+	sum := sha256.Sum256(img)
+	return hex.EncodeToString(sum[:])[:8]
 }
 
 // NewOCRSolver builds the cascade solver. Each tier's Max is clamped to >= 1.
@@ -115,6 +139,7 @@ func (s *ocrSolver) ocrSolve(ctx context.Context) (string, error) {
 		return "", err
 	}
 	fetchMs := time.Since(fetchStart).Milliseconds()
+	fp := imageFingerprint(img)
 	for {
 		s.mu.Lock()
 		if s.tierIdx >= len(s.tiers) {
@@ -122,8 +147,28 @@ func (s *ocrSolver) ocrSolve(ctx context.Context) (string, error) {
 			s.mu.Unlock()
 			return s.humanSolve(ctx)
 		}
-		tier := s.tiers[s.tierIdx]
+		idx := s.tierIdx
+		if s.triedBy[fp][idx] {
+			// REBOKS served the same picture this reader already got wrong. Ask a
+			// reader that has not seen it yet; if none is left, say so.
+			alt := -1
+			for j := idx + 1; j < len(s.tiers); j++ {
+				if !s.triedBy[fp][j] && s.rejectsOf(j) < s.tiers[j].Max {
+					alt = j
+					break
+				}
+			}
+			if alt < 0 {
+				s.mu.Unlock()
+				log.Printf("captcha: image %s already failed with every reader — need a new challenge", fp)
+				return "", ErrSameImage
+			}
+			log.Printf("captcha: image %s already failed with %s — second opinion from %s", fp, s.tiers[idx].Name, s.tiers[alt].Name)
+			idx = alt
+		}
+		tier := s.tiers[idx]
 		attempt := s.attempts
+		primary := idx == s.tierIdx
 		s.mu.Unlock()
 
 		recognizeStart := time.Now()
@@ -137,17 +182,55 @@ func (s *ocrSolver) ocrSolve(ctx context.Context) (string, error) {
 		if err != nil {
 			log.Printf("captcha: %s recognizer failed (%v) — advancing to next tier", tier.Name, err)
 			s.mu.Lock()
-			s.tierIdx++
-			s.attempts = 0
+			if primary {
+				s.advancePast()
+			} else {
+				s.markTried(fp, idx) // a failed second opinion counts as tried
+			}
 			s.mu.Unlock()
 			continue // retry the SAME image with the next tier
 		}
 		s.mu.Lock()
 		s.solved = code
+		s.solvedTier = idx
+		s.markTried(fp, idx)
 		s.mu.Unlock()
-		log.Printf("captcha: %s attempt %d/%d read %q (fetch=%dms recognize=%dms)", tier.Name, attempt+1, tier.Max, code, fetchMs, recognizeMs)
+		label := fmt.Sprintf("attempt %d/%d", attempt+1, tier.Max)
+		if !primary {
+			label = "second opinion"
+		}
+		log.Printf("captcha: %s %s read %q (fetch=%dms recognize=%dms img=%s)", tier.Name, label, code, fetchMs, recognizeMs, fp)
 		return code, nil
 	}
+}
+
+// rejectsOf is tier idx's rejection count this challenge. Caller holds s.mu.
+func (s *ocrSolver) rejectsOf(idx int) int {
+	if idx < len(s.rejects) {
+		return s.rejects[idx]
+	}
+	return 0
+}
+
+// advancePast moves the cascade to the next tier that still has budget,
+// skipping tiers already spent on second opinions. Caller holds s.mu.
+func (s *ocrSolver) advancePast() {
+	s.tierIdx++
+	for s.tierIdx < len(s.tiers) && s.rejectsOf(s.tierIdx) >= s.tiers[s.tierIdx].Max {
+		s.tierIdx++
+	}
+	s.attempts = s.rejectsOf(s.tierIdx)
+}
+
+// markTried records that tier idx has read the picture fp. Caller holds s.mu.
+func (s *ocrSolver) markTried(fp string, idx int) {
+	if s.triedBy == nil {
+		s.triedBy = map[string]map[int]bool{}
+	}
+	if s.triedBy[fp] == nil {
+		s.triedBy[fp] = map[int]bool{}
+	}
+	s.triedBy[fp][idx] = true
 }
 
 // humanSolve DMs the captcha image to each fallback recipient (deduped by image
@@ -221,7 +304,7 @@ func (s *ocrSolver) humanSolve(ctx context.Context) (string, error) {
 // tier flips to human mode.
 func (s *ocrSolver) Invalidate(code string) {
 	s.mu.Lock()
-	var humanReject, rejected, advanced, exhausted bool
+	var humanReject, rejected, advanced, exhausted, secondOpinion bool
 	var tierName string
 	if s.solved == code {
 		s.solved = ""
@@ -229,12 +312,22 @@ func (s *ocrSolver) Invalidate(code string) {
 		if s.humanMode {
 			humanReject = true
 		} else {
-			tierName = s.tiers[s.tierIdx].Name
-			s.attempts++
+			t := s.solvedTier
+			if t < 0 || t >= len(s.tiers) {
+				t = s.tierIdx
+			}
+			tierName = s.tiers[t].Name
+			if len(s.rejects) < len(s.tiers) {
+				s.rejects = append(s.rejects, make([]int, len(s.tiers)-len(s.rejects))...)
+			}
+			s.rejects[t]++
 			rejected = true
-			if s.attempts >= s.tiers[s.tierIdx].Max {
-				s.tierIdx++
-				s.attempts = 0
+			if t != s.tierIdx {
+				// A second opinion was wrong: charge its own reader, not the
+				// primary, which has not read anything new.
+				secondOpinion = true
+			} else if s.attempts = s.rejects[t]; s.attempts >= s.tiers[t].Max {
+				s.advancePast()
 				if s.tierIdx >= len(s.tiers) {
 					s.humanMode = true
 					exhausted = true
@@ -250,7 +343,11 @@ func (s *ocrSolver) Invalidate(code string) {
 	case humanReject:
 		log.Printf("captcha: human code %q rejected", code)
 	case rejected:
-		log.Printf("captcha: %s code %q rejected", tierName, code)
+		if secondOpinion {
+			log.Printf("captcha: %s second-opinion code %q rejected", tierName, code)
+		} else {
+			log.Printf("captcha: %s code %q rejected", tierName, code)
+		}
 		if advanced {
 			log.Printf("captcha: %s exhausted — advancing to next OCR tier", tierName)
 		}
@@ -277,6 +374,8 @@ func (s *ocrSolver) Confirm(code string) {
 	s.tierIdx = 0
 	s.attempts = 0
 	s.humanMode = false
+	s.triedBy = nil
+	s.rejects = nil
 	isHuman := s.humanCode == code
 	if isHuman {
 		s.humanCode = ""

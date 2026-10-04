@@ -2,10 +2,12 @@ package reboks
 
 import (
 	"fmt"
+	"log"
 	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/ShearesWeb/reboks-booking/internal/config"
@@ -163,9 +165,22 @@ func FetchCaptchaImage(c *Client, pageHTML string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	abs := base.ResolveReference(rel).String()
-	return c.GetFullURL(abs)
+	abs := base.ResolveReference(rel)
+	// Securimage issues a new code when its image is requested under a new URL
+	// (its own refresh link appends a random value). Re-fetching the page's exact
+	// URL can return the SAME picture, and the deterministic OCR then re-reads the
+	// same wrong code (2026-09-29: "v91SR" three times at 09:00). A unique value
+	// per fetch asks for a genuinely new image; the page's own query is kept.
+	q := abs.Query()
+	q.Set("_r", strconv.FormatInt(time.Now().UnixNano(), 36)+"-"+strconv.FormatUint(captchaFetchSeq.Add(1), 36))
+	abs.RawQuery = q.Encode()
+	log.Printf("captcha: fetching image %s", abs.RequestURI())
+	return c.GetFullURL(abs.String())
 }
+
+// captchaFetchSeq makes each captcha image URL unique even when two fetches land
+// in the same clock tick.
+var captchaFetchSeq atomic.Uint64
 
 // BuildParams constructs the add-to-cart params token from IDs and ISO dates.
 // Format: 732|{activityId}|{venueId}|{isoFrom}|{isoTo}||5|{subVenueId}|| (732,5 constant).

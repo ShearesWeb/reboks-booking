@@ -234,3 +234,37 @@ func TestIsGroupBookingPage(t *testing.T) {
 		t.Fatal("an interstitial without the search form must not be treated as a booking page")
 	}
 }
+
+// REBOKS serves its captcha through Securimage, which issues a NEW code when the
+// image is requested under a new URL (its own refresh link appends a random
+// value). Re-fetching the page's identical URL returned the same picture three
+// times on 2026-09-29, so the deterministic OCR re-read the same wrong code.
+// Every fetch must therefore carry a unique refresh value, keeping the page's
+// own query parameters.
+func TestFetchCaptchaImageRequestsAFreshImageEachTime(t *testing.T) {
+	var seen []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen = append(seen, r.URL.RequestURI())
+		w.Write([]byte("PNG"))
+	}))
+	defer srv.Close()
+	t.Setenv("REBOKS_BASE_URL", srv.URL)
+	c := newTestClient(t, srv)
+	page := `<img src="/securimage/captcha_setup?x=1">`
+	for i := 0; i < 2; i++ {
+		if _, err := FetchCaptchaImage(c, page); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(seen) != 2 {
+		t.Fatalf("requests = %v", seen)
+	}
+	for _, u := range seen {
+		if !strings.HasPrefix(u, "/securimage/captcha_setup?") || !strings.Contains(u, "x=1") {
+			t.Fatalf("request %q lost the page's path or query", u)
+		}
+	}
+	if seen[0] == seen[1] {
+		t.Fatalf("both fetches used %q — the second must ask for a new image", seen[0])
+	}
+}
