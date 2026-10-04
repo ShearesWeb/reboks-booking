@@ -3,6 +3,8 @@ package booking
 import (
 	"testing"
 	"time"
+
+	"github.com/ShearesWeb/reboks-booking/internal/model"
 )
 
 func TestInWindowRows_keepsOnlySlotsWhoseStartHourIsWanted(t *testing.T) {
@@ -109,4 +111,49 @@ func toModelCart(fs []cartFixture) []cartItem {
 		out[i] = cartItem{SubVenue: f.SubVenue, Date: f.Date, TimeFrom: f.From, TimeTo: f.To}
 	}
 	return out
+}
+
+func TestInWindowRowsBySub_keepsOnlyMemberCourtsAtWantedHours(t *testing.T) {
+	slots := []model.Slot{
+		{RowNum: 1, SubVenue: "Tennis Court 4", TimeFrom: "7:00 pm"},
+		{RowNum: 2, SubVenue: "Tennis Court 4", TimeFrom: "8:00 pm"},
+		{RowNum: 3, SubVenue: "Tennis Court 5", TimeFrom: "7:00 pm"},
+		{RowNum: 4, SubVenue: "Tennis Court 9", TimeFrom: "7:00 pm"},  // not a member
+		{RowNum: 5, SubVenue: "Tennis Court 5", TimeFrom: "9:30 pm"},  // off the hour
+		{RowNum: 6, SubVenue: "Tennis Court 5", TimeFrom: "10:00 am"}, // not wanted
+	}
+	wanted := map[string]map[int]bool{
+		"Tennis Court 4": {19: true, 20: true},
+		"Tennis Court 5": {19: true, 20: true, 21: true},
+	}
+	got := inWindowRowsBySub(slots, wanted)
+	var rows []int
+	for _, s := range got {
+		rows = append(rows, s.RowNum)
+	}
+	if len(rows) != 3 || rows[0] != 1 || rows[1] != 2 || rows[2] != 3 {
+		t.Fatalf("kept rows %v, want [1 2 3]", rows)
+	}
+}
+
+// Switching a venue off must be a true rollback: for a single court, the
+// court-aware filter selects exactly what today's per-court filter selects.
+func TestInWindowRowsBySub_matchesPerCourtFilterForOneCourt(t *testing.T) {
+	slots := []model.Slot{
+		{RowNum: 1, SubVenue: "Stadium Field 1", Date: "2026-11-27", TimeFrom: "9:00 pm"},
+		{RowNum: 2, SubVenue: "Stadium Field 1", Date: "2026-11-28", TimeFrom: "10:00 pm"},
+		{RowNum: 3, SubVenue: "Stadium Field 1", Date: "2026-11-27", TimeFrom: "7:00 am"},
+		{RowNum: 4, SubVenue: "Stadium Field 1", Date: "2026-11-27", TimeFrom: "9:30 pm"},
+	}
+	wanted := map[int]bool{21: true, 22: true}
+	a := inWindowRows(slots, wanted)
+	b := inWindowRowsBySub(slots, map[string]map[int]bool{"Stadium Field 1": wanted})
+	if len(a) != len(b) {
+		t.Fatalf("per-court kept %d rows, court-aware kept %d", len(a), len(b))
+	}
+	for i := range a {
+		if a[i].RowNum != b[i].RowNum {
+			t.Fatalf("row %d differs: per-court %d vs court-aware %d", i, a[i].RowNum, b[i].RowNum)
+		}
+	}
 }
