@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"net/url"
+	"sort"
 	"sync"
 	"time"
 
@@ -509,6 +510,19 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 	for _, shots := range shotsByISO {
 		totalShots += len(shots)
 	}
+	venues := venueSearchVenues()
+	if len(venues) > 0 {
+		names := make([]string, 0, len(venues))
+		for v := range venues {
+			names = append(names, v)
+		}
+		sort.Strings(names)
+		log.Printf("venue-search: one search per venue for %q", names)
+		for _, v := range unmatchedVenues(venues, shotsByISO) {
+			log.Printf("venue-search: %q is switched on but no scheduled group uses it (typo or wrong case?)", v)
+		}
+	}
+	fireAt := FireTimestamp(now, s.FireTime)
 	// fireShot runs ONE attempt and reports whether the shot is resolved
 	// (everything wanted secured, or nothing left worth retrying). Hours that
 	// were added are consumed from sh.Wanted, so a partial fill re-queues only
@@ -518,6 +532,20 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 	// flip). Older catch-up dates have been open for days — missing there means
 	// taken, not early.
 	fireShot := func(sh shot) bool {
+		if len(sh.Members) > 0 {
+			searchURL := reboks.BuildSearchURL(s, sh.IDs, sh.Human, sh.Human, c.CSRF())
+			res, ferr := fireVenueGroup(ctx, c, solver, searchURL, sh.Fallback, sh.Members, dryRun)
+			log.Printf("  venue-search [%s %s]: %d court(s), parsed %d row(s), posting %d, +%.1fs after fire",
+				sh.Group.Venue, sh.ISO, len(sh.Members), res.Parsed, res.Posted, time.Since(fireAt).Seconds())
+			if ferr != nil {
+				log.Printf("  %s %s: %v", sh.Group.Venue, sh.ISO, ferr)
+				return false
+			}
+			if applyVenueAdds(sh.Members, res.Added) {
+				return true
+			}
+			return dryRun || sh.ISO != targetISO
+		}
 		searchURL := reboks.BuildSearchURL(s, sh.IDs, sh.Human, sh.Human, c.CSRF())
 		added, ferr := fireGroup(ctx, c, solver, searchURL, sh.Fallback, sh.Wanted, dryRun)
 		if ferr != nil {
@@ -547,7 +575,7 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 		if err := ctx.Err(); err != nil {
 			break
 		}
-		fireDate(shots, fireShot, retries)
+		fireDate(mergeVenueShots(shots, venues), fireShot, retries)
 	}
 	// All shots dispatched; wait for the retry tail before checkout.
 	retries.Drain()
@@ -573,7 +601,7 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 		WaitUntil(ctx, FireTimestamp(now, s.FireTime).Add(secondPassBackoff()))
 		if ctx.Err() == nil {
 			log.Printf("second pass: %d shot(s) unbooked after the first checkout — re-firing to catch the window flip", len(missed))
-			if bookings2, serr := secondPass(ctx, c, missed, fireShot, checkoutRemark, idBySlot); serr != nil {
+			if bookings2, serr := secondPass(ctx, c, mergeVenueShots(missed, venues), fireShot, checkoutRemark, idBySlot); serr != nil {
 				log.Printf("second pass: %v", serr)
 			} else {
 				bookings = append(bookings, bookings2...)
