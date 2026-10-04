@@ -138,7 +138,7 @@ func fireVenueGroup(ctx context.Context, sr searcher, solver notify.CaptchaSolve
 			w[h] = true
 		}
 	}
-	inWin := inWindowRowsBySub(slots, wantedBySub)
+	inWin := inWindowRowsBySub(slots, members[0].ISO, wantedBySub)
 	result := buildResultToken(inWin)
 	params := serverParams
 	if params == "" {
