@@ -401,3 +401,62 @@ func TestSolver_attemptLogIncludesImageFingerprint(t *testing.T) {
 		t.Fatalf("attempt log %q lacks the image fingerprint", buf.String())
 	}
 }
+
+// pictures serves the given pictures in order, repeating the last.
+func pictures(names ...string) func() ([]byte, error) {
+	i := 0
+	return func() ([]byte, error) {
+		n := names[min(i, len(names)-1)]
+		i++
+		return []byte(n), nil
+	}
+}
+
+// A rejected second opinion is charged to the reader that gave it, not to the
+// primary (Codex P2 on #54): otherwise repeated pictures exhaust the primary
+// after fewer than Max of its own reads.
+func TestSolver_secondOpinionRejectionChargesItsOwnReader(t *testing.T) {
+	svtr := &fakeRec{name: "svtrv2", seq: seq("WRONG1", nil)}
+	ocr := &fakeRec{name: "ocrspace", seq: seq("WRONG2", nil)}
+	cs := NewOCRSolver([]OCRTier{{"svtrv2", svtr, 5}, {"ocrspace", ocr, 5}}, pictures("A", "A", "B"), nil, nil)
+	s := cs.(*ocrSolver)
+
+	code, _ := s.Solve(context.Background()) // svtrv2 reads A
+	s.Invalidate(code)
+	code, _ = s.Solve(context.Background()) // A again: ocrspace second opinion
+	if code != "WRONG2" {
+		t.Fatalf("second read = %q, want the second opinion", code)
+	}
+	s.Invalidate(code)
+
+	if s.attempts != 1 || s.tierIdx != 0 {
+		t.Fatalf("primary attempts=%d tierIdx=%d, want 1 and 0 (only its own read counts)", s.attempts, s.tierIdx)
+	}
+	if got := s.rejectsOf(1); got != 1 {
+		t.Fatalf("ocrspace rejections = %d, want 1", got)
+	}
+}
+
+// A tier that used up its budget on second opinions is skipped when the
+// primary is exhausted, instead of being handed more reads.
+func TestSolver_tierSpentOnSecondOpinionsIsSkipped(t *testing.T) {
+	svtr := &fakeRec{name: "svtrv2", seq: seq("WRONG1", nil)}
+	ocr := &fakeRec{name: "ocrspace", seq: seq("WRONG2", nil)}
+	// Picture A twice (primary, then second opinion), then fresh pictures.
+	cs := NewOCRSolver([]OCRTier{{"svtrv2", svtr, 3}, {"ocrspace", ocr, 1}}, pictures("A", "A", "B", "C", "D"), nil, nil)
+	s := cs.(*ocrSolver)
+
+	for i := 0; i < 4; i++ { // svtrv2 A, ocrspace A, svtrv2 B, svtrv2 C
+		code, err := s.Solve(context.Background())
+		if err != nil {
+			t.Fatalf("solve %d: %v", i, err)
+		}
+		s.Invalidate(code)
+	}
+	if ocr.calls != 1 {
+		t.Fatalf("ocrspace calls = %d, want 1 (its whole budget, as a second opinion)", ocr.calls)
+	}
+	if !s.humanMode || s.tierIdx < len(s.tiers) {
+		t.Fatalf("humanMode=%v tierIdx=%d, want human mode: svtrv2 used 3/3, ocrspace 1/1", s.humanMode, s.tierIdx)
+	}
+}
