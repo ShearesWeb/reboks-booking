@@ -49,6 +49,10 @@ resource "aws_ecs_task_definition" "bot" {
         # fires concurrently with that GET, not during the OCR dead time. Kept at
         # 0 pending a corrected design (warm strictly during the OCR window).
         { name = "REBOKS_FIRE_WARM_COUNT", value = "0" },
+        # One search per venue (docs/superpowers/specs/2026-09-29-one-search-per-venue-design.md):
+        # these venues' courts are searched with ONE empty-court-filter search and
+        # booked with ONE add-to-cart. Empty = per-court everywhere (rollback).
+        { name = "REBOKS_VENUE_SEARCH", value = "Kent Ridge - Outdoor Tennis Courts" },
         # Selects the runtime OCR tier. With the sidecar as a START (not HEALTHY)
         # dependency, flipping this to "ocrspace" is a genuine env-only rollback:
         # a bad sidecar degrades through the cascade instead of blocking the bot.
