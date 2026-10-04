@@ -1,6 +1,8 @@
 package booking
 
 import (
+	"context"
+	"sync/atomic"
 	"testing"
 
 	"github.com/ShearesWeb/reboks-booking/internal/model"
@@ -130,5 +132,152 @@ func TestUnmatchedVenues_reportsTypos(t *testing.T) {
 	got := unmatchedVenues(map[string]bool{tennisVenue: true, "Kent Ridge - outdoor tennis courts": true}, byISO)
 	if len(got) != 1 || got[0] != "Kent Ridge - outdoor tennis courts" {
 		t.Fatalf("got %v, want only the mis-cased name", got)
+	}
+}
+
+// scriptedSearcher returns pages[i] on the i-th search (the last page repeats)
+// and records the add-to-cart call.
+type scriptedSearcher struct {
+	fakeSearcher
+	pages     []string
+	gets      int
+	addOK     bool
+	addResult string
+	addParams string
+}
+
+func (s *scriptedSearcher) GetHTML(path string) (string, error) {
+	p := s.pages[len(s.pages)-1]
+	if s.gets < len(s.pages) {
+		p = s.pages[s.gets]
+	}
+	s.gets++
+	return p, nil
+}
+
+func (s *scriptedSearcher) AddToCart(result, params string) (bool, error) {
+	atomic.AddInt32(&s.addCalls, 1)
+	s.addResult, s.addParams = result, params
+	return s.addOK, nil
+}
+
+// Row 4 is a court we did not ask for; row 5 is a 9:30pm (off the hour) start.
+const tennisVenueHTML = `<html><body>
+<select name="group_activity_filter"></select>
+<input type="hidden" id="params" value="732|266|6|2026-11-20|2026-11-20||5|||"/>
+<table>
+<tr><td>1</td><td>Kent Ridge - Outdoor Tennis Courts</td><td>Tennis Court 4</td><td>2026-11-20</td><td>7:00 pm</td><td>8:00 pm</td></tr>
+<tr><td>2</td><td>Kent Ridge - Outdoor Tennis Courts</td><td>Tennis Court 4</td><td>2026-11-20</td><td>8:00 pm</td><td>9:00 pm</td></tr>
+<tr><td>3</td><td>Kent Ridge - Outdoor Tennis Courts</td><td>Tennis Court 5</td><td>2026-11-20</td><td>7:00 pm</td><td>8:00 pm</td></tr>
+<tr><td>4</td><td>Kent Ridge - Outdoor Tennis Courts</td><td>Tennis Court 9</td><td>2026-11-20</td><td>7:00 pm</td><td>8:00 pm</td></tr>
+<tr><td>5</td><td>Kent Ridge - Outdoor Tennis Courts</td><td>Tennis Court 5</td><td>2026-11-20</td><td>9:30 pm</td><td>10:30 pm</td></tr>
+</table></body></html>`
+
+const emptyBookingPageHTML = `<html><select name="group_activity_filter"></select><table></table></html>`
+
+func tennisMembers() []shot {
+	return []shot{
+		vshot(testISO, tennisVenue, tennisAct, "Tennis Court 4", "52", 4, 19, 20),
+		vshot(testISO, tennisVenue, tennisAct, "Tennis Court 5", "53", 4, 19, 20),
+	}
+}
+
+func TestFireVenueGroup_oneSearchOneAddAcrossCourts(t *testing.T) {
+	s := &scriptedSearcher{pages: []string{tennisVenueHTML}, addOK: true}
+	res, err := fireVenueGroup(context.Background(), s, noopSolver{}, "/search?x=1", "fallback", tennisMembers(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.gets != 1 || s.addCalls != 1 {
+		t.Fatalf("searches=%d adds=%d, want exactly 1 and 1", s.gets, s.addCalls)
+	}
+	if s.addResult != "1|2|3" {
+		t.Fatalf("add result %q, want \"1|2|3\" (never the unwanted court or the 9:30pm row)", s.addResult)
+	}
+	if s.addParams != "732|266|6|2026-11-20|2026-11-20||5|||" {
+		t.Fatalf("add params %q, want the server's blank-court token", s.addParams)
+	}
+	if !res.Added["Tennis Court 4"][19] || !res.Added["Tennis Court 4"][20] || !res.Added["Tennis Court 5"][19] || res.Added["Tennis Court 5"][20] {
+		t.Fatalf("added = %v", res.Added)
+	}
+	if res.Parsed != 5 || res.Posted != 3 {
+		t.Fatalf("parsed=%d posted=%d, want 5 and 3", res.Parsed, res.Posted)
+	}
+}
+
+func TestFireVenueGroup_retriesOnceOnBrokenPage(t *testing.T) {
+	s := &scriptedSearcher{pages: []string{`""`, tennisVenueHTML}, addOK: true}
+	if _, err := fireVenueGroup(context.Background(), s, noopSolver{}, "/search?x=1", "fallback", tennisMembers(), false); err != nil {
+		t.Fatal(err)
+	}
+	if s.gets != 2 || s.addCalls != 1 {
+		t.Fatalf("searches=%d adds=%d, want one retry then one add", s.gets, s.addCalls)
+	}
+}
+
+func TestFireVenueGroup_doesNotRetryValidEmptyPage(t *testing.T) {
+	s := &scriptedSearcher{pages: []string{emptyBookingPageHTML, tennisVenueHTML}, addOK: true}
+	res, err := fireVenueGroup(context.Background(), s, noopSolver{}, "/search?x=1", "fallback", tennisMembers(), false)
+	if err != nil || s.gets != 1 || s.addCalls != 0 || res.Added != nil {
+		t.Fatalf("err=%v searches=%d adds=%d added=%v, want one search and nothing added", err, s.gets, s.addCalls, res.Added)
+	}
+}
+
+func TestFireVenueGroup_brokenTwiceIsError(t *testing.T) {
+	s := &scriptedSearcher{pages: []string{`""`, `""`}, addOK: true}
+	_, err := fireVenueGroup(context.Background(), s, noopSolver{}, "/search?x=1", "fallback", tennisMembers(), false)
+	if err == nil || s.gets != 2 || s.addCalls != 0 {
+		t.Fatalf("err=%v searches=%d adds=%d, want an error after exactly one retry and no add", err, s.gets, s.addCalls)
+	}
+}
+
+func TestFireVenueGroup_addNotOKAddsNothing(t *testing.T) {
+	s := &scriptedSearcher{pages: []string{tennisVenueHTML}, addOK: false}
+	res, err := fireVenueGroup(context.Background(), s, noopSolver{}, "/search?x=1", "fallback", tennisMembers(), false)
+	if err == nil || res.Added != nil || s.addCalls != 1 {
+		t.Fatalf("err=%v added=%v adds=%d, want an error, nothing added, no retry", err, res.Added, s.addCalls)
+	}
+}
+
+func TestFireVenueGroup_dryRunNeverAdds(t *testing.T) {
+	s := &scriptedSearcher{pages: []string{tennisVenueHTML}, addOK: true}
+	res, err := fireVenueGroup(context.Background(), s, noopSolver{}, "/search?x=1", "fallback", tennisMembers(), true)
+	if err != nil || s.addCalls != 0 || res.Added != nil || res.Posted != 3 {
+		t.Fatalf("err=%v adds=%d added=%v posted=%d", err, s.addCalls, res.Added, res.Posted)
+	}
+}
+
+// A retry or the second pass re-fires a partly booked venue shot: only hours
+// still wanted may be sent.
+func TestFireVenueGroup_sendsOnlyStillWantedHours(t *testing.T) {
+	m := tennisMembers()
+	delete(m[0].Wanted, 19) // Court 4 19:00 already booked
+	s := &scriptedSearcher{pages: []string{tennisVenueHTML}, addOK: true}
+	if _, err := fireVenueGroup(context.Background(), s, noopSolver{}, "/search?x=1", "fallback", m, false); err != nil {
+		t.Fatal(err)
+	}
+	if s.addResult != "2|3" {
+		t.Fatalf("add result %q, want \"2|3\"", s.addResult)
+	}
+}
+
+func TestApplyVenueAdds_crossesOffPerCourt(t *testing.T) {
+	m := tennisMembers()
+	done := applyVenueAdds(m, map[string]map[int]bool{"Tennis Court 4": {19: true, 20: true}, "Tennis Court 5": {19: true}})
+	if done || len(m[0].Wanted) != 0 || len(m[1].Wanted) != 1 || !m[1].Wanted[20] {
+		t.Fatalf("done=%v wanted4=%v wanted5=%v", done, m[0].Wanted, m[1].Wanted)
+	}
+	if !applyVenueAdds(m, map[string]map[int]bool{"Tennis Court 5": {20: true}}) {
+		t.Fatal("want done once every member's Wanted is empty")
+	}
+}
+
+func TestApplyVenueAdds_duplicateCourtBothCrossedOff(t *testing.T) {
+	m := []shot{
+		vshot(testISO, tennisVenue, tennisAct, "Tennis Court 4", "52", 4, 19),
+		vshot(testISO, tennisVenue, tennisAct, "Tennis Court 4", "52", 4, 19),
+	}
+	if !applyVenueAdds(m, map[string]map[int]bool{"Tennis Court 4": {19: true}}) {
+		t.Fatalf("both duplicate members must be crossed off: %v %v", m[0].Wanted, m[1].Wanted)
 	}
 }
