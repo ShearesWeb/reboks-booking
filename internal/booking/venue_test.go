@@ -2,6 +2,8 @@ package booking
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"sync/atomic"
 	"testing"
 
@@ -233,6 +235,48 @@ func TestFireVenueGroup_noMemberNameMatchesIsVisible(t *testing.T) {
 	}
 	if res.Parsed != 5 || res.RowCourts != 3 || res.MatchedCourts != 0 {
 		t.Fatalf("parsed=%d rowCourts=%d matchedCourts=%d, want 5, 3, 0", res.Parsed, res.RowCourts, res.MatchedCourts)
+	}
+}
+
+func TestFireVenueGroup_retriesOnceOnConnectionError(t *testing.T) {
+	s := &scriptedSearcher{pages: []string{"", tennisVenueHTML}, errs: []error{errors.New("connection reset by peer")}, addOK: true}
+	if _, err := fireVenueGroup(context.Background(), s, noopSolver{}, "/search?x=1", "fallback", tennisMembers(), false); err != nil {
+		t.Fatal(err)
+	}
+	if s.gets != 2 || s.addCalls != 1 {
+		t.Fatalf("searches=%d adds=%d, want one retry then one add", s.gets, s.addCalls)
+	}
+}
+
+func TestFireVenueGroup_connectionErrorTwiceIsErrorAfterOneRetry(t *testing.T) {
+	boom := errors.New("connection refused")
+	s := &scriptedSearcher{pages: []string{""}, errs: []error{boom, boom, boom}, addOK: true}
+	_, err := fireVenueGroup(context.Background(), s, noopSolver{}, "/search?x=1", "fallback", tennisMembers(), false)
+	if err == nil || s.gets != 2 || s.addCalls != 0 {
+		t.Fatalf("err=%v searches=%d adds=%d, want an error after exactly one retry and no add", err, s.gets, s.addCalls)
+	}
+}
+
+func TestFireVenueGroup_doesNotRetryContextErrors(t *testing.T) {
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	cases := []struct {
+		name string
+		ctx  context.Context
+		err  error
+	}{
+		{"cancelled error", context.Background(), fmt.Errorf("get: %w", context.Canceled)},
+		{"deadline error", context.Background(), fmt.Errorf("get: %w", context.DeadlineExceeded)},
+		{"cancelled ctx", cancelled, errors.New("transport closed")},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := &scriptedSearcher{pages: []string{tennisVenueHTML}, errs: []error{c.err}, addOK: true}
+			_, err := fireVenueGroup(c.ctx, s, noopSolver{}, "/search?x=1", "fallback", tennisMembers(), false)
+			if err == nil || s.gets > 1 || s.addCalls != 0 {
+				t.Fatalf("err=%v searches=%d adds=%d, want an error, no retry, no add", err, s.gets, s.addCalls)
+			}
+		})
 	}
 }
 
