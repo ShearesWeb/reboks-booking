@@ -20,6 +20,11 @@ type shot struct {
 	IDs      model.ReboksIDs
 	Fallback string       // BuildParams(IDs, iso, iso)
 	Wanted   map[int]bool // per-(date,group) hours still needed; own copy, never the shared Group.Hours
+	// Members is set only on a venue shot (see mergeVenueShots): the per-court
+	// shots it searches and books for in one request. Their Wanted maps are the
+	// same maps as the original shots', so crossing an hour off here is visible
+	// everywhere else (collectMissedShots, requeueUncheckedOut, the summary).
+	Members []shot
 }
 
 // buildShots resolves catalog ids for each (date, group) up front (pure, no
