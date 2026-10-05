@@ -2,7 +2,6 @@ package booking
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -122,17 +121,17 @@ type venueResult struct {
 
 // fireVenueGroup books a venue shot's members with ONE search (court filter
 // empty) and ONE add-to-cart. A response that is not a booking page at all is
-// retried once, as is a fast non-context connection error; a valid page with no
+// retried once, as is any request error while the run is live; a valid page with no
 // free slots is not. A non-OK add is not
 // retried (it may have partly landed; checkout's prune reconciles the cart).
 // In dry-run it searches and logs but never adds.
 func fireVenueGroup(ctx context.Context, sr searcher, solver notify.CaptchaSolver, searchURL, fallbackParams string, members []shot, dryRun bool) (venueResult, error) {
 	slots, serverParams, broken, err := searchWithCaptchaPage(ctx, sr, solver, searchURL)
-	// One immediate retry, never more: on a non-booking page, or on a fast
-	// non-context transport error (connection reset/refused). Context errors
-	// mean the run is ending and are never retried.
-	if (err == nil && broken) || (err != nil && ctx.Err() == nil &&
-		!errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded)) {
+	// One immediate retry, never more: on a non-booking page, or on any request
+	// error while the run is still live. Only the run's own ctx says the run is
+	// ending: the HTTP client's per-request timeout also reports
+	// context.DeadlineExceeded, and that one must be retried.
+	if (err == nil && broken) || (err != nil && ctx.Err() == nil) {
 		slots, serverParams, broken, err = searchWithCaptchaPage(ctx, sr, solver, searchURL)
 	}
 	if err != nil {

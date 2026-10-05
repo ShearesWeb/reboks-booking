@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/ShearesWeb/reboks-booking/internal/model"
 )
@@ -257,22 +258,36 @@ func TestFireVenueGroup_connectionErrorTwiceIsErrorAfterOneRetry(t *testing.T) {
 	}
 }
 
-func TestFireVenueGroup_doesNotRetryContextErrors(t *testing.T) {
+// A request-level timeout (the HTTP client's 30s cap) reports itself as
+// context.DeadlineExceeded even though the run is still live, so it must get
+// the immediate retry like any other transport error (Codex P2 on #56).
+func TestFireVenueGroup_retriesRequestTimeoutWhileRunIsLive(t *testing.T) {
+	for _, reqErr := range []error{
+		fmt.Errorf("get: %w", context.DeadlineExceeded),
+		fmt.Errorf("get: %w", context.Canceled),
+	} {
+		t.Run(reqErr.Error(), func(t *testing.T) {
+			s := &scriptedSearcher{pages: []string{"", tennisVenueHTML}, errs: []error{reqErr}, addOK: true}
+			if _, err := fireVenueGroup(context.Background(), s, noopSolver{}, "/search?x=1", "fallback", tennisMembers(), false); err != nil {
+				t.Fatal(err)
+			}
+			if s.gets != 2 || s.addCalls != 1 {
+				t.Fatalf("searches=%d adds=%d, want one retry then one add", s.gets, s.addCalls)
+			}
+		})
+	}
+}
+
+// Only the run ending (its own ctx cancelled or past its deadline) skips the retry.
+func TestFireVenueGroup_doesNotRetryWhenRunIsOver(t *testing.T) {
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
-	cases := []struct {
-		name string
-		ctx  context.Context
-		err  error
-	}{
-		{"cancelled error", context.Background(), fmt.Errorf("get: %w", context.Canceled)},
-		{"deadline error", context.Background(), fmt.Errorf("get: %w", context.DeadlineExceeded)},
-		{"cancelled ctx", cancelled, errors.New("transport closed")},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			s := &scriptedSearcher{pages: []string{tennisVenueHTML}, errs: []error{c.err}, addOK: true}
-			_, err := fireVenueGroup(c.ctx, s, noopSolver{}, "/search?x=1", "fallback", tennisMembers(), false)
+	expired, cancel2 := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancel2()
+	for name, ctx := range map[string]context.Context{"cancelled run": cancelled, "expired run": expired} {
+		t.Run(name, func(t *testing.T) {
+			s := &scriptedSearcher{pages: []string{tennisVenueHTML}, errs: []error{errors.New("transport closed")}, addOK: true}
+			_, err := fireVenueGroup(ctx, s, noopSolver{}, "/search?x=1", "fallback", tennisMembers(), false)
 			if err == nil || s.gets > 1 || s.addCalls != 0 {
 				t.Fatalf("err=%v searches=%d adds=%d, want an error, no retry, no add", err, s.gets, s.addCalls)
 			}
