@@ -1,6 +1,7 @@
 package booking
 
 import (
+	"log"
 	"time"
 
 	"github.com/ShearesWeb/reboks-booking/internal/config"
@@ -40,4 +41,19 @@ func blackoutReason(reason string) string {
 		return "no reason given"
 	}
 	return reason
+}
+
+// BlackedOutSummary returns the run's summary when every date in its window
+// falls inside a blackout range, and nil when any date is bookable. Callers
+// check it before logging in or connecting to the DB, so a deliberately
+// skipped run needs no external dependency.
+func BlackedOutSummary(now time.Time, s config.Settings, dryRun bool) *Summary {
+	target := CalcTargetDate(now, s.BookingWindowDays)
+	window, _ := filterBlackout(BuildWindow(target, s.CatchupDays), s.BlackoutDates)
+	if len(window) > 0 {
+		return nil
+	}
+	log.Printf("blackout: every date in the window (target %s) is blacked out — nothing to book",
+		target.Format("2006-01-02"))
+	return &Summary{DryRun: dryRun, Target: target.Format("2006-01-02"), AllBlackedOut: true}
 }

@@ -79,3 +79,22 @@ func TestComposeSummaryAllBlackedOut(t *testing.T) {
 		t.Errorf("msg = %q", msg)
 	}
 }
+
+// The caller decides a fully blacked-out run before any login or DB setup, so
+// an outage during finals can't turn a deliberately skipped run into a failure
+// (Codex P2 on #55).
+func TestBlackedOutSummary(t *testing.T) {
+	now := time.Date(2026, 10, 1, 8, 55, 0, 0, sgt())
+	all := config.Settings{BookingWindowDays: 62, CatchupDays: 7,
+		BlackoutDates: []config.BlackoutRange{rng("2000-01-01", "2999-12-31", "exams")}}
+	sum := BlackedOutSummary(now, all, false)
+	if sum == nil || !sum.AllBlackedOut || sum.Target != "2026-12-02" {
+		t.Fatalf("summary = %+v, want AllBlackedOut for target 2026-12-02", sum)
+	}
+
+	partial := all
+	partial.BlackoutDates = []config.BlackoutRange{rng("2026-12-01", "2026-12-02", "exams")}
+	if sum := BlackedOutSummary(now, partial, false); sum != nil {
+		t.Fatalf("summary = %+v, want nil: some window dates are bookable", sum)
+	}
+}

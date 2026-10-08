@@ -335,8 +335,8 @@ func fireDate(shots []shot, fire func(sh shot) bool, retries *retryQueue) {
 // Run is the live-fire orchestration, split into a serial pre-warm phase and a
 // concurrent hot path at fire time.
 func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settings, ix *config.CatalogIndex, solver notify.CaptchaSolver, schedulesDir string, dryRun bool) (*Summary, error) {
-	// The window is computed first so a fully blacked-out run can exit cleanly
-	// before logging in to REBOKS or loading anything.
+	// The window is computed first so a fully blacked-out run exits before any
+	// REBOKS call. runBook makes the same check earlier, before login and DB.
 	now := time.Now()
 	target := CalcTargetDate(now, s.BookingWindowDays)
 	window, skippedDates := filterBlackout(BuildWindow(target, s.CatchupDays), s.BlackoutDates)
@@ -344,9 +344,7 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 		log.Printf("blackout: skipping %s (%s)", sk.Date.Format("2006-01-02"), blackoutReason(sk.Reason))
 	}
 	if len(window) == 0 {
-		log.Printf("blackout: every date in the window (target %s) is blacked out — nothing to book",
-			target.Format("2006-01-02"))
-		return &Summary{DryRun: dryRun, Target: target.Format("2006-01-02"), AllBlackedOut: true}, nil
+		return BlackedOutSummary(now, s, dryRun), nil
 	}
 
 	// ================= PRE-WARM (serial, before fire) =================
