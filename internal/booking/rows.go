@@ -106,3 +106,22 @@ func singleSchedulesFromCart(items []model.CartItem, idBySlot map[slotKey]int) (
 	}
 	return out, nil
 }
+
+// inWindowRowsBySub is inWindowRows for a venue search that returns every
+// court: a row is kept only if its court is one we asked for AND its real start
+// hour is on the hour and still wanted by that court, and its date is iso.
+// Unlike the per-court inWindowRows, this must pin the date: the venue search
+// spans every court, an empty-court search has been seen to return the whole
+// booking window, and a stray-date row would be posted and wrongly cross an
+// hour off today's member. For one court and one date it selects exactly what
+// the per-court path selects.
+func inWindowRowsBySub(slots []model.Slot, iso string, wantedBySub map[string]map[int]bool) []model.Slot {
+	out := make([]model.Slot, 0, len(slots))
+	for _, s := range slots {
+		h, onHour, err := hourOf(s.TimeFrom)
+		if err == nil && onHour && s.Date == iso && wantedBySub[s.SubVenue][h] {
+			out = append(out, s)
+		}
+	}
+	return out
+}

@@ -171,11 +171,11 @@ func takeSearchesPeak() int32 { return atomic.SwapInt32(&searchesPeak, 0) }
 // alongside the peak so the two are read together.
 func searchConcurrencyCap() int { return cap(searchSem) }
 
-// searchWithCaptcha GETs searchURL; on a captcha page it solves via the shared
+// searchWithCaptchaPage GETs searchURL; on a captcha page it solves via the shared
 // solver and POSTs the resubmit (captcha resubmit is POST, per the INVARIANT),
 // re-arming the solver on a still-captcha page. Returns parsed slots + the
 // page's add-to-cart params token.
-func searchWithCaptcha(ctx context.Context, sr searcher, solver notify.CaptchaSolver, searchURL string) (slots []reboksSlot, paramsToken string, err error) {
+func searchWithCaptchaPage(ctx context.Context, sr searcher, solver notify.CaptchaSolver, searchURL string) (slots []reboksSlot, paramsToken string, broken bool, err error) {
 	// Global concurrency cap: acquire a slot before hitting REBOKS so the burst
 	// never outruns the server's rate limit (an unbounded blast snowballs latency
 	// 300ms -> 6s). ctx-aware so a cancelled run doesn't block on a full semaphore;
@@ -184,7 +184,7 @@ func searchWithCaptcha(ctx context.Context, sr searcher, solver notify.CaptchaSo
 	case searchSem <- struct{}{}:
 		defer func() { <-searchSem }()
 	case <-ctx.Done():
-		return nil, "", ctx.Err()
+		return nil, "", false, ctx.Err()
 	}
 	updateSearchesPeak(atomic.AddInt32(&searchesInFlight, 1))
 	defer atomic.AddInt32(&searchesInFlight, -1)
@@ -192,7 +192,7 @@ func searchWithCaptcha(ctx context.Context, sr searcher, solver notify.CaptchaSo
 	html, err := sr.GetHTML(searchURL)
 	getMs := time.Since(tGet).Milliseconds()
 	if err != nil {
-		return nil, "", err
+		return nil, "", false, err
 	}
 	// Share the live page HTML with the captcha fetchImage closure — but never
 	// from a cancelled caller (a pre-warm keepalive tick straddling fire time
@@ -217,7 +217,7 @@ func searchWithCaptcha(ctx context.Context, sr searcher, solver notify.CaptchaSo
 	reloads := 0
 	for submits := 0; submits < captchaSubmitCap && reboks.IsCaptchaPage(html); {
 		if cerr := ctx.Err(); cerr != nil {
-			return nil, "", cerr
+			return nil, "", false, cerr
 		}
 		code, serr := solver.Solve(ctx)
 		if errors.Is(serr, notify.ErrSameImage) {
@@ -226,12 +226,12 @@ func searchWithCaptcha(ctx context.Context, sr searcher, solver notify.CaptchaSo
 			// challenge. Reloads have their own bound (maxCaptchaReloads) so they
 			// never eat the submissions captchaSubmitCap was sized for.
 			if reloads >= maxCaptchaReloads {
-				return nil, "", fmt.Errorf("captcha: picture still repeated after %d reloads", maxCaptchaReloads)
+				return nil, "", false, fmt.Errorf("captcha: picture still repeated after %d reloads", maxCaptchaReloads)
 			}
 			reloads++
 			log.Printf("captcha: same picture after every reader failed — reloading the search page for a new challenge (%d/%d)", reloads, maxCaptchaReloads)
 			if html, err = sr.GetHTML(searchURL); err != nil {
-				return nil, "", err
+				return nil, "", false, err
 			}
 			if ctx.Err() == nil {
 				setLastSearchHTML(html)
@@ -239,7 +239,7 @@ func searchWithCaptcha(ctx context.Context, sr searcher, solver notify.CaptchaSo
 			continue
 		}
 		if serr != nil {
-			return nil, "", fmt.Errorf("captcha solve: %w", serr)
+			return nil, "", false, fmt.Errorf("captcha solve: %w", serr)
 		}
 		// CSRF rotates on the captcha page; scrape it fresh from the current page
 		// HTML and include it in the resubmit POST body (INVARIANT).
@@ -250,7 +250,7 @@ func searchWithCaptcha(ctx context.Context, sr searcher, solver notify.CaptchaSo
 		html, err = sr.PostHTML(searchURL, form)
 		submits++
 		if err != nil {
-			return nil, "", err
+			return nil, "", false, err
 		}
 		if ctx.Err() == nil {
 			setLastSearchHTML(html) // refresh shared HTML so the next challenge re-fetches its image
@@ -263,7 +263,7 @@ func searchWithCaptcha(ctx context.Context, sr searcher, solver notify.CaptchaSo
 	}
 	solveMs := time.Since(tSolve).Milliseconds()
 	if reboks.IsCaptchaPage(html) {
-		return nil, "", fmt.Errorf("captcha still present after %d retries", captchaSubmitCap)
+		return nil, "", false, fmt.Errorf("captcha still present after %d retries", captchaSubmitCap)
 	}
 	// TIMING: get = server search-response latency (the throttle signal); solve =
 	// captcha fetch+OCR+submit (0 when no captcha). Per-search so the next run
@@ -273,12 +273,19 @@ func searchWithCaptcha(ctx context.Context, sr searcher, solver notify.CaptchaSo
 	// No rows AND no #params: distinguish a genuine no-availability result (still a
 	// valid booking page — normal for courts that don't offer this activity
 	// directly, e.g. tennis 1-3 / squash 4) from an actual interstitial / markup
-	// change (login, error). Only the latter warrants a warning; the former was
-	// previously mis-flagged as a "possible interstitial" on every empty court.
-	if len(s) == 0 && tok == "" && !reboks.IsGroupBookingPage(html) {
+	// change (login, error, an empty "" body). Only the latter is "broken".
+	broken = len(s) == 0 && tok == "" && !reboks.IsGroupBookingPage(html)
+	if broken {
 		log.Printf("  search %s: no rows, no #params, and not a booking page — possible interstitial or markup change", searchURL)
 	}
-	return s, tok, nil
+	return s, tok, broken, nil
+}
+
+// searchWithCaptcha is searchWithCaptchaPage for callers that do not care
+// whether the page was broken (the per-court path treats it as no rows).
+func searchWithCaptcha(ctx context.Context, sr searcher, solver notify.CaptchaSolver, searchURL string) (slots []reboksSlot, paramsToken string, err error) {
+	s, tok, _, err := searchWithCaptchaPage(ctx, sr, solver, searchURL)
+	return s, tok, err
 }
 
 type reboksSlot = slot // model.Slot alias from rows.go
