@@ -82,6 +82,41 @@ func TestSchedulePrioritiesFollowTimetable(t *testing.T) {
 	only(loadDayPriorities(t, time.Thursday)["Whole USC Sport Halls"], 24, "Thu USC Hall (backup)")
 
 	sat := loadDayPriorities(t, time.Saturday)
-	only(sat["Multipurpose Field 2"], 0, "Sat softball MP Field 2")
-	only(sat["Stadium Field 1"], 10, "Sat Stadium (backup)")
+	only(sat["Stadium Field 1"], 0, "Sat softball Stadium F1 (preferred)")
+	only(sat["Multipurpose Field 2"], 1, "Sat softball MP Field 2 (backup)")
+}
+
+// Weekend policy (coordinator request): Saturday books ONLY the multipurpose
+// fields 2-3 in the morning; Sunday books nothing.
+func TestWeekendSchedulePolicy(t *testing.T) {
+	groups, err := LoadWeekdaySchedules("../../config/schedules")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(groups[time.Sunday]); n != 0 {
+		t.Errorf("Sunday groups = %d, want 0", n)
+	}
+	// Saturday: softball's preferred venue is Stadium Field 1, 9am-12pm; MP
+	// Fields 2/3 are its backup and fire right after (Zanea, 2026-10-05).
+	sat := groups[time.Saturday]
+	want := []struct {
+		venue, sub, act string
+		pri             int
+	}{
+		{"Kent Ridge - Stadium", "Stadium Field 1", "Stadium Field No 1 (Halls/RCs)", 0},
+		{"Kent Ridge - Multi-purpose Fields", "Multipurpose Field 2", "Multipurpose Field 2-3 (Halls/RCs)", 1},
+		{"Kent Ridge - Multi-purpose Fields", "Multipurpose Field 3", "Multipurpose Field 2-3 (Halls/RCs)", 1},
+	}
+	if len(sat) != len(want) {
+		t.Fatalf("Saturday groups = %d, want %d (stadium, then fields 2 and 3)", len(sat), len(want))
+	}
+	for i, w := range want {
+		g := sat[i]
+		if g.Venue != w.venue || g.SubVenue != w.sub || g.ReboksActivity != w.act || g.Priority != w.pri {
+			t.Errorf("Saturday[%d] = %+v, want %+v", i, g, w)
+		}
+		if len(g.Hours) != 3 || !g.Hours[9] || !g.Hours[10] || !g.Hours[11] {
+			t.Errorf("Saturday[%d] hours = %v, want exactly {9,10,11}", i, g.Hours)
+		}
+	}
 }

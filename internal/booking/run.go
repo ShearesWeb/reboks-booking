@@ -335,6 +335,18 @@ func fireDate(shots []shot, fire func(sh shot) bool, retries *retryQueue) {
 // Run is the live-fire orchestration, split into a serial pre-warm phase and a
 // concurrent hot path at fire time.
 func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settings, ix *config.CatalogIndex, solver notify.CaptchaSolver, schedulesDir string, dryRun bool) (*Summary, error) {
+	// The window is computed first so a fully blacked-out run exits before any
+	// REBOKS call. runBook makes the same check earlier, before login and DB.
+	now := time.Now()
+	target := CalcTargetDate(now, s.BookingWindowDays)
+	window, skippedDates := filterBlackout(BuildWindow(target, s.CatchupDays), s.BlackoutDates)
+	for _, sk := range skippedDates {
+		log.Printf("blackout: skipping %s (%s)", sk.Date.Format("2006-01-02"), blackoutReason(sk.Reason))
+	}
+	if len(window) == 0 {
+		return BlackedOutSummary(now, s, dryRun), nil
+	}
+
 	// ================= PRE-WARM (serial, before fire) =================
 	if err := c.SelectGroup(s.GroupSID); err != nil {
 		return nil, fmt.Errorf("select group: %w", err)
@@ -390,11 +402,8 @@ func Run(ctx context.Context, store *db.Store, c *reboks.Client, s config.Settin
 		return nil, fmt.Errorf("no active reboks schedule groups to fire")
 	}
 
-	now := time.Now()
-	target := CalcTargetDate(now, s.BookingWindowDays)
-	window := BuildWindow(target, s.CatchupDays)
-	log.Printf("target=%s catchup_days=%d (%d-date window, newest first)",
-		target.Format("2006-01-02"), s.CatchupDays, len(window))
+	log.Printf("target=%s catchup_days=%d (%d-date window, newest first, %d blacked out)",
+		target.Format("2006-01-02"), s.CatchupDays, len(window), len(skippedDates))
 
 	// Precompute per-(date,group) shots off the hot path.
 	shotsByISO, skipped := buildShots(groupsByWeekday, window, ix)

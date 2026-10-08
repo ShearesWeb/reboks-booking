@@ -6,6 +6,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -19,6 +20,43 @@ type Settings struct {
 	GroupSID                 string `yaml:"group_sid"`
 	GroupOne                 string `yaml:"group_one"`
 	GroupTwo                 string `yaml:"group_two"`
+	// BlackoutDates are inclusive date ranges the bot must not book at all
+	// (e.g. exam weeks). Checked against every date a run would book.
+	BlackoutDates []BlackoutRange `yaml:"blackout_dates"`
+}
+
+// BlackoutRange is one inclusive [From, To] range of calendar dates. From/To are
+// midnight UTC of the parsed ISO date; only the calendar date is meaningful.
+type BlackoutRange struct {
+	From   time.Time
+	To     time.Time
+	Reason string
+}
+
+// UnmarshalYAML parses {from, to, reason} with ISO (YYYY-MM-DD) dates and
+// rejects a missing/malformed date or a range whose "to" is before its "from".
+func (r *BlackoutRange) UnmarshalYAML(n *yaml.Node) error {
+	var raw struct {
+		From   string `yaml:"from"`
+		To     string `yaml:"to"`
+		Reason string `yaml:"reason"`
+	}
+	if err := n.Decode(&raw); err != nil {
+		return fmt.Errorf("blackout_dates: %w", err)
+	}
+	from, err := time.Parse("2006-01-02", raw.From)
+	if err != nil {
+		return fmt.Errorf("blackout_dates: bad \"from\" date %q (want YYYY-MM-DD)", raw.From)
+	}
+	to, err := time.Parse("2006-01-02", raw.To)
+	if err != nil {
+		return fmt.Errorf("blackout_dates: bad \"to\" date %q (want YYYY-MM-DD)", raw.To)
+	}
+	if to.Before(from) {
+		return fmt.Errorf("blackout_dates: \"to\" %s is before \"from\" %s", raw.To, raw.From)
+	}
+	*r = BlackoutRange{From: from, To: to, Reason: raw.Reason}
+	return nil
 }
 
 // LoadSettings reads settings.yaml.

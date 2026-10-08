@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"time"
 
 	"github.com/ShearesWeb/reboks-booking/internal/auth"
 	"github.com/ShearesWeb/reboks-booking/internal/booking"
@@ -64,6 +65,13 @@ func runBook(ctx context.Context, args []string) (err error) {
 			log.Printf("telegram summary send failed: %v", sendErr)
 		}
 	}()
+
+	// A run whose whole window is blacked out (finals) books nothing: decide
+	// that before the DB connection and REBOKS login, so an outage on either
+	// can't turn a deliberately skipped run into a failure report.
+	if sum = booking.BlackedOutSummary(time.Now(), s, *dryRun); sum != nil {
+		return nil
+	}
 
 	cat, err := config.LoadCatalog(*catalogPath)
 	if err != nil {

@@ -21,15 +21,18 @@ type BookedSlot struct {
 // re-claimed on this run) are reported separately as Catchup, so a fully-won
 // target day reads "20/20" instead of being diluted by unwinnable back-dates.
 type Summary struct {
-	DryRun    bool
-	Target    string       // ISO target date (the newly-opened day; the contested race)
-	Dates     int          // window size in days (context only)
-	Booked    []BookedSlot // booked ON the target day
-	Total     int          // denominator: attempted court-hour-dates ON the target day
-	Missed    []BookedSlot // target-day attempted − target-day booked
-	Catchup   []BookedSlot // bookings on earlier window dates (released slots re-claimed)
-	PreBooked int          // slot-hours skipped at collation (already in facility_single_schedules)
-	Tiers     []TierStat   // target-day result grouped by priority (training vs backup)
+	DryRun bool
+	// AllBlackedOut: every date in the run's window fell inside a blackout range,
+	// so nothing was searched or booked (not an error).
+	AllBlackedOut bool
+	Target        string       // ISO target date (the newly-opened day; the contested race)
+	Dates         int          // window size in days (context only)
+	Booked        []BookedSlot // booked ON the target day
+	Total         int          // denominator: attempted court-hour-dates ON the target day
+	Missed        []BookedSlot // target-day attempted − target-day booked
+	Catchup       []BookedSlot // bookings on earlier window dates (released slots re-claimed)
+	PreBooked     int          // slot-hours skipped at collation (already in facility_single_schedules)
+	Tiers         []TierStat   // target-day result grouped by priority (training vs backup)
 }
 
 func escapeHTML(s string) string {
@@ -46,6 +49,10 @@ func ComposeSummaryMessage(sum *Summary, runErr error) string {
 	}
 	if sum == nil {
 		return "⚠️ <b>REBOKS</b>: booking run finished with no result."
+	}
+	if sum.AllBlackedOut {
+		return fmt.Sprintf("⏸ <b>REBOKS</b>: target %s is inside a blackout period (finals) — nothing searched or booked.",
+			sum.Target)
 	}
 	if sum.DryRun {
 		return fmt.Sprintf("🧪 <b>REBOKS dry-run OK</b> — searches ran, no booking made (target %s, %d-date window).",

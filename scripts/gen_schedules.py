@@ -40,7 +40,9 @@ LOW = {'swim': 20, 'badminton': 21, 'tabletennis': 22, 'floorball': 23, 'usc_hal
        'basketball_backup': 13, 'squash_backup': 15, 'other': 25}
 
 def priority(group, day):
-    if day == 'saturday' and group == 'fields': return 0             # softball top
+    # Saturday softball 9am-12pm: Stadium F1 preferred, MP Fields 2/3 its backup.
+    if day == 'saturday' and group == 'stadium': return 0
+    if day == 'saturday' and group == 'fields': return 1
     if group == 'usc_hall': return 3 if day == 'wednesday' else 24   # basketball alt, Wed only
     if group in FRONT: return FRONT[group] if day in TRAIN[group] else BACKUP[group]
     return LOW[group]

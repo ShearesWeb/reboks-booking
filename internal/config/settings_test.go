@@ -1,6 +1,72 @@
 package config
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func loadSettingsYAML(t *testing.T, body string) (Settings, error) {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "settings.yaml")
+	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return LoadSettings(p)
+}
+
+func TestLoadSettingsBlackoutDates(t *testing.T) {
+	s, err := loadSettingsYAML(t, `
+blackout_dates:
+  - from: "2026-11-21"
+    to: "2026-12-05"
+    reason: "exams"
+  - from: "2027-01-01"
+    to: "2027-01-01"
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.BlackoutDates) != 2 {
+		t.Fatalf("got %d ranges, want 2", len(s.BlackoutDates))
+	}
+	r := s.BlackoutDates[0]
+	if r.From.Format("2006-01-02") != "2026-11-21" || r.To.Format("2006-01-02") != "2026-12-05" || r.Reason != "exams" {
+		t.Errorf("range[0] = %+v", r)
+	}
+	// single-day range (from == to) is valid
+	if !s.BlackoutDates[1].From.Equal(s.BlackoutDates[1].To) {
+		t.Errorf("single-day range should have From == To: %+v", s.BlackoutDates[1])
+	}
+}
+
+func TestLoadSettingsBlackoutDatesInvalid(t *testing.T) {
+	cases := map[string]struct{ yaml, wantSub string }{
+		"malformed from": {`blackout_dates: [{from: "21/11/2026", to: "2026-12-05"}]`, "from"},
+		"malformed to":   {`blackout_dates: [{from: "2026-11-21", to: "soon"}]`, "to"},
+		"missing to":     {`blackout_dates: [{from: "2026-11-21"}]`, "to"},
+		"reversed":       {`blackout_dates: [{from: "2026-12-05", to: "2026-11-21"}]`, "before"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			_, err := loadSettingsYAML(t, c.yaml)
+			if err == nil {
+				t.Fatal("expected a load error")
+			}
+			if !strings.Contains(err.Error(), "blackout_dates") || !strings.Contains(err.Error(), c.wantSub) {
+				t.Errorf("error %q should mention blackout_dates and %q", err, c.wantSub)
+			}
+		})
+	}
+}
+
+func TestLoadSettingsNoBlackoutIsFine(t *testing.T) {
+	s, err := loadSettingsYAML(t, "booking_window_days: 62\n")
+	if err != nil || len(s.BlackoutDates) != 0 {
+		t.Fatalf("got %v, %v", s.BlackoutDates, err)
+	}
+}
 
 func TestLoadSettings(t *testing.T) {
 	s, err := LoadSettings("../../config/settings.yaml")
