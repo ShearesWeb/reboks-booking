@@ -99,10 +99,40 @@ Validate before enabling in a scheduled run:
       `OCR_ENABLED=true` + `OCR_FALLBACK_CHAT_IDS` (comma-separated numeric chat IDs; each recipient
       must `/start` the bot once). The `secrets` job in `3-prd-deploy.yml` syncs them to SSM on the
       next tagged deploy (guarded: unset → SSM keeps the Terraform `placeholder` and the feature stays
-      off). Re-tag + `make deploy TAG=vX.Y.Z`.
+      off). Merge anything to `main` (the auto-deploy syncs them), or re-deploy the current tag with
+      `make deploy TAG=vX.Y.Z`.
+
+## Deploy
+
+Deploys are automatic. A merge to `main` runs `2-mr-tag.yml`, which bumps the patch version, pushes
+`vX.Y.Z`, then **calls** `3-prd-deploy.yml` as a reusable workflow — the tag travels as an input, not
+as a git ref (a tag pushed with `GITHUB_TOKEN` triggers nothing). One run shows `tag` plus
+`deploy / validate|infra|secrets|app`. Watch it with `make runs` / `make watch`.
+
+- **Booking-window guard.** `validate` runs `scripts/deploy_window_guard.sh` and fails the deploy
+  inside **08:45–09:15** and **11:45–12:15 SGT** — the real `book` task fires at 08:55/11:55 and a
+  mid-run task-def revision or `terraform apply` can lose bookings. Re-run after the window with
+  `make deploy TAG=vX.Y.Z`, or override with `make deploy TAG=vX.Y.Z FORCE=true`. The window logic is
+  covered by `make guard-test`.
+- **Manual / rollback deploy.** `make deploy TAG=v2.6.0` dispatches the same four jobs with a `tag`
+  input (no longer `--ref`). `infra` and `app` check out that tag. `validate` checks out the ref the dispatch ran on — the default
+  branch, when you use `make deploy` — so the guard script exists even for an old tag. **Do not add
+  `--ref <tag>`** to the dispatch: `validate` would then check out the old tag, where the guard script
+  does not exist, and the run fails with `no such file or directory`.
+- **Serialized.** The `prd-deploy` concurrency group never cancels a deploy that has already
+  started — a cancelled run can leave the task definition behind the pushed image. A deploy that is
+  still *pending* can be superseded by a newer one, because GitHub keeps one pending entry per group.
+  That is safe: it applied nothing, and production converges on the newest tag.
+- **Every merge applies Terraform** and bumps a patch version, including docs-only merges. Expected,
+  not a fault.
+- **Every merge also builds, vets, and tests first.** The `verify` job in `2-mr-tag.yml` runs before
+  the tag exists, because `main` cannot require a status check on this plan and the PR check runs
+  against the merge ref, not against the commit that lands.
 
 ## Rollback
 
+- **Image rollback** is in `## Deploy` above: `make deploy TAG=<older tag>`. The items below cover
+  the DB and the schedules.
 - The bot write path tolerates a re-run: `InsertSingleSchedule` is `ON CONFLICT DO NOTHING` on
   `(facility_id, date, hour)`, so re-firing a wave never duplicates a row. Schedules are file-based (`config/schedules/*.csv`) — revert by rebuilding the image
   from the previous CSVs. To revert the schema, stop the bot first, then run the intranet migration's

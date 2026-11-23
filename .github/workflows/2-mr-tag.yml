@@ -4,13 +4,59 @@ on:
   push:
     branches: [main]
 
+# contents: write pushes the tag. id-token: write is not used by this workflow
+# itself — it is the ceiling for the called deploy workflow, which cannot hold
+# more permission than its caller. Remove it and the OIDC login fails in the
+# automatic path only.
 permissions:
   contents: write
+  id-token: write
 
 jobs:
+  # 1-feature-branch-ci.yml only runs on pull_request, and that check runs
+  # against the merge ref — which equals this commit only while the PR is
+  # current with main. Branch protection cannot enforce that (private repo,
+  # free plan), so two independently-green PRs can land a main commit that
+  # does not build. Nothing waits for a human after this point: the tag job
+  # pushes a tag and the deploy job applies Terraform. Verify here first.
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    env:
+      TZ: Asia/Singapore
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          cache: true
+
+      - name: Build
+        run: go build ./...
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test ./... -count=1
+
+      - name: Deploy guard tests
+        run: ./scripts/deploy_window_guard_test.sh
+
+      # The app job builds this same image, but only after the infra job has
+      # already applied Terraform. Catch a broken image before that.
+      - name: Docker build (verify only)
+        run: docker build -t reboks-booking-bot:ci .
+
   tag:
+    needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    outputs:
+      new_tag: ${{ steps.tag.outputs.new_tag }}
 
     steps:
       - uses: actions/checkout@v4
@@ -33,3 +79,15 @@ jobs:
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "#### Changelog" >> $GITHUB_STEP_SUMMARY
           echo "${{ steps.tag.outputs.changelog }}" >> $GITHUB_STEP_SUMMARY
+
+  # A tag pushed with GITHUB_TOKEN never triggers another workflow, so the
+  # deploy cannot listen for `push: tags`. It is called here instead, and its
+  # four jobs appear inside this run as `deploy / validate`, `deploy / infra`,
+  # `deploy / secrets`, and `deploy / app`.
+  deploy:
+    needs: tag
+    if: needs.tag.outputs.new_tag != ''
+    uses: ./.github/workflows/3-prd-deploy.yml
+    with:
+      tag: ${{ needs.tag.outputs.new_tag }}
+    secrets: inherit
