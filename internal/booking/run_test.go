@@ -403,7 +403,7 @@ func TestRetryQueue_targetDateNoRetryCatchupKeepsLadder(t *testing.T) {
 func TestCollectMissedShots_onlyUnresolved(t *testing.T) {
 	shotsByISO := map[string][]shot{
 		"2026-10-27": {
-			{Group: bookingGroup{SubVenue: "Booked"}, Wanted: map[int]bool{}},                     // fully secured
+			{Group: bookingGroup{SubVenue: "Booked"}, Wanted: map[int]bool{}},                      // fully secured
 			{Group: bookingGroup{SubVenue: "MissedOne"}, Wanted: map[int]bool{19: true}},           // still wants 19
 			{Group: bookingGroup{SubVenue: "MissedTwo"}, Wanted: map[int]bool{20: true, 21: true}}, // wants 20,21
 		},

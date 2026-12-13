@@ -13,8 +13,7 @@ import (
 // reboks.nus.edu.sg cookies as a name->value map. Reproduces the saml.ts
 // selector/URL-wait contract: click the NUS Student anchor (XPath, since
 // chromedp has no :has-text), wait for the ADFS host, fill UserName/Password,
-// submit, wait for /home, then export cookies.
-func Login(ctx context.Context, baseURL, username, password string) (map[string]string, error) {
+ nc Login(ctx context.Context, baseURL, username, password string) (map[string]string, error) {
 	// Hard deadline on the whole SAML dance: wrong credentials or a changed
 	// ADFS page otherwise hang the wait-loops forever, and the scheduled run
 	// dies at the container cap with no Telegram alert. 3 minutes is ample for
